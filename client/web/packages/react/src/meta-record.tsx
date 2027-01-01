@@ -69,7 +69,7 @@ export function MetaRecord<TRow extends Record<string, unknown> = Record<string,
     () => buildRecordDescriptor(model, entity, { maxLimit, guarded }),
     [model, entity, maxLimit, guarded],
   );
-  const { state, record } = useRecordData<TRow>(descriptor.path, id, { initialRecord, screens });
+  const { state, record } = useRecordData<TRow>(descriptor.path, id, { initialRecord, screens, jsonNames: descriptor.jsonNames });
 
   const refRequests = useMemo<ReferenceBatchRequest[]>(() => {
     if (record === undefined) return [];
@@ -164,7 +164,7 @@ export function MetaRecord<TRow extends Record<string, unknown> = Record<string,
         content: (
           <RecordToOneGroupSection
             targetEntity={block.targetEntity} targetPath={block.targetPath} targetGroup={block.targetGroup}
-            fkValue={fkVal} fields={block.fields} draw={draw} parts={parts} screens={screens}
+            jsonNames={block.jsonNames} fkValue={fkVal} fields={block.fields} draw={draw} parts={parts} screens={screens}
           />
         ),
       };
@@ -179,8 +179,8 @@ export function MetaRecord<TRow extends Record<string, unknown> = Record<string,
           targetEntity={spec.targetEntity} targetGroup={spec.targetGroup} targetPkField={spec.targetPkField}
           title={spec.title}
           fetchSpec={spec.kind === "oneToMany"
-            ? { kind: "oneToMany", targetPath: spec.targetPath, fkField: spec.backRefField!, parentId, maxLimit }
-            : { kind: "manyToMany", sourcePath: spec.sourcePath, relationName: spec.relationName, parentId, maxLimit }}
+            ? { kind: "oneToMany", targetPath: spec.targetPath, fkField: spec.backRefField!, parentId, maxLimit, jsonNames: spec.jsonNames }
+            : { kind: "manyToMany", sourcePath: spec.sourcePath, relationName: spec.relationName, parentId, maxLimit, jsonNames: spec.jsonNames }}
           columns={spec.columns} backRefField={spec.backRefField}
           createEntity={spec.createEntity} createParentField={spec.createParentField}
           createPermission={spec.createPermission}

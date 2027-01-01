@@ -4,6 +4,8 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Path;
 
 import java.lang.annotation.Annotation;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -75,7 +77,7 @@ public final class ValidationIssues {
         for (ConstraintViolation<?> v : violations) {
             if (ignored.contains(v.getPropertyPath().toString())) continue;
             List<Object> path = new ArrayList<>(Arrays.asList(prefix));
-            path.addAll(pathOf(v.getPropertyPath()));
+            path.addAll(pathOf(v));
             add(codeOf(v), path, v.getMessage());
         }
         return this;
@@ -90,7 +92,7 @@ public final class ValidationIssues {
      */
     public ValidationIssues addAt(Collection<? extends ConstraintViolation<?>> violations, Object... path) {
         for (ConstraintViolation<?> v : violations) {
-            List<Object> full = pathOf(v.getPropertyPath());
+            List<Object> full = pathOf(v);
             List<Object> out = new ArrayList<>(Arrays.asList(path));
             if (full.size() > 1) out.addAll(full.subList(1, full.size()));
             add(codeOf(v), out, v.getMessage());
@@ -121,18 +123,59 @@ public final class ValidationIssues {
         return out;
     }
 
+    /** A path as wire elements: {@code @JsonProperty} wire name when declared, else property name (record-component escape undone), plus indexes/keys. */
+    static List<Object> pathOf(ConstraintViolation<?> violation) {
+        return pathOf(violation.getPropertyPath(), violation.getRootBeanClass());
+    }
+
     /** A path as wire elements: property names (record-component escape undone) and indexes/keys. */
     static List<Object> pathOf(Path path) {
+        return pathOf(path, null);
+    }
+
+    private static List<Object> pathOf(Path path, Class<?> rootClass) {
         List<Object> out = new ArrayList<>();
+        Type current = rootClass;
         for (Path.Node node : path) {
             if (node.isInIterable()) {
                 if (node.getIndex() != null) out.add(node.getIndex());
                 else if (node.getKey() != null) out.add(String.valueOf(node.getKey()));
+                current = elementType(current);
             }
             String name = node.getName();
-            if (name != null) out.add(RecordComponentNames.unescape(name));
+            if (name != null) {
+                java.lang.reflect.Field member = fieldOf(current, name);
+                String wire = jsonPropertyName(member);
+                out.add(wire != null ? wire : RecordComponentNames.unescape(name));
+                current = member == null ? null : member.getGenericType();
+            }
         }
         return out;
+    }
+
+    private static Type elementType(Type container) {
+        if (!(container instanceof ParameterizedType p)) return null;
+        Type[] args = p.getActualTypeArguments();
+        return args[args.length - 1];
+    }
+
+    private static java.lang.reflect.Field fieldOf(Type owner, String memberName) {
+        Type raw = owner instanceof ParameterizedType p ? p.getRawType() : owner;
+        for (Class<?> c = raw instanceof Class<?> k ? k : null; c != null; c = c.getSuperclass()) {
+            try {
+                return c.getDeclaredField(memberName);
+            } catch (NoSuchFieldException ignored) {
+                // Declared further up, if at all.
+            }
+        }
+        return null;
+    }
+
+    private static String jsonPropertyName(java.lang.reflect.Field member) {
+        if (member == null) return null;
+        com.fasterxml.jackson.annotation.JsonProperty jp =
+            member.getAnnotation(com.fasterxml.jackson.annotation.JsonProperty.class);
+        return jp != null && !jp.value().isEmpty() ? jp.value() : null;
     }
 
     /** The Zod-style code for a Bean Validation violation, from the constraint's annotation. */

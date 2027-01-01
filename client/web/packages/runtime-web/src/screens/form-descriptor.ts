@@ -25,6 +25,8 @@ import {
   VALIDATOR_SUBTYPE_REQUIRED, VALIDATOR_SUBTYPE_REQUIRED_WHEN, VIEW_SUBTYPE_CHECKBOX,
   VIEW_SUBTYPE_IMAGE, databaseDefaultSpelling, isCurrentTimestampExpression,
 } from "@metaobjectsdev/metadata/constants";
+import type { JsonNames } from "@metaobjectsdev/metadata/json-names";
+import { jsonNamesMember } from "./json-names-of-model.js";
 import type {
   MetaFieldRead, MetaModelRead, MetaNodeRead, MetaRead, MetaViewRead, RuntimeTenancySettings,
 } from "../meta-read.js";
@@ -78,6 +80,7 @@ export interface RuntimeFormFieldEntry {
 export interface RuntimeJoinedSectionDescriptor {
   readonly key: string; readonly relationship: string; readonly fkField: string;
   readonly targetEntity: string; readonly targetPath: string; readonly targetPkField: string;
+  readonly targetJsonNames?: JsonNames | undefined;
   readonly targetChoiceFields: readonly string[]; readonly targetLockField?: string | undefined;
   readonly targetUpdatePermission: string; readonly title: string; readonly editable: boolean;
   readonly entries: readonly RuntimeFormFieldEntry[]; readonly editableFields: readonly string[];
@@ -94,7 +97,7 @@ export type RuntimeFormLayoutNode =
 export interface RuntimeReferencePickerSpec {
   readonly fieldName: string; readonly targetEntity: string; readonly targetPath: string;
   readonly pkField: string; readonly numericKey: boolean; readonly choiceFields: readonly string[];
-  readonly targetLabel: string; readonly maxLimit?: number | undefined;
+  readonly targetLabel: string; readonly maxLimit?: number | undefined; readonly jsonNames?: JsonNames | undefined;
 }
 
 export interface RuntimeEntityFieldMeta {
@@ -105,6 +108,7 @@ export interface RuntimeEntityMeta { readonly name: string; readonly fields: rea
 
 export interface RuntimeWholeFormConfig {
   readonly entityName: string; readonly entityPath?: string | undefined; readonly pkField?: string | undefined;
+  readonly jsonNames?: JsonNames | undefined;
   readonly lockField?: string | undefined; readonly editable: boolean;
   readonly operationInput?: boolean | undefined; readonly operationUpdate?: boolean | undefined;
   readonly modelDefaults?: Readonly<Record<string, unknown>> | undefined;
@@ -257,7 +261,7 @@ function extractPickers(model: MetaModelRead, object: MetaRead, maxLimit?: numbe
       fieldName: fkField.name, targetEntity: target.name, targetPath: objectAddressOf(model, target), pkField,
       numericKey: NUMERIC_SUBTYPES.has(fkField.subType) && fkField.subType !== FIELD_SUBTYPE_DECIMAL,
       choiceFields, targetLabel: typeof t === "string" && t.length > 0 ? t : humanizeWord(target.name),
-      ...(maxLimit !== undefined ? { maxLimit } : {}),
+      ...(maxLimit !== undefined ? { maxLimit } : {}), ...jsonNamesMember(model, target),
     };
   }
   return out;
@@ -618,8 +622,10 @@ export function buildFormDescriptor(
               const choiceFields = [...new Set(groupViews(model, target, GROUP_NAME_CHOICE).flatMap((e) => (e.field ? [e.field.name] : [])))];
               const pk = pkFieldsOf(target)[0] ?? "id";
               const money = moneyFormats(model, targetEntries, target.package);
+              const { jsonNames: targetJsonNames } = jsonNamesMember(model, target);
               const spec: RuntimeJoinedSectionDescriptor = {
                 key: text, relationship: rel.name, fkField, targetEntity: target.name, targetPath: objectAddressOf(model, target),
+                ...(targetJsonNames !== undefined ? { targetJsonNames } : {}),
                 targetPkField: pk, targetChoiceFields: choiceFields.length > 0 ? choiceFields : [pk],
                 ...(lock !== undefined ? { targetLockField: lock } : {}),
                 targetUpdatePermission: crudPermissionFor(model, target, "update"),
@@ -667,6 +673,7 @@ export function buildFormDescriptor(
     config: {
       entityName: object.name,
       ...(!isOpInput ? { entityPath: objectAddressOf(model, object) } : {}),
+      ...jsonNamesMember(model, object),
       ...(pkField !== undefined ? { pkField } : {}),
       ...(lockField !== undefined ? { lockField } : {}),
       editable: isOpInput || objectVerbsOf(model, object).has("update"),

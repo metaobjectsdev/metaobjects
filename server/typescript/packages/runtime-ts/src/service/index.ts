@@ -14,7 +14,8 @@ import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { ZodTypeAny, z } from "zod";
 import { classifyConstraintError, logAndRedact, RedactedDatabaseError } from "../constraint-errors.js";
 import { validationErrorBody } from "../route-errors.js";
-import { ERROR_CODE_UNKNOWN_FIELDS, stripDeniedColumns, unknownBodyKeys } from "../wire-format.js";
+import { compareCodePoints, ERROR_CODE_UNKNOWN_FIELDS, stripDeniedColumns, unknownBodyKeys } from "../wire-format.js";
+import { jsonRequestOf, sentName } from "../json-request.js";
 import { supportsReturning, type SqlDialect } from "../sql-dialect.js";
 import { coerceIdForColumn, contractErrorCode, extractRowCount, firstRow } from "../drizzle-fastify/util.js";
 import { FilterParseError, type PageSize } from "../drizzle-fastify/list-params.js";
@@ -281,13 +282,16 @@ export interface WriteBodyRules {
 /**
  * Validate a write body against its create or update schema: the keys first (`unknown_fields`),
  * then the schema, which stamps what it declares (`@autoSet`) and lists every issue
- * (`validation`).
+ * (`validation`). A refusal names the fields as the caller sent them: `sent` is the input as the
+ * service got it, for when a hook replaced it by `body`.
  */
-export function validateBody<S extends ZodTypeAny>(schema: S, body: unknown, rules: WriteBodyRules): z.output<S> {
-  const unknown = unknownBodyKeys(body, rules.knownFields);
-  if (unknown.length > 0) refuse({ error: ERROR_CODE_UNKNOWN_FIELDS, fields: unknown }, 400);
+export function validateBody<S extends ZodTypeAny>(schema: S, body: unknown, rules: WriteBodyRules, sent: unknown = body): z.output<S> {
+  const request = jsonRequestOf(body) ?? jsonRequestOf(sent);
+  const unknown = unknownBodyKeys(body, rules.knownFields).map((field) => sentName(request, field));
+  if (rules.knownFields !== undefined && request !== undefined) unknown.push(...request.unknown);
+  if (unknown.length > 0) refuse({ error: ERROR_CODE_UNKNOWN_FIELDS, fields: unknown.sort(compareCodePoints) }, 400);
   const parsed = schema.safeParse(stripDeniedColumns(body, rules.writeDeniedColumns));
-  if (!parsed.success) refuse(validationErrorBody(parsed.error.issues) as unknown as ServiceErrorBody, 400);
+  if (!parsed.success) refuse(validationErrorBody(parsed.error.issues, request?.names) as unknown as ServiceErrorBody, 400);
   return parsed.data;
 }
 
@@ -419,7 +423,7 @@ export type ListPage<T> = ListReadPage<T>;
 /**
  * The list query, as the bracketed tree a query string parses to
  * (`{ filter: { name: { like: "A%" } }, sort: "name:asc", limit: "10" }`). A job passes the same
- * tree a route parses from its URL.
+ * tree a route parses from its URL, in field names; a route's words are JSON names (`jsonQuery`).
  */
 export type ListQueryInput = Record<string, unknown>;
 

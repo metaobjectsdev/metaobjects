@@ -1,9 +1,9 @@
 import { computed, signal, type WritableSignal } from "@angular/core";
 import {
   MAX_REFERENCE_BATCH_SIZE, NO_FETCHER_MESSAGE, buildFilterQs, chunkReferenceIds,
-  createWords, encodeRecordKey, extractListRows, fetchReferenceRows, lookupWordOverride,
+  createWords, encodeRecordKey, extractListRows, fetchReferenceRows, jsonFetcher, lookupWordOverride,
   onRecordsChanged, opensPlace, partStateFromError, webOpen,
-  type AnyWordsTable, type DrawRenderer, type EntityFetcher, type KeyPrimitive,
+  type AnyWordsTable, type DrawRenderer, type EntityFetcher, type JsonNames, type KeyPrimitive,
   type OpenFn, type PartState, type RecordKey, type ReferenceTargetSpec,
   type ScreenDraw, type ScreensConfig,
 } from "@metaobjectsdev/runtime-web";
@@ -21,6 +21,8 @@ export interface RecordControllerOptions<Row> {
   readonly fetcher?: EntityFetcher | undefined;
   /** When true (to-one joined sections), a missing id settles as `gone` ("None.") instead of failed. */
   readonly allowMissing?: boolean | undefined;
+  /** The names table of what this address serves, when a field of it has a JSON name of its own. */
+  readonly jsonNames?: JsonNames | undefined;
 }
 
 /** Signal-based single-record data controller (`GET <path>/:id`). Also powers to-one sections. */
@@ -68,7 +70,7 @@ export class RecordController<Row = Record<string, unknown>> {
     const address = `${this.path}/${encodeRecordKey(key)}`;
     if (!(this.loadedAddress === address && this.state().status === "ready")) this.state.set({ status: "reading" });
     try {
-      const data = await this.fetcher<Row>(address);
+      const data = await jsonFetcher(this.fetcher, this.opts.jsonNames)<Row>(address);
       if (seq !== this.token) return;
       this.loadedAddress = address;
       this.state.set({ status: "ready", data });
@@ -82,8 +84,8 @@ export class RecordController<Row = Record<string, unknown>> {
 }
 
 export type RelatedListFetchSpec =
-  | { readonly kind: "oneToMany"; readonly targetPath: string; readonly fkField: string; readonly parentId: KeyPrimitive | undefined; readonly limit?: number | undefined; readonly offset?: number | undefined; readonly filter?: Readonly<Record<string, unknown>> | undefined; readonly maxLimit?: number | undefined }
-  | { readonly kind: "manyToMany"; readonly sourcePath: string; readonly relationName: string; readonly parentId: KeyPrimitive | undefined; readonly limit?: number | undefined; readonly offset?: number | undefined; readonly maxLimit?: number | undefined };
+  | { readonly kind: "oneToMany"; readonly targetPath: string; readonly fkField: string; readonly parentId: KeyPrimitive | undefined; readonly limit?: number | undefined; readonly offset?: number | undefined; readonly filter?: Readonly<Record<string, unknown>> | undefined; readonly maxLimit?: number | undefined; readonly jsonNames?: JsonNames | undefined }
+  | { readonly kind: "manyToMany"; readonly sourcePath: string; readonly relationName: string; readonly parentId: KeyPrimitive | undefined; readonly limit?: number | undefined; readonly offset?: number | undefined; readonly maxLimit?: number | undefined; readonly jsonNames?: JsonNames | undefined };
 
 export interface RelatedListMetaOptions {
   readonly parentEntity: string; readonly relationName: string; readonly targetEntity: string;
@@ -154,12 +156,12 @@ export class RelatedListController<Row = Readonly<Record<string, unknown>>> {
     if (spec.parentId === undefined) return;
     const pageSize = relatedPageSize(spec);
     const url = spec.kind === "oneToMany"
-      ? `${spec.targetPath}?${buildFilterQs({ ...(spec.filter ?? {}), [spec.fkField]: spec.parentId, limit: pageSize, ...(spec.offset !== undefined ? { offset: spec.offset } : {}), withCount: 1 })}`
+      ? `${spec.targetPath}?${buildFilterQs({ ...(spec.filter ?? {}), [spec.fkField]: spec.parentId, limit: pageSize, ...(spec.offset !== undefined ? { offset: spec.offset } : {}), withCount: 1 }, undefined, spec.jsonNames)}`
       : `${spec.sourcePath}/${encodeRecordKey(spec.parentId)}/${spec.relationName}?${buildFilterQs({ limit: pageSize + 1, ...(spec.offset !== undefined ? { offset: spec.offset } : {}) })}`;
     const seq = ++this.token;
     if (!(this.loadedUrl === url && this.state().status === "ready")) this.state.set({ status: "reading" });
     try {
-      const payload = await this.fetcher<unknown>(url);
+      const payload = await jsonFetcher(this.fetcher, spec.jsonNames)<unknown>(url);
       if (seq !== this.token) return;
       const fetched = extractListRows(payload) as unknown as Row[];
       const rawTotal = typeof payload === "object" && payload !== null && typeof (payload as { total?: unknown }).total === "number" ? (payload as { total: number }).total : undefined;

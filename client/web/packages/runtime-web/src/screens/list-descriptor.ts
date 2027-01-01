@@ -17,6 +17,8 @@ import {
   PLACE_ATTR_OPENS, TEXT_SORT_CASE_INSENSITIVE, TEXT_SORT_CASE_SENSITIVE, TRANSITION_ATTR_FROM,
   TRANSITION_ATTR_PERMISSION, TRANSITION_ATTR_PUBLIC, VIEW_SUBTYPE_HIDDEN, VIEW_SUBTYPE_HOTLINK, opsForField,
 } from "@metaobjectsdev/metadata/constants";
+import type { JsonNames } from "@metaobjectsdev/metadata/json-names";
+import { jsonNamesMember } from "./json-names-of-model.js";
 import { resolveRuntimeGridDefaultSort } from "../grid-from-metadata.js";
 import type { MetaFieldRead, MetaModelRead, MetaNodeRead, MetaOperationRead, MetaRead } from "../meta-read.js";
 import type { UiColumnFilterKind, UiColumnFilterSpec } from "../ui-catalog.js";
@@ -47,6 +49,7 @@ export interface RuntimeActionDescriptor<Form = unknown> extends ScreenActionSpe
 export interface BuildListDescriptorOptions { readonly maxLimit?: number | undefined; readonly guarded?: boolean | undefined }
 export interface ListScreenDescriptor<Form = unknown> {
   readonly object: string; readonly path: string; readonly keyFields: readonly string[]; readonly pageSize: number;
+  readonly jsonNames?: JsonNames | undefined;
   readonly maxLimit?: number | undefined; readonly filterable: boolean;
   readonly presetFilter?: Readonly<Record<string, unknown>> | undefined;
   readonly defaultSort?: { readonly field: string; readonly order: "asc" | "desc" } | undefined;
@@ -202,6 +205,16 @@ function resolvePerm(model: MetaModelRead, object: MetaRead, node: MetaNodeRead,
   return typeof custom === "string" ? custom : crudPermissionFor(model, object, name);
 }
 
+function actionJsonNames(
+  model: MetaModelRead, inputType: MetaRead | undefined, resultType: MetaRead | undefined,
+): Pick<ScreenActionSpec, "jsonNames"> {
+  const input = jsonNamesMember(model, inputType).jsonNames;
+  const result = jsonNamesMember(model, resultType).jsonNames;
+  return input === undefined && result === undefined ? {} : {
+    jsonNames: { ...(input !== undefined ? { input } : {}), ...(result !== undefined ? { result } : {}) },
+  };
+}
+
 /** Build every action offered on `object` (edit, lifecycle transitions, operational commands, delete). */
 export function buildActionsDescriptor(model: MetaModelRead, object: MetaRead): readonly RuntimeActionDescriptor[] {
   if (object.subType !== OBJECT_SUBTYPE_ENTITY || object.isAbstract || (object.sources?.().length ?? 0) === 0) return [];
@@ -244,7 +257,7 @@ export function buildActionsDescriptor(model: MetaModelRead, object: MetaRead): 
     actions.push({
       name, word: `${object.name}.${name}`, ...titleAttr(node), on: "row", method: "POST", path: `${basePath}/:key/${name}`,
       ...(perm !== undefined ? { permission: perm } : {}), ...(node.attr(ACTION_ATTR_CONFIRM) === true ? { confirm: true } : {}),
-      when: { field, in: from }, ...(opens !== undefined ? { opens } : {}),
+      when: { field, in: from }, ...(opens !== undefined ? { opens } : {}), ...actionJsonNames(model, undefined, object),
     });
   }
   for (const { apiPkg, op, keyField } of ops) {
@@ -277,6 +290,7 @@ export function buildActionsDescriptor(model: MetaModelRead, object: MetaRead): 
       ...(trFields.size === 1 && trFrom.length > 0 ? { when: { field: [...trFields][0]!, in: trFrom } } : {}),
       ...(asked.length > 0 && input !== undefined ? { inputObject: input.name } : {}),
       ...(opens !== undefined ? { opens } : {}), ...(showResult ? { showResult: true } : {}), ...(money !== undefined ? { money } : {}),
+      ...actionJsonNames(model, input, output),
     });
   }
   if (canDelete) {
@@ -341,7 +355,7 @@ export function buildListDescriptor(
       cols.push({
         id: entry.text, accessorKey: field.name, header, view, sortable: isSortableField(field),
         ...(currency !== undefined ? { currency: currency.currency, locale: currency.locale } : {}),
-        ...(ref !== undefined ? { reference: { entity: ref.entity, path: ref.path, pkField: ref.pkField, choice: ref.choice, ...(ref.maxLimit !== undefined ? { maxLimit: ref.maxLimit } : {}) } } : {}),
+        ...(ref !== undefined ? { reference: { entity: ref.entity, path: ref.path, pkField: ref.pkField, choice: ref.choice, ...(ref.maxLimit !== undefined ? { maxLimit: ref.maxLimit } : {}), ...(ref.jsonNames !== undefined ? { jsonNames: ref.jsonNames } : {}) } } : {}),
         ...(link !== undefined ? { link } : {}), ...(filter !== undefined ? { filter } : {}),
       });
     }
@@ -362,7 +376,7 @@ export function buildListDescriptor(
   const viewPlace = derivedPlaceNameFor(model, object, GROUP_NAME_VIEW);
 
   return {
-    object: object.name, path: objectAddressOf(model, object), keyFields: pkFieldsOf(object),
+    object: object.name, path: objectAddressOf(model, object), keyFields: pkFieldsOf(object), ...jsonNamesMember(model, object),
     pageSize: Math.min(typeof rawPage === "number" ? rawPage : 25, maxLimit),
     ...(opts.maxLimit !== undefined ? { maxLimit: opts.maxLimit } : {}),
     filterable: layoutFilterable && object.fields().some((f) => isFilterableField(f) && isSearchField(f)),

@@ -109,7 +109,10 @@ export function renderApiClient(client: ApiClientModel, ctx: RenderContext): Api
     const sendsInput = hasCallerInput(op);
     if (sendsInput) {
       const t = w.useType(`${stem}Input`, operations);
-      params.push(`input: ${op.inputKeyField === undefined ? t : `Omit<${t}, ${str(op.inputKeyField)}>`}`);
+      const keyJsonName = op.inputKeyField === undefined
+        ? undefined
+        : (op.input?.findField(op.inputKeyField)?.effectiveJsonName ?? op.inputKeyField);
+      params.push(`input: ${keyJsonName === undefined ? t : `Omit<${t}, ${str(keyJsonName)}>`}`);
       args.push("input");
     }
     const many = op.kind === "query" && op.many;

@@ -358,28 +358,30 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
                 writeStampAutoSetOnUpdate(w, onUpdateAutoSet);
                 w.blank();
             }
-            PatchBinders binders = writePatchFromJson(w, entity, patchName, dtoName, settable);
+            boolean hasRenamed = settable.stream()
+                .anyMatch(f -> !SpringNaming.fieldNamesOf(f).json().equals(f.getName()));
+            PatchBinders binders = writePatchFromJson(w, entity, patchName, dtoName, settable, hasRenamed);
             w.blank();
-            writePatchBinder(w);
+            writePatchBinder(w, hasRenamed);
             if (binders.decimal() || binders.decimalList()) {
                 w.use(runtimePackage + ".CanonicalDecimalDeserializer");
                 w.blank();
-                writePatchDecimalBinder(w);
+                writePatchDecimalBinder(w, hasRenamed);
             }
             if (binders.decimalList()) {
                 w.blank();
-                writePatchDecimalListBinder(w);
+                writePatchDecimalListBinder(w, hasRenamed);
             }
             if (binders.duration() || binders.durationList()) {
                 w.use(runtimePackage + ".CanonicalDurationDeserializer");
             }
             if (binders.duration()) {
                 w.blank();
-                writePatchDurationBinder(w);
+                writePatchDurationBinder(w, hasRenamed);
             }
             if (binders.durationList()) {
                 w.blank();
-                writePatchDurationListBinder(w);
+                writePatchDurationListBinder(w, hasRenamed);
             }
         }
         writeJavaFile(entity, outRoot, pkg, patchName, w);
@@ -424,6 +426,14 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
     /** {@code fromJson} — the presence-tracked builder; returns which typed binders it calls. */
     protected PatchBinders writePatchFromJson(SpringJavaWriter w, MetaObject entity, String patchName,
                                               String dtoName, List<MetaField> settable) {
+        boolean hasRenamed = settable.stream()
+            .anyMatch(f -> !SpringNaming.fieldNamesOf(f).json().equals(f.getName()));
+        return writePatchFromJson(w, entity, patchName, dtoName, settable, hasRenamed);
+    }
+
+    /** {@code fromJson} — two-key binders when any field carries {@code @jsonName}, byte-identical single-key otherwise. */
+    protected PatchBinders writePatchFromJson(SpringJavaWriter w, MetaObject entity, String patchName,
+                                              String dtoName, List<MetaField> settable, boolean hasRenamed) {
         boolean decimal = false;
         boolean decimalList = false;
         boolean duration = false;
@@ -446,7 +456,9 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
             SpringGeneratorSupport.WriteGroupResolution updateGroup =
                 SpringGeneratorSupport.resolveWriteGroup(entity, com.metaobjects.screens.MetaGroup.NAME_UPDATE);
             for (MetaField field : settable) {
-                String name = field.getName();
+                SpringNaming.FieldNames fn = SpringNaming.fieldNamesOf(field);
+                String name = fn.model();
+                String keyArgs = hasRenamed ? "\"" + name + "\", " + fn.jsonLit() : "\"" + name + "\"";
                 String type = patchComponentType(field, entity, dtoName);
                 boolean req = SpringGeneratorSupport.isRequired(field)
                     || SpringGeneratorSupport.hasRequiredValidator(updateGroup.viewValidatorsByField().get(name));
@@ -460,7 +472,7 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
                     // strict rule applies per element of a decimal array.
                     boolean list = !"java.math.BigDecimal".equals(type);
                     int[] bound = SpringGeneratorSupport.declaredDecimalBound(field);
-                    w.line(collect + "bindDecimal" + (list ? "List" : "") + "(body, assigned, \"" + name + "\", "
+                    w.line(collect + "bindDecimal" + (list ? "List" : "") + "(body, assigned, " + keyArgs + ", "
                         + required + ", " + (bound == null ? 0 : bound[0]) + ", " + (bound == null ? 0 : bound[1]) + "));");
                     decimal = true;
                     if (list) decimalList = true;
@@ -471,12 +483,12 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
                     // wire.durations: iso. field.duration binds through the strict accepted-form rule, not the mapper's
                     // Duration.parse (which takes fractional hours, lowercase and numbers of seconds).
                     boolean list = !"java.time.Duration".equals(type);
-                    w.line(collect + "bindDuration" + (list ? "List" : "") + "(body, assigned, \"" + name + "\", "
+                    w.line(collect + "bindDuration" + (list ? "List" : "") + "(body, assigned, " + keyArgs + ", "
                         + required + "));");
                     if (list) durationList = true; else duration = true;
                     continue;
                 }
-                w.line(collect + "bind(body, mapper, assigned, \"" + name + "\", new TypeReference<" + type + ">() {}, "
+                w.line(collect + "bind(body, mapper, assigned, " + keyArgs + ", new TypeReference<" + type + ">() {}, "
                     + required + "));");
             }
             w.line("if (!problems.isEmpty()) throw new PatchValidationException(problems, assigned);");
@@ -487,20 +499,44 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
 
     /** {@code bind} — one settable field. treeToValue lets Jackson handle every subtype (no hand-rolled arms). */
     protected void writePatchBinder(SpringJavaWriter w) {
+        writePatchBinder(w, false);
+    }
+
+    protected void writePatchBinder(SpringJavaWriter w, boolean hasRenamed) {
+        if (!hasRenamed) {
+            w.text("""
+                private static void bind(JsonNode body, ObjectMapper mapper, Map<String, Object> assigned,
+                        String field, TypeReference<?> type, boolean required) {
+                    if (!body.has(field)) return;                         // absent → untouched
+                    JsonNode node = body.get(field);
+                    if (node.isNull()) {
+                        if (required) throw new PatchValidationException(field);
+                        assigned.put(field, null);                         // explicit null → clear
+                        return;
+                    }
+                    try {
+                        assigned.put(field, mapper.treeToValue(node, type));
+                    } catch (JsonProcessingException e) {
+                        throw new PatchValidationException(field, e);
+                    }
+                }
+                """);
+            return;
+        }
         w.text("""
             private static void bind(JsonNode body, ObjectMapper mapper, Map<String, Object> assigned,
-                    String field, TypeReference<?> type, boolean required) {
-                if (!body.has(field)) return;                         // absent → untouched
-                JsonNode node = body.get(field);
+                    String field, String jsonKey, TypeReference<?> type, boolean required) {
+                if (!body.has(jsonKey)) return;                       // absent → untouched
+                JsonNode node = body.get(jsonKey);
                 if (node.isNull()) {
-                    if (required) throw new PatchValidationException(field);
+                    if (required) throw new PatchValidationException(jsonKey);
                     assigned.put(field, null);                         // explicit null → clear
                     return;
                 }
                 try {
                     assigned.put(field, mapper.treeToValue(node, type));
                 } catch (JsonProcessingException e) {
-                    throw new PatchValidationException(field, e);
+                    throw new PatchValidationException(jsonKey, e);
                 }
             }
             """);
@@ -508,13 +544,39 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
 
     /** ADR-0019 Amendment 1 (W2): the strict decimal rule over the tree node. */
     protected void writePatchDecimalBinder(SpringJavaWriter w) {
+        writePatchDecimalBinder(w, false);
+    }
+
+    protected void writePatchDecimalBinder(SpringJavaWriter w, boolean hasRenamed) {
+        if (!hasRenamed) {
+            w.text("""
+                private static void bindDecimal(JsonNode body, Map<String, Object> assigned,
+                        String field, boolean required, int precision, int scale) {
+                    if (!body.has(field)) return;                         // absent → untouched
+                    JsonNode node = body.get(field);
+                    if (node.isNull()) {
+                        if (required) throw new PatchValidationException(field);
+                        assigned.put(field, null);                         // explicit null → clear
+                        return;
+                    }
+                    try {
+                        // precision 0 declares no @precision: only the engine-wide W3 limits apply
+                        assigned.put(field, precision == 0 ? CanonicalDecimalDeserializer.fromNode(node)
+                            : CanonicalDecimalDeserializer.fromNode(node, precision, scale));
+                    } catch (IllegalArgumentException e) {
+                        throw new PatchValidationException(field, e);
+                    }
+                }
+                """);
+            return;
+        }
         w.text("""
             private static void bindDecimal(JsonNode body, Map<String, Object> assigned,
-                    String field, boolean required, int precision, int scale) {
-                if (!body.has(field)) return;                         // absent → untouched
-                JsonNode node = body.get(field);
+                    String field, String jsonKey, boolean required, int precision, int scale) {
+                if (!body.has(jsonKey)) return;                       // absent → untouched
+                JsonNode node = body.get(jsonKey);
                 if (node.isNull()) {
-                    if (required) throw new PatchValidationException(field);
+                    if (required) throw new PatchValidationException(jsonKey);
                     assigned.put(field, null);                         // explicit null → clear
                     return;
                 }
@@ -523,7 +585,7 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
                     assigned.put(field, precision == 0 ? CanonicalDecimalDeserializer.fromNode(node)
                         : CanonicalDecimalDeserializer.fromNode(node, precision, scale));
                 } catch (IllegalArgumentException e) {
-                    throw new PatchValidationException(field, e);
+                    throw new PatchValidationException(jsonKey, e);
                 }
             }
             """);
@@ -531,25 +593,56 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
 
     /** The strict decimal rule per element of a decimal array. */
     protected void writePatchDecimalListBinder(SpringJavaWriter w) {
+        writePatchDecimalListBinder(w, false);
+    }
+
+    protected void writePatchDecimalListBinder(SpringJavaWriter w, boolean hasRenamed) {
+        if (!hasRenamed) {
+            w.text("""
+                private static void bindDecimalList(JsonNode body, Map<String, Object> assigned,
+                        String field, boolean required, int precision, int scale) {
+                    if (!body.has(field)) return;                         // absent → untouched
+                    JsonNode node = body.get(field);
+                    if (node.isNull()) {
+                        if (required) throw new PatchValidationException(field);
+                        assigned.put(field, null);                         // explicit null → clear
+                        return;
+                    }
+                    if (!node.isArray()) throw new PatchValidationException(field);
+                    java.util.List<java.math.BigDecimal> items = new java.util.ArrayList<>();
+                    for (JsonNode item : node) {
+                        if (item.isNull()) throw new PatchValidationException(field);
+                        try {
+                            items.add(precision == 0 ? CanonicalDecimalDeserializer.fromNode(item)
+                                : CanonicalDecimalDeserializer.fromNode(item, precision, scale));
+                        } catch (IllegalArgumentException e) {
+                            throw new PatchValidationException(field, e);
+                        }
+                    }
+                    assigned.put(field, items);
+                }
+                """);
+            return;
+        }
         w.text("""
             private static void bindDecimalList(JsonNode body, Map<String, Object> assigned,
-                    String field, boolean required, int precision, int scale) {
-                if (!body.has(field)) return;                         // absent → untouched
-                JsonNode node = body.get(field);
+                    String field, String jsonKey, boolean required, int precision, int scale) {
+                if (!body.has(jsonKey)) return;                       // absent → untouched
+                JsonNode node = body.get(jsonKey);
                 if (node.isNull()) {
-                    if (required) throw new PatchValidationException(field);
+                    if (required) throw new PatchValidationException(jsonKey);
                     assigned.put(field, null);                         // explicit null → clear
                     return;
                 }
-                if (!node.isArray()) throw new PatchValidationException(field);
+                if (!node.isArray()) throw new PatchValidationException(jsonKey);
                 java.util.List<java.math.BigDecimal> items = new java.util.ArrayList<>();
                 for (JsonNode item : node) {
-                    if (item.isNull()) throw new PatchValidationException(field);
+                    if (item.isNull()) throw new PatchValidationException(jsonKey);
                     try {
                         items.add(precision == 0 ? CanonicalDecimalDeserializer.fromNode(item)
                             : CanonicalDecimalDeserializer.fromNode(item, precision, scale));
                     } catch (IllegalArgumentException e) {
-                        throw new PatchValidationException(field, e);
+                        throw new PatchValidationException(jsonKey, e);
                     }
                 }
                 assigned.put(field, items);
@@ -559,20 +652,44 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
 
     /** {@code wire.durations: iso}: the strict accepted-form duration rule over the tree node. */
     protected void writePatchDurationBinder(SpringJavaWriter w) {
+        writePatchDurationBinder(w, false);
+    }
+
+    protected void writePatchDurationBinder(SpringJavaWriter w, boolean hasRenamed) {
+        if (!hasRenamed) {
+            w.text("""
+                private static void bindDuration(JsonNode body, Map<String, Object> assigned,
+                        String field, boolean required) {
+                    if (!body.has(field)) return;                         // absent → untouched
+                    JsonNode node = body.get(field);
+                    if (node.isNull()) {
+                        if (required) throw new PatchValidationException(field);
+                        assigned.put(field, null);                         // explicit null → clear
+                        return;
+                    }
+                    try {
+                        assigned.put(field, CanonicalDurationDeserializer.fromNode(node));
+                    } catch (IllegalArgumentException e) {
+                        throw new PatchValidationException(field, e);
+                    }
+                }
+                """);
+            return;
+        }
         w.text("""
             private static void bindDuration(JsonNode body, Map<String, Object> assigned,
-                    String field, boolean required) {
-                if (!body.has(field)) return;                         // absent → untouched
-                JsonNode node = body.get(field);
+                    String field, String jsonKey, boolean required) {
+                if (!body.has(jsonKey)) return;                       // absent → untouched
+                JsonNode node = body.get(jsonKey);
                 if (node.isNull()) {
-                    if (required) throw new PatchValidationException(field);
+                    if (required) throw new PatchValidationException(jsonKey);
                     assigned.put(field, null);                         // explicit null → clear
                     return;
                 }
                 try {
                     assigned.put(field, CanonicalDurationDeserializer.fromNode(node));
                 } catch (IllegalArgumentException e) {
-                    throw new PatchValidationException(field, e);
+                    throw new PatchValidationException(jsonKey, e);
                 }
             }
             """);
@@ -580,24 +697,54 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
 
     /** The strict duration rule per element of a duration array. */
     protected void writePatchDurationListBinder(SpringJavaWriter w) {
+        writePatchDurationListBinder(w, false);
+    }
+
+    protected void writePatchDurationListBinder(SpringJavaWriter w, boolean hasRenamed) {
+        if (!hasRenamed) {
+            w.text("""
+                private static void bindDurationList(JsonNode body, Map<String, Object> assigned,
+                        String field, boolean required) {
+                    if (!body.has(field)) return;                         // absent → untouched
+                    JsonNode node = body.get(field);
+                    if (node.isNull()) {
+                        if (required) throw new PatchValidationException(field);
+                        assigned.put(field, null);                         // explicit null → clear
+                        return;
+                    }
+                    if (!node.isArray()) throw new PatchValidationException(field);
+                    java.util.List<java.time.Duration> items = new java.util.ArrayList<>();
+                    for (JsonNode item : node) {
+                        if (item.isNull()) throw new PatchValidationException(field);
+                        try {
+                            items.add(CanonicalDurationDeserializer.fromNode(item));
+                        } catch (IllegalArgumentException e) {
+                            throw new PatchValidationException(field, e);
+                        }
+                    }
+                    assigned.put(field, items);
+                }
+                """);
+            return;
+        }
         w.text("""
             private static void bindDurationList(JsonNode body, Map<String, Object> assigned,
-                    String field, boolean required) {
-                if (!body.has(field)) return;                         // absent → untouched
-                JsonNode node = body.get(field);
+                    String field, String jsonKey, boolean required) {
+                if (!body.has(jsonKey)) return;                       // absent → untouched
+                JsonNode node = body.get(jsonKey);
                 if (node.isNull()) {
-                    if (required) throw new PatchValidationException(field);
+                    if (required) throw new PatchValidationException(jsonKey);
                     assigned.put(field, null);                         // explicit null → clear
                     return;
                 }
-                if (!node.isArray()) throw new PatchValidationException(field);
+                if (!node.isArray()) throw new PatchValidationException(jsonKey);
                 java.util.List<java.time.Duration> items = new java.util.ArrayList<>();
                 for (JsonNode item : node) {
-                    if (item.isNull()) throw new PatchValidationException(field);
+                    if (item.isNull()) throw new PatchValidationException(jsonKey);
                     try {
                         items.add(CanonicalDurationDeserializer.fromNode(item));
                     } catch (IllegalArgumentException e) {
-                        throw new PatchValidationException(field, e);
+                        throw new PatchValidationException(jsonKey, e);
                     }
                 }
                 assigned.put(field, items);
@@ -645,7 +792,115 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
         // by every subtype row in the single table): empty for a non-@autoSet hierarchy, so the
         // union DTO stays byte-identical.
         boolean stamps = SpringGeneratorSupport.repositoryAppliesTo(base) && SpringGeneratorSupport.hasAutoSetFields(base);
-        emitRecord(base, outRoot, fields, annotationsPerField, stamps, false);
+        if (RestSurfaceGate.hierarchyRenames(base, loader)) {
+            emitRecord(base, outRoot, fields, annotationsPerField, stamps, false,
+                w -> writeSubtypeConversions(w, base, fields, loader));
+        } else {
+            emitRecord(base, outRoot, fields, annotationsPerField, stamps, false);
+        }
+    }
+
+    /**
+     * The two conversions between the whole-table record and the DTO of each subtype, matched by
+     * model name. The subtype's DTO carries the JSON names, and two subtypes may give one model name
+     * two JSON names, so the whole-table record has none and is never bound to or written as JSON.
+     */
+    private void writeSubtypeConversions(SpringJavaWriter w, MetaObject base, List<MetaField> fields,
+                                         MetaDataLoader loader) {
+        TphPlan.Plan plan = TphPlan.planFor(base, loader);
+        String[] split = SpringNaming.splitFqn(base.getName());
+        String rowDto = SpringNaming.dtoName(split[1]);
+        w.blank();
+        w.line("/** This row as the DTO of its own subtype, which carries the JSON names. */");
+        try (CodeWriter.Block m = w.block("public Object toSubtypeDto() {")) {
+            w.line("String type = String.valueOf(" + SpringNaming.recordComponentName(plan.discriminatorField()) + ");");
+            for (TphPlan.Subtype st : plan.subtypes()) {
+                List<String> args = new ArrayList<>();
+                for (MetaField<?> field : SpringGeneratorSupport.dtoComponentFields(st.entity())) {
+                    MetaField<?> column = named(fields, field.getName());
+                    args.add(column == null ? "null" : converted(
+                        SpringNaming.recordComponentName(field.getName()),
+                        column, patchComponentType(column, base, rowDto),
+                        field, patchComponentType(field, st.entity(), subtypeDto(st, split[0]))));
+                }
+                try (CodeWriter.Block b = w.block("if (type.equals(\"" + st.value() + "\")) {")) {
+                    w.line("return new " + subtypeDto(st, split[0]) + "(" + String.join(", ", args) + ");");
+                }
+            }
+            w.line("return new BaseRow(" + SpringGeneratorSupport.scalarFields(base).stream()
+                .map(f -> SpringNaming.recordComponentName(f.getName()))
+                .collect(java.util.stream.Collectors.joining(", ")) + ");");
+        }
+        writeBaseRow(w, base);
+        for (TphPlan.Subtype st : plan.subtypes()) {
+            List<MetaField> own = SpringGeneratorSupport.dtoComponentFields(st.entity());
+            List<String> args = new ArrayList<>();
+            for (MetaField<?> column : fields) {
+                MetaField<?> field = named(own, column.getName());
+                args.add(field == null ? "null" : converted(
+                    "dto." + SpringNaming.recordComponentName(field.getName()) + "()",
+                    field, patchComponentType(field, st.entity(), subtypeDto(st, split[0])),
+                    column, patchComponentType(column, base, rowDto)));
+            }
+            w.blank();
+            w.line("/** The whole-table row of one " + st.entity().getShortName() + "; every other column is null. */");
+            try (CodeWriter.Block m = w.block("public static " + rowDto + " fromSubtypeDto(" + subtypeDto(st, split[0]) + " dto) {")) {
+                w.line("return new " + rowDto + "(" + String.join(", ", args) + ");");
+            }
+        }
+    }
+
+    /** The record a row of no subtype is written as: the base's fields, under their JSON names. */
+    private void writeBaseRow(SpringJavaWriter w, MetaObject base) {
+        List<MetaField> own = SpringGeneratorSupport.scalarFields(base);
+        List<String[]> components = new ArrayList<>(own.size());
+        w.blank();
+        w.line("/** A row whose discriminator names no subtype. */");
+        w.line("public record BaseRow(");
+        w.deeper(1, () -> {
+            for (int i = 0; i < own.size(); i++) {
+                MetaField<?> field = own.get(i);
+                String type = componentTypeFr019(field, base);
+                String component = SpringNaming.recordComponentName(field.getName());
+                w.line(SpringGeneratorSupport.recordComponentDeclaration("", type, component, field, runtimePackage, wire)
+                    + (i < own.size() - 1 ? "," : ""));
+                components.add(new String[] { type, component });
+            }
+        });
+        Set<String> credentials = SpringGeneratorSupport.credentialComponents(base);
+        if (!SpringRedaction.hides(components, credentials)) {
+            w.line(") {}");
+            return;
+        }
+        try (CodeWriter.Block body = w.block(") {")) {
+            SpringRedaction.writeToString(w, "BaseRow", components, credentials);
+        }
+    }
+
+    /** The name a record in {@code pkg} calls {@code st}'s DTO by. */
+    private static String subtypeDto(TphPlan.Subtype st, String pkg) {
+        String[] split = SpringNaming.splitFqn(st.entity().getName());
+        return split[0].isEmpty() || split[0].equals(pkg)
+            ? SpringNaming.dtoName(split[1]) : split[0] + "." + SpringNaming.dtoName(split[1]);
+    }
+
+    private static MetaField<?> named(List<MetaField> fields, String name) {
+        for (MetaField<?> f : fields) if (f.getName().equals(name)) return f;
+        return null;
+    }
+
+    /** {@code expr}, a value of {@code from}, as a value of {@code to}: each record nests its own inline enum. */
+    private static String converted(String expr, MetaField<?> from, String fromType, MetaField<?> to, String toType) {
+        if (fromType.equals(toType)) return expr;
+        if (!(from instanceof EnumField a) || !(to instanceof EnumField b) || from.isArrayType() != to.isArrayType()
+                || !Set.copyOf(SpringTypeMapper.effectiveEnumValues(a)).equals(Set.copyOf(SpringTypeMapper.effectiveEnumValues(b)))) {
+            throw new GeneratorException("\"" + from.getParent().getShortName() + "." + from.getName() + "\" and \""
+                + to.getParent().getShortName() + "." + to.getName() + "\" share one column but not one type ("
+                + fromType + ", " + toType + "). Give them the same type, or two model names.");
+        }
+        if (!to.isArrayType()) return expr + " == null ? null : " + toType + ".valueOf(" + expr + ".name())";
+        String element = toType.substring(toType.indexOf('<') + 1, toType.length() - 1);
+        return expr + " == null ? null : " + expr + ".stream().map(v -> " + element + ".valueOf(v.name())).toList()";
     }
 
     /** Shared record emitter: write {@code <Entity>Dto} record from a field + per-field annotation
@@ -657,6 +912,13 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
      *  projection" is exactly "constructable". */
     protected void emitRecord(MetaObject entity, Path outRoot, List<MetaField> fields,
             List<String> annotationsPerField, boolean stamps, boolean crossField) {
+        emitRecord(entity, outRoot, fields, annotationsPerField, stamps, crossField, null);
+    }
+
+    /** As above. {@code modelMembers} marks a record that never meets JSON: it has no JSON annotation, and these members. */
+    private void emitRecord(MetaObject entity, Path outRoot, List<MetaField> fields, List<String> annotationsPerField,
+            boolean stamps, boolean crossField, java.util.function.Consumer<SpringJavaWriter> modelMembers) {
+        boolean json = modelMembers == null;
         String[] split = SpringNaming.splitFqn(entity.getName());
         String pkg = split[0];
         String shortName = split[1];
@@ -674,12 +936,14 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
         boolean usesNetDeser = annotationsPerField.stream().anyMatch(a -> a.contains("@JsonDeserialize"));
 
         SpringJavaWriter w = newWriter(pkg);
+        // A record that never meets JSON still holds one that does: its BaseRow, of the base's fields.
+        List<MetaField> wireFields = json ? fields : SpringGeneratorSupport.scalarFields(entity);
         // ADR-0019 Amendment 1: a decimal component binds the canonical serializer / strict
         // deserializer (JsonDeserialize is imported once, for either reason).
-        boolean usesDecimal = fields.stream()
+        boolean usesDecimal = wireFields.stream()
             .anyMatch(f -> SpringGeneratorSupport.isDecimalComponent(componentTypeFr019(f, entity)));
         // field.duration: a Duration component binds the canonical serializer / strict deserializer.
-        boolean usesDuration = wire.durationsIso() && fields.stream()
+        boolean usesDuration = wire.durationsIso() && wireFields.stream()
             .anyMatch(f -> SpringGeneratorSupport.isDurationComponent(componentTypeFr019(f, entity)));
         if (usesDecimal) {
             for (String fqn : SpringGeneratorSupport.decimalAnnotationImports(runtimePackage, wire)) w.use(fqn);
@@ -696,11 +960,12 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
         // Wildcard import keeps the emit simple — record components carry a small,
         // closed set of jakarta.validation.constraints annotations.
         if (usesValidation || crossField) w.use("jakarta.validation.constraints.*");
-        w.line("/** GENERATED — wire DTO for " + shortName + ". " + GeneratorUtil.EDIT_NOTE + " */");
+        w.line("/** GENERATED — " + (json ? "wire DTO for " + shortName
+            : "one row of the " + shortName + " table, of any subtype, by model name") + ". " + GeneratorUtil.EDIT_NOTE + " */");
         // A request body DROPS an undeclared key, never rejects it, whatever FAIL_ON_UNKNOWN_PROPERTIES
         // the host's ObjectMapper carries (a plain ObjectMapper has it on). Only a class bound from a
         // write route's body is one; a projection or report row keeps the host mapper's strictness.
-        if (requestBodies.contains(entity.getName())) {
+        if (json && requestBodies.contains(entity.getName())) {
             w.line("@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)");
         }
         SpringNaming.checkRecordComponentCollisions(entity.getName(), fields);
@@ -715,8 +980,8 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
                 // A field named notify/wait/toString/… cannot BE a record component (JLS 8.10.3),
                 // so it is escaped here and pinned back to its declared name on the wire.
                 String component = SpringNaming.recordComponentName(field.getName());
-                w.line(SpringGeneratorSupport.recordComponentDeclaration(
-                    annotationsPerField.get(i), type, component, field, runtimePackage, wire)
+                w.line((json ? SpringGeneratorSupport.recordComponentDeclaration(
+                    annotationsPerField.get(i), type, component, field, runtimePackage, wire) : type + " " + component)
                     + (i < fields.size() - 1 ? "," : ""));
                 components.add(new String[] { type, component });
             }
@@ -731,7 +996,7 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
             ? SpringGeneratorSupport.providedValueObjectsIn(fields) : java.util.Map.of();
         java.util.Map<String, String> providedStems = SpringGeneratorSupport.providedVoCheckStems(providedVos);
         if (!hasEnumDecls(fields) && !stamps && !crossField && !builder && !SpringRedaction.hides(components, credentials)
-                && providedVos.isEmpty()) {
+                && providedVos.isEmpty() && json) {
             w.line(") {}");
         } else {
             try (CodeWriter.Block body = w.block(") {")) {
@@ -745,6 +1010,7 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
                 if (crossField) SpringGeneratorSupport.writeCrossFieldValidationMembers(w, entity, fields);
                 if (builder) SpringRecordBuilder.writeMembers(w, recordName, components);
                 SpringGeneratorSupport.writeProvidedVoValidationMembers(w, providedVos, providedStems);
+                if (modelMembers != null) modelMembers.accept(w);
             }
         }
         writeJavaFile(entity, outRoot, pkg, recordName, w);

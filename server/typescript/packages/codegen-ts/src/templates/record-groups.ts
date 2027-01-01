@@ -380,6 +380,7 @@ export type RecordSectionBlock =
       readonly key: string;
       readonly title: string;
       readonly fkField: string;
+      readonly target: MetaObject;
       readonly targetEntity: string;
       readonly targetPath: string;
       readonly targetGroup: string;
@@ -650,6 +651,7 @@ export function buildRecordLayout(entity: MetaObject, ctx: RenderContext): Recor
                   key: text,
                   title,
                   fkField: fkField.name,
+                  target,
                   targetEntity: target.name,
                   targetPath: restPath(target),
                   targetGroup: targetGroup.name,

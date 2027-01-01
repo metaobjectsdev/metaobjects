@@ -19,6 +19,7 @@ import {
   createGridState,
   encodeRecordKey,
   gridFiltersToListFilter,
+  jsonFetcher,
   onRecordsChanged,
   partStateFromError,
   recordKeyOf,
@@ -28,6 +29,7 @@ import {
   type GridSortKey,
   type GridState,
   type GridStateAdapter,
+  type JsonNames,
   type PartState,
   type RecordKey,
   type ScreensConfig,
@@ -52,6 +54,8 @@ export interface ListTextSort {
 
 export interface UseEntityListDataOptions<Filter = Record<string, unknown>> {
   readonly path: string;
+  /** The rows' names table, when a field of them has a JSON name of its own. */
+  readonly jsonNames?: JsonNames | undefined;
   readonly filter?: Filter | undefined;
   readonly presetFilter?: Readonly<Record<string, unknown>> | undefined;
   readonly pageSize?: number | undefined;
@@ -158,7 +162,9 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
 ): UseEntityListDataResult<Row> {
   const mounted = useOptionalScreens();
   const screens = opts.screens ?? mounted;
-  const fetcher = useResolvedGridFetcher(screens);
+  const transport = useResolvedGridFetcher(screens);
+  const { jsonNames } = opts;
+  const fetcher = useMemo(() => transport && jsonFetcher(transport, jsonNames), [transport, jsonNames]);
   const gridConfig = screens?.grid;
   const adapter = opts.gridState === false ? undefined : (opts.gridState ?? gridConfig?.state);
   const gridKey = opts.gridKey ?? opts.path;
@@ -254,8 +260,8 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
         ...(mode === "cursor"
           ? { withNext: true, ...(cursor !== undefined ? { after: cursor } : {}), ...(withTotal ? { withCount: 1 } : {}) }
           : { offset: (page - 1) * pageSize, ...(mode === "more" ? { withMore: true } : { withCount: 1 }) }),
-      }),
-    [matching, mode, pageSize, page, cursor, withTotal],
+      }, undefined, jsonNames),
+    [matching, mode, pageSize, page, cursor, withTotal, jsonNames],
   );
 
   // The adapter holds what a person would want back, which a selection is not.
@@ -482,9 +488,9 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
   const download = useCallback(
     async (format: GridExportFormat) => {
       if (fetcher === undefined) throw new Error(NO_FETCHER_MESSAGE);
-      await saveExport(fetcher, `${opts.path}?${buildFilterQs({ ...matching, format })}`, format);
+      await saveExport(fetcher, `${opts.path}?${buildFilterQs({ ...matching, format }, undefined, jsonNames)}`, format);
     },
-    [fetcher, opts.path, matching],
+    [fetcher, opts.path, matching, jsonNames],
   );
 
   const partState: PartState<readonly Row[]> = opts.enabled !== false && fetcher === undefined

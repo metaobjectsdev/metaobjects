@@ -4,6 +4,7 @@
 // type before the schema checks it. Shared by the Fastify and the Hono transport, so both read the
 // same query string the same way whatever their framework's own parser does with a repeated key.
 
+import { jsonNameIn, modelNameIn, type JsonNames } from "@metaobjectsdev/metadata/json-names";
 import { RESERVED_LIST_PARAMS } from "../drizzle-fastify/list-query.js";
 
 /**
@@ -36,18 +37,23 @@ function readOne(kind: string, text: string): unknown {
  * refuses. Every key is kept, so the schema still reports one it does not declare, except that
  * with `listInput` (the members a `@many` operation's input declares) a list-query key the input
  * does not declare is left to the list query.
+ *
+ * `members` and `listInput` name fields. With the input type's names table the keys of the query
+ * string are JSON names, and the answer keeps them: `jsonBody` converts it like any other input.
  */
 export function queryInput(
   rawQuery: string,
   members: Readonly<Record<string, QueryMemberKind>>,
   listInput?: readonly string[],
+  names?: JsonNames,
 ): Record<string, unknown> {
   const params = new URLSearchParams(rawQuery);
   const out: Record<string, unknown> = {};
   for (const key of new Set(params.keys())) {
-    if (listInput !== undefined && RESERVED_LIST_PARAMS.has(key.split("[", 1)[0]!) && !listInput.includes(key)) continue;
+    const field = names === undefined ? key : (modelNameIn(names, key) ?? "");
+    if (listInput !== undefined && RESERVED_LIST_PARAMS.has(key.split("[", 1)[0]!) && !listInput.includes(field)) continue;
     const values = params.getAll(key);
-    const kind: string = Object.hasOwn(members, key) ? members[key]! : "string";
+    const kind: string = Object.hasOwn(members, field) ? members[field]! : "string";
     if (kind.endsWith("[]")) {
       const item = kind.slice(0, -2);
       out[key] = values.map((v) => readOne(item, v));
@@ -65,7 +71,8 @@ export function queryInput(
 const YIELDING_LIST_PARAMS: ReadonlySet<string> = new Set(["withMore", "withNext", "after"]);
 
 /** The list query of a `@many` operation: `query` without the members only its input reads. */
-export function listQueryBeside(query: Record<string, unknown>, listInput: readonly string[]): Record<string, unknown> {
+export function listQueryBeside(query: Record<string, unknown>, listInput: readonly string[], names?: JsonNames): Record<string, unknown> {
+  const inputKeys = listInput.map((field) => jsonNameIn(names, field));
   const isListKey = (key: string) => RESERVED_LIST_PARAMS.has(key) && !YIELDING_LIST_PARAMS.has(key);
-  return Object.fromEntries(Object.entries(query).filter(([key]) => isListKey(key) || !listInput.includes(key)));
+  return Object.fromEntries(Object.entries(query).filter(([key]) => isListKey(key) || !inputKeys.includes(key)));
 }

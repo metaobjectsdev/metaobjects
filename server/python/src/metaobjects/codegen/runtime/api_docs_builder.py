@@ -501,6 +501,7 @@ class PythonApiModelBuilder:
                 values = type_map.effective_enum_values(f)
                 if values:
                     note = "allowed: " + " | ".join(values)
+            note = _with_json_name(f, note)
             required = f.get_meta_attr(fc.FIELD_ATTR_REQUIRED) is True  # ADR-0039: resolving (@required may be inherited)
             rows.append(FieldShape(f.name, type_expr, optional=not required, note=note))
         return rows
@@ -515,9 +516,21 @@ class PythonApiModelBuilder:
                 continue
             type_expr = type_map.py_type_for(f).expr
             rows.append(
-                FieldShape(f.name, type_expr, optional=not is_field_required(f))
+                FieldShape(
+                    f.name, type_expr, optional=not is_field_required(f),
+                    note=_with_json_name(f, None),
+                )
             )
         return rows
+
+
+def _with_json_name(field: MetaField, note: str | None) -> str | None:
+    """*note*, saying also what a request and a response call *field* when that is not its
+    model name (``@jsonName``)."""
+    if field.effective_json_name == field.name:
+        return note
+    said = f"JSON name `{field.effective_json_name}`"
+    return said if note is None else f"{said}; {note}"
 
 
 def _view_group_lines(obj: MetaObject) -> list[str]:

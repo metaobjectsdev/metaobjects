@@ -199,6 +199,24 @@ public class GeneratorRegistryConformanceTest {
                 + new TreeSet<>(ALLOWED_LAYERS) + "): " + bad, bad.isEmpty());
     }
 
+    /** Each generator names the JSON-name case that drives its output, or says why it has none ({@code @jsonName}). */
+    @Test
+    public void everyJavaEntryNamesItsJsonDoor() throws Exception {
+        Set<String> cases = new TreeSet<>();
+        for (JsonNode c : MAPPER.readTree(Files.readString(
+                repoRoot().resolve("fixtures/json-name-conformance/doors/cases.json"))).get("cases")) {
+            cases.add(c.get("name").asText());
+        }
+        JsonNode manifest = loadManifest();
+        TreeSet<String> bad = new TreeSet<>();
+        for (String name : manifestSliceForPort(manifest).keySet()) {
+            JsonNode door = manifest.get("generators").get(name).path("jsonDoor");
+            boolean named = door.isObject() ? !door.path("none").asText("").isBlank() : cases.contains(door.asText(""));
+            if (!named) bad.add(name + "=" + door);
+        }
+        assertTrue("no case, and no reason for having none: " + bad, bad.isEmpty());
+    }
+
     @Test
     public void everyRegistryEntryIsWellFormed() {
         for (Map.Entry<String, GeneratorInfo> e : GeneratorRegistry.list().entrySet()) {

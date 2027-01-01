@@ -21,6 +21,7 @@ import {
 } from "react";
 import {
   type AnyWordsTable,
+  type JsonNames,
   type PagePresentation,
   type RecordKey,
   type RecordPageLayout,
@@ -79,6 +80,8 @@ export type RecordFact<Row = any> = string | {
 export interface RecordPageSpec<Row = any> {
   readonly entity: string;
   readonly path: string;
+  /** The record's names table, when a field of it has a JSON name of its own. */
+  readonly jsonNames?: JsonNames | undefined;
   /** The field whose value is the record's title. */
   readonly titleField?: string | undefined;
   readonly listPlace?: string | undefined;
@@ -455,7 +458,9 @@ export function RecordPage<Row extends object>(props: RecordPageProps<Row>): Rea
   const { spec } = props;
   const kit = usePageKit(props.look, props.screens);
   const base = kit.screens;
-  const loaded = useRecordData<Row>(spec.path, props.recordKey, { initialRecord: props.record, screens: props.screens });
+  const loaded = useRecordData<Row>(spec.path, props.recordKey, {
+    initialRecord: props.record, screens: props.screens, jsonNames: spec.jsonNames,
+  });
   const ownId = useId();
   const titleId = useContext(DrawerTitleContext) ?? ownId;
   const given = (base?.parts ?? props.components) as Partial<UiComponentMap> | undefined;

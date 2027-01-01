@@ -8,6 +8,14 @@
   "template-codegen-conformance/templates",
   "codegen-conformance/enum-xpkg",
   "duration-wire/vectors#codecs",
+  "json-name-conformance/doors/language#csharp-callable",
+  "json-name-conformance/doors/language#csharp-names-differ-in-capitals",
+  "json-name-conformance/doors/language#rust-base-routes",
+  "json-name-conformance/doors/language#rust-hand-written-code",
+  "json-name-conformance/doors/language#typescript-audit-row",
+  "json-name-conformance/doors/language#typescript-hono-routes",
+  "json-name-conformance/doors/language#typescript-query-rows",
+  "json-name-conformance/doors/language#typescript-reads-without-a-library",
   "metamodel-docs/data",
   "persistence-conformance/canonical",
   "template-output-render-conformance/templates",
@@ -430,6 +438,58 @@
    }
   },
   {
+   "id": "field-json-name",
+   "capability": "Another name for a field in the JSON (`@jsonName`)",
+   "cases": [
+    "json-name-conformance/doors/cases#body-create",
+    "json-name-conformance/doors/cases#body-model-name-is-unknown",
+    "json-name-conformance/doors/cases#body-nested-model-name-is-unknown",
+    "json-name-conformance/doors/cases#body-patch",
+    "json-name-conformance/doors/cases#body-references",
+    "json-name-conformance/doors/cases#body-required-with-unknown-dropped",
+    "json-name-conformance/doors/cases#body-server-set",
+    "json-name-conformance/doors/cases#copied-generators-compile",
+    "json-name-conformance/doors/cases#error-path",
+    "json-name-conformance/doors/cases#file-csv",
+    "json-name-conformance/doors/cases#file-xml",
+    "json-name-conformance/doors/cases#many-to-many-reply",
+    "json-name-conformance/doors/cases#operation-command",
+    "json-name-conformance/doors/cases#pages-show-both-names",
+    "json-name-conformance/doors/cases#reply-projection",
+    "json-name-conformance/doors/cases#reply-report",
+    "json-name-conformance/doors/cases#reply-secret",
+    "json-name-conformance/doors/cases#security-tests-send-json-names",
+    "json-name-conformance/doors/cases#subtype-create",
+    "json-name-conformance/doors/cases#subtype-patch",
+    "json-name-conformance/doors/cases#subtype-reply",
+    "json-name-conformance/doors/cases#subtype-word",
+    "json-name-conformance/doors/cases#text-json-reply",
+    "json-name-conformance/doors/cases#text-prompt-format",
+    "json-name-conformance/doors/cases#text-template-words",
+    "json-name-conformance/doors/cases#text-xml-reply",
+    "json-name-conformance/doors/cases#whole-table-word",
+    "json-name-conformance/doors/cases#word-filter",
+    "json-name-conformance/doors/cases#word-model-name-is-unknown",
+    "json-name-conformance/doors/cases#word-paging",
+    "json-name-conformance/doors/cases#word-sort",
+    "json-name-conformance/full-surface/cases",
+    "json-name-conformance/payload"
+   ],
+   "gaps": {
+    "rust": {
+     "state": "partly",
+     "why": "Four shared cases use routes that Rust does not have in full, with or without `@jsonName`: a GET query reads its input from the body, the routes of a whole table and of a many-to-many relationship answer only the members every kind has, and a report has no XML export.",
+     "instead": "Bind the query to POST, read a row through the route of its kind, and ask a report for CSV.",
+     "without": [
+      "json-name-conformance/doors/cases#file-xml",
+      "json-name-conformance/doors/cases#many-to-many-reply",
+      "json-name-conformance/doors/cases#operation-command",
+      "json-name-conformance/doors/cases#subtype-reply"
+     ]
+    }
+   }
+  },
+  {
    "id": "field-common-attrs",
    "capability": "Common field attributes",
    "cases": [
@@ -738,7 +798,7 @@
    "gaps": {
     "rust": {
      "state": "partly",
-     "why": "The generated routes exist. The cases with an entity that extends another in one table are not run in Rust yet.",
+     "why": "The generated routes exist. A related row of a table with several kinds answers only the members every kind has, and those shared cases are not run in Rust yet.",
      "without": [
       "api-contract-conformance/m2m/scenarios/tph-m2m-abstract-mid-declared-traversal",
       "api-contract-conformance/m2m/scenarios/tph-m2m-base-declared-traversal",
@@ -3232,6 +3292,20 @@
    "id": "web-forms-grids-hooks",
    "capability": "Web forms, grids and data hooks",
    "cases": [
+    "json-name-conformance/doors/screens#client-calls",
+    "json-name-conformance/doors/screens#screen-angular",
+    "json-name-conformance/doors/screens#screen-form-conflict-reload",
+    "json-name-conformance/doors/screens#screen-form-dotted-json-name",
+    "json-name-conformance/doors/screens#screen-form-from-metadata",
+    "json-name-conformance/doors/screens#screen-form-server-error",
+    "json-name-conformance/doors/screens#screen-form-starting-values",
+    "json-name-conformance/doors/screens#screen-form-submits",
+    "json-name-conformance/doors/screens#screen-hooks-row-type",
+    "json-name-conformance/doors/screens#screen-list-columns",
+    "json-name-conformance/doors/screens#screen-list-csv",
+    "json-name-conformance/doors/screens#screen-list-subtype-columns",
+    "json-name-conformance/doors/screens#screen-list-words",
+    "json-name-conformance/doors/screens#screen-record",
     "own/web-forms"
    ],
    "gaps": {
@@ -4590,8 +4664,8 @@
     },
     "rust": {
      "state": "partly",
-     "why": "The generated store has no update or delete with a filter. The generated routes exist, and their shared cases are not run in Rust yet.",
-     "instead": "Update and delete the rows by key.",
+     "why": "The generated store has no update or delete with a filter. The routes of the whole table answer only the members every kind has. Their shared cases are not run in Rust yet.",
+     "instead": "Update and delete the rows by key. Read a row through the route of its kind to get every member.",
      "without": [
       "api-contract-conformance/tph/list-query/tph-list-14",
       "api-contract-conformance/tph/scenarios/tph-autoset-patch",
@@ -5187,6 +5261,7 @@
     "conformance/error-extends-nested-overlay-target-package",
     "conformance/error-extends-nonexistent",
     "conformance/error-extends-origin-mismatch",
+    "conformance/error-field-json-name-empty",
     "conformance/error-field-map-objectref-unresolved",
     "conformance/error-field-mutability-autoset-conflict",
     "conformance/error-field-mutability-downgrade",
@@ -5224,6 +5299,8 @@
     "conformance/error-identity-sequence-start-out-of-range",
     "conformance/error-identity-sequence-without-increment",
     "conformance/error-index-fields-and-expr",
+    "conformance/error-json-name-collision",
+    "conformance/error-json-name-collision-inherited",
     "conformance/error-kind1-view-unregistered-attr",
     "conformance/error-m2m-through-value",
     "conformance/error-map-attr-list-value",
@@ -5519,6 +5596,8 @@
     "conformance/field-double-basic",
     "conformance/field-duration-basic",
     "conformance/field-float-basic",
+    "conformance/field-json-name-all-subtypes",
+    "conformance/field-json-name-inherited",
     "conformance/field-leading-underscore",
     "conformance/field-mutability-inherited",
     "conformance/field-mutability-on-view-projection",

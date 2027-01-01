@@ -1,0 +1,56 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "field.string": {
+          "name": "MediaType",
+          "package": "demo",
+          "abstract": true,
+          "@jsonName": "content-type"
+        }
+      },
+      {
+        "object.entity": {
+          "name": "BaseRecord",
+          "abstract": true,
+          "children": [
+            {
+              "field.timestamp": {
+                "name": "createdAt",
+                "@jsonName": "created_at"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Document",
+          "extends": "demo::BaseRecord",
+          "children": [
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "contentType",
+                "extends": "demo::MediaType"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "id",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

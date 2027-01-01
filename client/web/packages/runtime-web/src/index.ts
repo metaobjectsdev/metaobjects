@@ -6,6 +6,8 @@ export type {
   ListSortParam, ListPageParams, ListPageResponse,
 } from "./filter-qs.js";
 export type { EntityFetcher, GridConfig } from "./fetcher.js";
+export { jsonFetcher } from "./json-fetcher.js";
+export type { JsonNames } from "@metaobjectsdev/metadata/json-names";
 export { joinBaseUrl } from "./join-base-url.js";
 export { buildGrid, resolveRuntimeGridDefaultSort } from "./grid-from-metadata.js";
 export type { MetaColumn, MetaGrid } from "./grid-from-metadata.js";

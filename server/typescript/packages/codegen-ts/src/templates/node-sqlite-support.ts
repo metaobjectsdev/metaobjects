@@ -19,14 +19,16 @@ import { writeIsoText, writeParseIso, writeUnits } from "./duration-wire-helper.
 /** The support module's base name; every `<Entity>.sqlite.ts` imports it by a relative path. */
 export const NODE_SQLITE_SUPPORT_MODULE = "node-sqlite-support";
 
-export function renderNodeSqliteSupport(): string {
+/** `documents`: some table has a JSON column whose stored members have JSON names (`@jsonName`). */
+export function renderNodeSqliteSupport(opts: { readonly documents?: boolean } = {}): string {
+  const documents = opts.documents === true;
   const w = new TsWriter();
   w.header(
     `// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`,
     "// What the generated *.sqlite.ts files share: values to and from SQLite, writes, and list queries.",
   );
   w.useType("DatabaseSync", "node:sqlite");
-  writeTypes(w);
+  writeTypes(w, documents);
   w.blank();
   writeUtcTimestampHelper(w);
   w.blank();
@@ -35,20 +37,24 @@ export function renderNodeSqliteSupport(): string {
   writeParseIso(w);
   w.blank();
   writeIsoText(w);
-  writeCodecs(w);
+  writeCodecs(w, documents);
+  if (documents) writeDocuments(w);
   writeStatements(w);
   writeListQuery(w);
   return w.toString();
 }
 
-function writeTypes(w: TsWriter): void {
+function writeTypes(w: TsWriter, documents: boolean): void {
   w.blank();
   w.text(`
     /** How a column holds its declared value. */
     export type SqliteKind =
       | "text" | "integer" | "number" | "boolean" | "json" | "timestamp" | "decimal" | "duration" | "enum" | "enumArray";
 
-    export interface SqliteColumn {
+  `);
+  w.blank();
+  w.block("export interface SqliteColumn {", () => {
+    w.text(`
       /** The column's name in the database. */
       readonly name: string;
       readonly kind: SqliteKind;
@@ -58,8 +64,29 @@ function writeTypes(w: TsWriter): void {
       readonly stored?: Readonly<Record<string, string | number>>;
       /** Filled in on a write, whatever the caller sent. */
       readonly auto?: "uuid" | "increment" | "onCreate" | "onUpdate";
+    `);
+    if (!documents) return;
+    w.line("/** For a JSON column whose stored members have other names than the fields. */");
+    w.line("readonly document?: SqliteDocument;");
+  });
+  w.blank();
+  if (documents) {
+    w.text(`
+    /** The JSON names of a stored document's fields, and of the documents in it. */
+    export interface SqliteJsonNames {
+      readonly fields: Readonly<Record<string, string>>;
+      readonly nested?: Readonly<Record<string, SqliteDocument>>;
     }
 
+    /** What a JSON column holds: one document or an array of them, or a map of them. */
+    export interface SqliteDocument {
+      readonly names: () => SqliteJsonNames;
+      readonly map?: true;
+    }
+    `);
+    w.blank();
+  }
+  w.text(`
     /** The columns of a table or view, by field name. */
     export type SqliteColumns = Readonly<Record<string, SqliteColumn>>;
 
@@ -104,7 +131,39 @@ function writeTypes(w: TsWriter): void {
   `);
 }
 
-function writeCodecs(w: TsWriter): void {
+/** The stored form of a JSON column's documents: JSON names in the database, field names in the code. */
+function writeDocuments(w: TsWriter): void {
+  w.blank();
+  w.text(`
+    function readDocument(column: SqliteColumn, value: unknown): unknown {
+      const stored = JSON.parse(String(value)) as unknown;
+      return column.document === undefined ? stored : renamed(column.document, stored, true);
+    }
+
+    function renamed(document: SqliteDocument, value: unknown, read: boolean): unknown {
+      const each = (item: unknown): unknown => {
+        if (Array.isArray(item)) return item.map(each);
+        if (item === null || typeof item !== "object") return item;
+        const names = document.names();
+        const row = item as Record<string, unknown>;
+        const out: Record<string, unknown> = {};
+        for (const [field, json] of Object.entries(names.fields)) {
+          const member = own(row, read ? json : field);
+          if (member === undefined) continue;
+          const nested = own(names.nested ?? {}, field);
+          out[read ? field : json] = nested === undefined ? member : renamed(nested, member, read);
+        }
+        return out;
+      };
+      if (document.map !== true || value === null || typeof value !== "object" || Array.isArray(value)) return each(value);
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, each(item)]));
+    }
+  `);
+}
+
+function writeCodecs(w: TsWriter, documents: boolean): void {
+  const stored = documents ? "column.document === undefined ? value : renamed(column.document, value, false)" : "value";
+  const read = documents ? "readDocument(column, value)" : "JSON.parse(String(value)) as unknown";
   w.blank();
   w.text(`
     function own<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
@@ -170,7 +229,7 @@ function writeCodecs(w: TsWriter): void {
             ? JSON.stringify(value.map((member) => (member === null ? null : storedMember(column, field, member))))
             : refuse(field, "an array");
         case "json":
-          return JSON.stringify(value);
+          return JSON.stringify(${stored});
       }
     }
 
@@ -222,7 +281,7 @@ function writeCodecs(w: TsWriter): void {
         case "enumArray":
           return (JSON.parse(String(value)) as unknown[]).map((v) => (v === null ? null : memberOf(column, field, v)));
         case "json":
-          return JSON.parse(String(value)) as unknown;
+          return ${read};
         default:
           return typeof value === "bigint" ? String(value) : value;
       }

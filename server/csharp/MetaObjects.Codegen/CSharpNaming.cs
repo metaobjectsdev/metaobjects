@@ -400,6 +400,12 @@ public static class CSharpNaming
     }
 
     /// <summary>
+    /// Effective JSON property name of <paramref name="field"/>: declared <c>@jsonName</c>
+    /// (resolving through <c>extends</c>), else <c>field.Name</c> (ADR-0079).
+    /// </summary>
+    public static string JsonName(MetaField field) => field.EffectiveJsonName;
+
+    /// <summary>
     /// Refuse an object whose fields map to the same generated C# property name (for example,
     /// <c>Item.item</c> and <c>Item.item_</c> both mapping to <c>Item_</c>, or <c>foo</c> and
     /// <c>Foo</c> both mapping to <c>Foo</c>). Names the object, both declared fields, and the
@@ -408,14 +414,22 @@ public static class CSharpNaming
     public static void CheckPropertyCollisions(MetaObject owner, IEnumerable<MetaField> fields, GenConfig? config)
     {
         var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+        // ASP.NET binds a body without regard to capitals, so two JSON names that differ only there are one.
+        var wire = new Dictionary<string, MetaField>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in fields)
         {
+            var json = f.EffectiveJsonName;
+            if (wire.TryGetValue(json, out var other) && other.Name != f.Name && (f.JsonName ?? other.JsonName) is not null)
+                throw new ModelRefusedException(
+                    $"{owner.Name}: fields \"{other.Name}\" and \"{f.Name}\" have the JSON names \"{other.EffectiveJsonName}\" and \"{json}\", " +
+                    "which differ only in capitals. ASP.NET reads them as one; give one of them another @jsonName.");
+            wire[json] = f;
             var prop = PropertyName(f, config);
             if (seen.TryGetValue(prop, out var prior) && !string.Equals(prior, f.Name, StringComparison.Ordinal))
             {
                 throw new ModelRefusedException(
                     $"{owner.Name}: fields \"{prior}\" and \"{f.Name}\" both map to generated C# property \"{prop}\". " +
-                    "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out.");
+                    "Rename one if the names are yours. If they come from an outside API, rename one field in the model and set @jsonName on it to keep its JSON name.");
             }
             seen[prop] = f.Name;
         }

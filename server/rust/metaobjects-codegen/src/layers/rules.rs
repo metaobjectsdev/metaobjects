@@ -259,7 +259,7 @@ fn state_enum<'p>(
         .iter()
         .find(|s| s.node == entity.node)
         .ok_or_else(|| GenError::new(ERR_UNSUPPORTED, format!("{what}: no planned entity")))?;
-    let Some(Ty::Ref(r)) = s.fields.iter().find(|f| f.wire == field).map(|f| &f.ty) else {
+    let Some(Ty::Ref(r)) = s.fields.iter().find(|f| f.model == field).map(|f| &f.ty) else {
         return Err(GenError::new(
             ERR_UNSUPPORTED,
             format!("{what} is a lifecycle the entity generator does not plan as an enum"),

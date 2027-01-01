@@ -1,6 +1,6 @@
 {
   "platform": "linux-x64",
-  "budgetBytes": 37620000,
+  "budgetBytes": 37990000,
   "slackBytes": 2097152,
   "history": [
     {
@@ -34,6 +34,14 @@
       "measuredBytes": 37421413,
       "reason": "Feature growth of 1.4.1: list and record pages and guided forms. Declaration maps stay. The margin over the measurement is 0.2 MB.",
       "ruling": "Firstmate, 2026-12-30"
+    },
+    {
+      "date": "2027-01-01",
+      "from": 37620000,
+      "to": 37990000,
+      "measuredBytes": 37790651,
+      "reason": "Feature growth of 1.4.2: @jsonName on fields, its converters and the error paths that name them. Declaration maps stay. The margin over the measurement is 0.2 MB.",
+      "ruling": "Firstmate, 2027-01-01"
     }
   ]
 }

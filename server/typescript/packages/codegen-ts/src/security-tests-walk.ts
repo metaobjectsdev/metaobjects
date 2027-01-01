@@ -367,7 +367,8 @@ function sampleScalarForField(field: MetaField, note: (reason: string) => void, 
 }
 
 function checkCrossFieldValidators(input: MetaObject, out: Readonly<Record<string, unknown>>, excludeKeyField?: string): string | undefined {
-  const present = (name: string): boolean => Object.hasOwn(out, name) || name === excludeKeyField;
+  const wireOf = (name: string): string => input.fields().find((f) => f.name === name)?.effectiveJsonName ?? name;
+  const present = (name: string): boolean => Object.hasOwn(out, wireOf(name)) || name === excludeKeyField;
   const list = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : typeof raw === "string" ? [raw] : []);
   for (const v of input.validators()) {
     if (v.subType === VALIDATOR_SUBTYPE_AT_LEAST_ONE) {
@@ -381,16 +382,18 @@ function checkCrossFieldValidators(input: MetaObject, out: Readonly<Record<strin
       if (typeof target !== "string" || typeof when !== "string") continue;
       if (when === excludeKeyField && (v.subType === VALIDATOR_SUBTYPE_PRESENT_IFF || !present(target))) return `validator.${v.subType} on "${target}" depends on runtime key "${when}"`;
       const whenField = input.fields().find((f) => f.name === when);
+      const whenWire = wireOf(when);
       let open = false;
-      if (whenField !== undefined && Object.hasOwn(out, when)) {
+      if (whenField !== undefined && Object.hasOwn(out, whenWire)) {
         const { lit, numeric } = crossFieldLiteral(equals, whenField);
-        open = numeric ? Number(out[when]) === Number(lit) : out[when] === JSON.parse(lit);
+        open = numeric ? Number(out[whenWire]) === Number(lit) : out[whenWire] === JSON.parse(lit);
       }
       if ((open && !present(target)) || (v.subType === VALIDATOR_SUBTYPE_PRESENT_IFF && !open && present(target))) return `validator.${v.subType} on "${target}" is not met by the plain sample`;
     } else if (v.subType === VALIDATOR_SUBTYPE_COMPARISON) {
       const left = v.attr(VALIDATOR_ATTR_LEFT), right = v.attr(VALIDATOR_ATTR_RIGHT), op = v.attr(VALIDATOR_ATTR_OP);
       if (typeof left !== "string" || typeof right !== "string" || typeof op !== "string" || !present(left) || !present(right)) continue;
-      const d = compareKind(input.fields().find((f) => f.name === left)) === "number" ? Number(out[left]) - Number(out[right]) : String(out[left]) < String(out[right]) ? -1 : String(out[left]) > String(out[right]) ? 1 : 0;
+      const leftVal = out[wireOf(left)], rightVal = out[wireOf(right)];
+      const d = compareKind(input.fields().find((f) => f.name === left)) === "number" ? Number(leftVal) - Number(rightVal) : String(leftVal) < String(rightVal) ? -1 : String(leftVal) > String(rightVal) ? 1 : 0;
       const ok = op === "lt" ? d < 0 : op === "lte" ? d <= 0 : op === "gt" ? d > 0 : op === "gte" ? d >= 0 : op === "eq" ? d === 0 : op === "ne" ? d !== 0 : false;
       if (left === excludeKeyField || right === excludeKeyField || !ok) return `validator.comparison (${left} ${op} ${right}) is not met by the plain sample`;
     }
@@ -410,13 +413,14 @@ function synthesizeSamplePayload(
     if (f.name === excludeKeyField) continue;
     const b = fieldBounds(f);
     if (!b.isRequired || hasStartingValue(f)) continue;
+    const wire = f.effectiveJsonName;
     if (f.resolvedIsArray() && f.subType !== FIELD_SUBTYPE_MAP) {
-      if (b.arrMin !== undefined && b.arrMax !== undefined && b.arrMin > b.arrMax) { note(`field "${f.name}" has array min ${b.arrMin} > max ${b.arrMax}`); out[f.name] = []; continue; }
-      if (b.arrMax === 0) { out[f.name] = []; continue; }
+      if (b.arrMin !== undefined && b.arrMax !== undefined && b.arrMin > b.arrMax) { note(`field "${f.name}" has array min ${b.arrMin} > max ${b.arrMax}`); out[wire] = []; continue; }
+      if (b.arrMax === 0) { out[wire] = []; continue; }
       const elem = sampleScalarForField(f, note, seen);
-      out[f.name] = Array.from({ length: Math.max(1, b.arrMin ?? 1) }, () => elem);
+      out[wire] = Array.from({ length: Math.max(1, b.arrMin ?? 1) }, () => elem);
     } else {
-      out[f.name] = sampleScalarForField(f, note, seen);
+      out[wire] = sampleScalarForField(f, note, seen);
     }
   }
   unsatisfiableReason ??= checkCrossFieldValidators(input, out, excludeKeyField);

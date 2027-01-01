@@ -347,13 +347,13 @@ fn param(f: &FieldPlan, deps: &mut BTreeSet<String>) -> Param {
 /// The method of a query for one field and one operator: its name suffix, its parameter,
 /// and the statement that records it.
 fn filter_method(w: &mut CodeWriter, f: &FieldPlan, op: &str, p: &Param) {
-    let field = literal(&f.wire);
+    let field = literal(&f.json_name);
     let bare = f.bare_ident();
     let (suffix, arg, doc, statement) = match op {
         "in" => (
             "in".to_string(),
             format!("values: &[{}]", p.element),
-            format!("Rows whose `{}` is one of `values`.", f.wire),
+            format!("Rows whose `{}` is one of `values`.", f.model),
             format!("self.query.filter_in({field}, {});", p.many),
         ),
         "like" => (
@@ -361,7 +361,7 @@ fn filter_method(w: &mut CodeWriter, f: &FieldPlan, op: &str, p: &Param) {
             "pattern: &str".to_string(),
             format!(
                 "Rows whose `{}` matches the SQL `LIKE` pattern (`%` any run, `_` any one character; case-sensitive).",
-                f.wire
+                f.model
             ),
             format!("self.query.filter({field}, \"like\", pattern);"),
         ),
@@ -370,7 +370,7 @@ fn filter_method(w: &mut CodeWriter, f: &FieldPlan, op: &str, p: &Param) {
             "is_null: bool".to_string(),
             format!(
                 "Rows whose `{}` is null (`true`) or is not (`false`).",
-                f.wire
+                f.model
             ),
             format!("self.query.filter({field}, \"isNull\", is_null);"),
         ),
@@ -386,7 +386,7 @@ fn filter_method(w: &mut CodeWriter, f: &FieldPlan, op: &str, p: &Param) {
             (
                 snake(other),
                 format!("value: {}", p.ty),
-                format!("Rows whose `{}` {test} `value`.", f.wire),
+                format!("Rows whose `{}` {test} `value`.", f.model),
                 format!("self.query.filter({field}, {}, {});", literal(other), p.one),
             )
         }
@@ -426,10 +426,10 @@ pub fn query_items(
         .filterable()
         .map(|f| {
             let ops: Vec<String> = f.filter_ops.iter().map(|op| literal(op)).collect();
-            format!("({}, &[{}])", literal(&f.wire), ops.join(", "))
+            format!("({}, &[{}])", literal(&f.json_name), ops.join(", "))
         })
         .collect();
-    let sorts: Vec<String> = s.sortable().map(|f| literal(&f.wire)).collect();
+    let sorts: Vec<String> = s.sortable().map(|f| literal(&f.json_name)).collect();
     let params: Vec<(&FieldPlan, Param)> = s.filterable().map(|f| (f, param(f, deps))).collect();
     items.push(item(|w| {
         w.block(format!("impl {query} {{"), |w| {
@@ -498,13 +498,13 @@ pub fn query_items(
         let mut seen: BTreeMap<String, &str> = BTreeMap::new();
         let mut variants: Vec<(String, &FieldPlan)> = Vec::new();
         for f in s.sortable() {
-            let variant = type_ident(&f.wire);
-            if let Some(prev) = seen.insert(variant.clone(), &f.wire) {
+            let variant = type_ident(&f.model);
+            if let Some(prev) = seen.insert(variant.clone(), &f.model) {
                 return Err(GenError::new(
                     ERR_NAME_COLLISION,
                     format!(
-                        "{}: sortable fields '{prev}' and '{}' both become the sort variant {sort}::{variant}. Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out.",
-                        s.name, f.wire
+                        "{}: sortable fields '{prev}' and '{}' both become the sort variant {sort}::{variant}. Rename one if the names are yours. If they come from an outside API, rename one field in the model and set @jsonName on it to keep its JSON name.",
+                        s.name, f.model
                     ),
                 ));
             }
@@ -527,7 +527,7 @@ pub fn query_items(
                 w.block("pub const fn as_str(self) -> &'static str {", |w| {
                     w.block("match self {", |w| {
                         for (variant, f) in &variants {
-                            w.line(format!("{sort}::{variant} => {},", literal(&f.wire)));
+                            w.line(format!("{sort}::{variant} => {},", literal(&f.json_name)));
                         }
                     });
                 });
@@ -566,7 +566,7 @@ pub fn client_item(
     let patch = model_type(&s.crate_name, &s.patch_name(), deps);
     let key = route.key.map(|k| {
         let f = &s.fields[k];
-        (f.wire.clone(), param(f, deps).ty)
+        (f.model.clone(), param(f, deps).ty)
     });
     let traversals: Vec<(String, String, String)> = route
         .traversals

@@ -51,6 +51,7 @@ import { tphStorageObject } from "../tph.js";
 import { httpRuntimeSpecifier } from "../owned-runtime.js";
 import { refuseFlatAppendOnly } from "../append-only.js";
 import { refuseFlatRoutes } from "../service-tenancy.js";
+import { jsonNamesConst, jsonNamesMembers } from "./json-names.js";
 import { createBodySchema } from "./zod-validators.js";
 import { str, TsWriter } from "../writer/ts-writer.js";
 
@@ -93,6 +94,7 @@ export function writeRoutesFileHono(
     ctx.extStyle,
   );
   const fromEntity = (name: string): string => w.use(name, entityFileSpec);
+  const jsonNames = jsonNamesMembers(entity, () => fromEntity(jsonNamesConst(entity)));
 
   // Where the mount helpers come from: the package, or an owned copy (owned-runtime.ts).
   const runtimeSpec = httpRuntimeSpecifier("hono", ctx, entityPkg);
@@ -158,6 +160,7 @@ export function writeRoutesFileHono(
       `sortAllowlist: ${sortRef},`,
       `dialect: ${str(ctx.dialect)},`,
       ...readOnlyMountMembers(entity, ctx.loadedRoot, { reportMaxRows, exportRef }),
+      ...jsonNames,
       ...(guarded ? guardMembersHono(entity, readOnlyVerbs) : []),
       ...timerNameMembers(entity, ctx.loadedRoot),
     ]);
@@ -214,6 +217,7 @@ export function writeRoutesFileHono(
     `sortAllowlist: ${sortRef},`,
     `dialect: ${str(ctx.dialect)},`,
     ...(exportRef !== undefined ? [`export: ${exportRef},`] : []),
+    ...jsonNames,
     // The Hono routes of a base entity take the column options of the whole hierarchy, as the Fastify routes do.
     ...decimalColumnsMembers(hierarchy, ctx.loadedRoot),
     ...writeDeniedColumnsMembers(entity, hierarchy),

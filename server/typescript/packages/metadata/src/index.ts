@@ -27,6 +27,14 @@ export * from "./shared/base-types.js";
 export * from "./shared/structural.js";
 export * from "./core/object/object-constants.js";
 export * from "./core/field/field-constants.js";
+export {
+  explicitJsonNameOf,
+  effectiveJsonNameOf,
+  type FieldJsonNameSource,
+} from "./core/field/json-name.js";
+export { documentNamesOf, jsonNamesOf, jsonNamesPlanOf, type FieldsOf } from "./core/object/json-names-of.js";
+export type { JsonNamesPlan } from "./json-names-table.js";
+export * from "./json-names.js";
 export * from "./core/field/enum-storage.js";
 export * from "./core/field/duration-wire.js";
 // FR-037 R1 — THE mutability accessors. Every consumer deciding "may this be

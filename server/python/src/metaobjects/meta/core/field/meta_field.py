@@ -57,6 +57,22 @@ class MetaField(MetaData):
         v = self.get_meta_attr(fc.FIELD_ATTR_OBJECT_REF)
         return str(v) if v is not None else None
 
+    def own_json_name_raw(self) -> object:
+        """ADR-0039 sanctioned own read: raw ``@jsonName`` declared directly on this field,
+        for loader blank-value validation without a second reader of ``FIELD_ATTR_JSON_NAME``."""
+        return self.attr(fc.FIELD_ATTR_JSON_NAME)
+
+    @property
+    def json_name(self) -> str | None:
+        """Explicit ``@jsonName`` override (ADR-0079), resolving via ``extends``, else None."""
+        v = self.get_meta_attr(fc.FIELD_ATTR_JSON_NAME)
+        return v if isinstance(v, str) and v.strip() else None
+
+    @property
+    def effective_json_name(self) -> str:
+        """Effective JSON property name (``@jsonName`` if set/inherited, else ``self.name``)."""
+        return self.json_name or self.name
+
     def _inherits_attr(self, name: str) -> bool:
         """Array fields do not inherit ``@filterable`` or ``@sortable`` from an extended field."""
         if name in (fc.FIELD_ATTR_FILTERABLE, fc.FIELD_ATTR_SORTABLE) and self.resolved_is_array():

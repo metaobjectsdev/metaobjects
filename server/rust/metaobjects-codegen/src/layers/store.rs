@@ -170,7 +170,7 @@ type ColumnKind = (String, bool, Option<(String, &'static str, Vec<String>)>);
 
 fn column_kind(tree: &Tree, f: &FieldPlan, what: &str) -> Result<ColumnKind, GenError> {
     let scalar = |k: &str| (format!("Kind::{k}"), f.array, None);
-    let map_const = format!("{}_STORED", screaming(&f.wire));
+    let map_const = format!("{}_STORED", screaming(&f.model));
     Ok(match f.kind {
         Kind::String | Kind::Uri => scalar("Text"),
         Kind::Int => scalar("Int"),
@@ -293,7 +293,7 @@ fn stored_entity(
             .flatten();
     let mut read_columns = Vec::new();
     for f in &s.fields {
-        let what = format!("{}.{}", s.name, f.wire);
+        let what = format!("{}.{}", s.name, f.model);
         // A derived field is computed on read by a projection; an entity stores none, and
         // reads it through its read view when it has one.
         if s.is_entity
@@ -305,7 +305,7 @@ fn stored_entity(
             if view.is_some() {
                 let (kind, array, map) = column_kind(tree, f, &what)?;
                 read_columns.push(ColumnPlan {
-                    field: f.wire.clone(),
+                    field: f.json_name.clone(),
                     column: resolve_column_name(tree, f.node, naming).map_err(fail)?,
                     kind,
                     array,
@@ -329,12 +329,12 @@ fn stored_entity(
             .and_then(|a| a.value.as_str())
             .map(str::to_string);
         columns.push(ColumnPlan {
-            field: f.wire.clone(),
+            field: f.json_name.clone(),
             // A report's column is its derived field's name, cased by the column strategy.
             column: if s.is_report {
                 naming
                     .registry
-                    .apply_column_naming_strategy(&f.wire, &naming.naming.columns)
+                    .apply_column_naming_strategy(&f.model, &naming.naming.columns)
                     .map_err(fail)?
             } else {
                 resolve_column_name(tree, f.node, naming).map_err(fail)?
@@ -361,7 +361,12 @@ fn stored_entity(
         .iter()
         .filter(|&&c| is_a(tree, c, TYPE_IDENTITY, IDENTITY_PRIMARY))
         .flat_map(|&c| names_attr(tree, c, ATTR_FIELDS))
-        .filter(|name| s.fields.iter().any(|f| f.primary && &f.wire == name))
+        .filter_map(|name| {
+            s.fields
+                .iter()
+                .find(|f| f.primary && f.model == name)
+                .map(|f| f.json_name.clone())
+        })
         .collect();
     let key_field = match identity.as_slice() {
         [only] => Some(only.clone()),
@@ -373,18 +378,18 @@ fn stored_entity(
             Ty::Str => "&str".to_string(),
             other => ty_path(other),
         };
-        (f.wire.clone(), ty)
+        (f.json_name.clone(), ty)
     });
     let mut cycles = Vec::new();
     for field in lifecycles.get(&s.node).into_iter().flatten() {
-        let Some(f) = s.fields.iter().find(|f| &f.wire == field) else {
+        let Some(f) = s.fields.iter().find(|f| &f.model == field) else {
             continue;
         };
         if f.array {
             continue;
         }
         cycles.push(LifecyclePlan {
-            field: field.clone(),
+            field: f.json_name.clone(),
             ident: f.ident.clone(),
             optional: f.optional,
             function: format!("transition_{}", snake_ident(field)),
@@ -410,7 +415,15 @@ fn stored_entity(
         identity,
         read_only: route.read_only,
         append_only: route.append_only,
-        discriminator: discriminator(tree, s.node),
+        discriminator: discriminator(tree, s.node).map(|(df, dv)| {
+            let wire = s
+                .fields
+                .iter()
+                .find(|f| f.model == df)
+                .map(|f| f.json_name.clone())
+                .unwrap_or(df);
+            (wire, dv)
+        }),
         lifecycles: cycles,
         traversals: Vec::new(),
         shared_table: None,
@@ -479,7 +492,7 @@ fn traversals(
             let f = junction
                 .fields
                 .iter()
-                .find(|f| f.wire == name)
+                .find(|f| f.model == name)
                 .ok_or_else(|| {
                     unsupported(format!(
                         "{what}: the junction {} has no field {name}",
@@ -493,7 +506,7 @@ fn traversals(
                 )));
             }
             Ok(ColumnPlan {
-                field: f.wire.clone(),
+                field: f.json_name.clone(),
                 column: resolve_column_name(tree, f.node, naming).map_err(fail)?,
                 kind,
                 array,
@@ -505,7 +518,10 @@ fn traversals(
                     .map(str::to_string),
             })
         };
-        let resolve_pairs = |r: NodeId| -> Result<Option<Vec<(ColumnPlan, String)>>, GenError> {
+        let target = &plan.structs[t.target];
+        let resolve_pairs = |r: NodeId,
+                             owner: &StructPlan|
+         -> Result<Option<Vec<(ColumnPlan, String)>>, GenError> {
             let Some(pairs) = reference_key_pairs(tree, index, r) else {
                 eprintln!(
                     "warning: {what} gets no traversal route: the junction reference {} does not match its key one for one",
@@ -515,7 +531,15 @@ fn traversals(
             };
             pairs
                 .into_iter()
-                .map(|(f, tf)| Ok((column(&f)?, tf)))
+                .map(|(f, tf)| {
+                    let wire = owner
+                        .fields
+                        .iter()
+                        .find(|field| field.model == tf)
+                        .map(|field| field.json_name.clone())
+                        .unwrap_or(tf);
+                    Ok((column(&f)?, wire))
+                })
                 .collect::<Result<Vec<_>, _>>()
                 .map(Some)
         };
@@ -524,8 +548,8 @@ fn traversals(
         );
         let (source_key, target_key) = if composite {
             let (Some(sk), Some(tk)) = (
-                resolve_pairs(refs.source_ref)?,
-                resolve_pairs(refs.target_ref)?,
+                resolve_pairs(refs.source_ref, s)?,
+                resolve_pairs(refs.target_ref, target)?,
             ) else {
                 continue;
             };
@@ -533,7 +557,6 @@ fn traversals(
         } else {
             (Vec::new(), Vec::new())
         };
-        let target = &plan.structs[t.target];
         deps.insert(target.crate_name.clone());
         let target_table = table_path(target, s, deps);
         out.push(TraversalPlan {

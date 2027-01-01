@@ -1,0 +1,58 @@
+{
+  "ApiEnvelope": {
+    "content-type": "application/ld+json",
+    "@type": "Event",
+    "created_at": "2026-12-31T12:00:00Z",
+    "class": "primary",
+    "class_": "secondary",
+    "from": "sender@example.com",
+    "from_": "reply@example.com",
+    "self": "https://api.example.com/envelopes/1",
+    "self_": "https://api.example.com/envelopes/1/raw",
+    "default": "standard",
+    "defaultValue": "fallback"
+  },
+  "ApiRecord": {
+    "id": 7,
+    "created_at": "2026-12-31T12:00:00Z",
+    "content-type": "application/json",
+    "@type": "WebhookEvent",
+    "status-code": 200,
+    "class": "audit",
+    "class_": "audit-alt",
+    "from": "hooks@example.com",
+    "from_": "hooks-alt@example.com",
+    "self": "https://api.example.com/records/7",
+    "self_": "https://api.example.com/records/7/alt",
+    "default": "none",
+    "defaultValue": "explicit",
+    "apiRecord": "rec-7",
+    "apiRecord_": "rec-7-raw"
+  },
+  "expectedColumns": {
+    "id": "id",
+    "createdAt": "created_at",
+    "contentType": "content_type",
+    "atType": "at_type",
+    "statusCode": "http_status",
+    "class": "class",
+    "classRaw": "class_raw",
+    "from": "from",
+    "fromRaw": "from_raw",
+    "self": "self",
+    "selfRaw": "self_raw",
+    "default": "default",
+    "defaultRaw": "default_raw",
+    "apiRecord": "api_record",
+    "apiRecordRaw": "api_record_raw"
+  },
+  "expectedFilterFields": [
+    "created_at",
+    "content-type",
+    "@type"
+  ],
+  "expectedSortFields": [
+    "created_at",
+    "content-type"
+  ]
+}

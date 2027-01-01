@@ -1,0 +1,726 @@
+{
+  "metadata.root": {
+    "package": "acme::doors",
+    "children": [
+      {
+        "object.value": {
+          "name": "Inner",
+          "children": [
+            {
+              "field.string": {
+                "name": "p",
+                "@jsonName": "q",
+                "@maxLength": 5
+              }
+            },
+            {
+              "field.string": {
+                "name": "q",
+                "@jsonName": "p",
+                "@maxLength": 50
+              }
+            },
+            {
+              "field.string": {
+                "name": "plain",
+                "@jsonName": "plain-x",
+                "@required": true,
+                "@maxLength": 20
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Item",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "items"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@jsonName": "item_id",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "a",
+                "@jsonName": "b",
+                "@maxLength": 5,
+                "@required": true,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "b",
+                "@jsonName": "a",
+                "@maxLength": 50,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.int": {
+                "name": "num",
+                "@jsonName": "txt",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "txt",
+                "@jsonName": "num",
+                "@maxLength": 50,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "code",
+                "@jsonName": "legacy_code",
+                "@maxLength": 5,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "label",
+                "@jsonName": "code",
+                "@maxLength": 50,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "contentType",
+                "@jsonName": "content-type",
+                "@required": true,
+                "@maxLength": 50,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "hidden",
+                "@jsonName": "shown",
+                "@maxLength": 50,
+                "@secret": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "shown",
+                "@jsonName": "hidden",
+                "@maxLength": 50
+              }
+            },
+            {
+              "field.string": {
+                "name": "geoLat",
+                "@jsonName": "geo.lat",
+                "@maxLength": 20
+              }
+            },
+            {
+              "field.object": {
+                "name": "one",
+                "@jsonName": "many",
+                "@objectRef": "Inner",
+                "@storage": "jsonb"
+              }
+            },
+            {
+              "field.object": {
+                "name": "many",
+                "@jsonName": "one",
+                "@objectRef": "Inner",
+                "@storage": "jsonb",
+                "isArray": true
+              }
+            },
+            {
+              "field.map": {
+                "name": "bag",
+                "@jsonName": "bag-x",
+                "@objectRef": "Inner"
+              }
+            },
+            {
+              "layout.dataGrid": {
+                "name": "default",
+                "@columns": [
+                  "a",
+                  "b",
+                  "num",
+                  "txt",
+                  "contentType"
+                ],
+                "@defaultSortField": "a",
+                "@defaultSortOrder": "asc"
+              }
+            },
+            {
+              "dimension.attribute": {
+                "name": "a",
+                "@of": "Item.a"
+              }
+            },
+            {
+              "measure.aggregate": {
+                "name": "items",
+                "@agg": "count",
+                "@of": "Item.id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Stamp",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "stamps"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@jsonName": "stamp_id"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "createdAt",
+                "@jsonName": "note",
+                "@autoSet": "onCreate"
+              }
+            },
+            {
+              "field.string": {
+                "name": "note",
+                "@jsonName": "createdAt",
+                "@maxLength": 50
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Asset",
+          "@discriminator": "kind",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "assets"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@jsonName": "asset_id",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.enum": {
+                "name": "kind",
+                "@jsonName": "@kind",
+                "@values": [
+                  "Bridge",
+                  "Tunnel",
+                  "Road"
+                ],
+                "@filterable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "tag",
+                "@jsonName": "tag-x",
+                "@maxLength": 20,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Bridge",
+          "extends": "Asset",
+          "@discriminatorValue": "Bridge",
+          "children": [
+            {
+              "field.int": {
+                "name": "span",
+                "@jsonName": "bridge_span",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "pin",
+                "@jsonName": "mark",
+                "@maxLength": 20,
+                "@secret": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "x",
+                "@jsonName": "y",
+                "@maxLength": 20
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Tunnel",
+          "extends": "Asset",
+          "@discriminatorValue": "Tunnel",
+          "children": [
+            {
+              "field.int": {
+                "name": "span",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "title",
+                "@jsonName": "mark",
+                "@maxLength": 20,
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "y",
+                "@jsonName": "x",
+                "@maxLength": 20
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Road",
+          "extends": "Asset",
+          "@discriminatorValue": "Road",
+          "children": [
+            {
+              "field.string": {
+                "name": "lane",
+                "@jsonName": "span",
+                "@maxLength": 20,
+                "@filterable": true,
+                "@sortable": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Site",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "sites"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@jsonName": "site_id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name",
+                "@jsonName": "site-name",
+                "@required": true,
+                "@maxLength": 50
+              }
+            },
+            {
+              "relationship.association": {
+                "name": "assets",
+                "@cardinality": "many",
+                "@objectRef": "Asset",
+                "@through": "SiteAsset"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "SiteAsset",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "site_assets"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "@jsonName": "link_id"
+              }
+            },
+            {
+              "field.long": {
+                "name": "siteId",
+                "@jsonName": "assetId",
+                "@required": true,
+                "@filterable": true
+              }
+            },
+            {
+              "field.long": {
+                "name": "assetId",
+                "@jsonName": "siteId",
+                "@required": true,
+                "@filterable": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkSite",
+                "@fields": [
+                  "siteId"
+                ],
+                "@references": "Site"
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkAsset",
+                "@fields": [
+                  "assetId"
+                ],
+                "@references": "Asset"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "ItemView",
+          "children": [
+            {
+              "source.rdb": {
+                "@kind": "view",
+                "@view": "v_item_views"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "extends": "Item.id",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "a",
+                "extends": "Item.a",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "b",
+                "extends": "Item.b",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "contentType",
+                "extends": "Item.contentType",
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "extends": "Item.pk"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.report": {
+          "name": "ItemTotals",
+          "@from": "Item",
+          "@dimensions": [
+            "a"
+          ],
+          "@measures": [
+            "items"
+          ],
+          "children": [
+            {
+              "source.rdb": {
+                "@kind": "view",
+                "@view": "v_item_totals"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "RelabelInput",
+          "children": [
+            {
+              "field.long": {
+                "name": "itemId",
+                "extends": "Item.id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "p",
+                "@jsonName": "q",
+                "@required": true,
+                "@maxLength": 5
+              }
+            },
+            {
+              "field.string": {
+                "name": "q",
+                "@jsonName": "p",
+                "@maxLength": 50
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "RelabelResult",
+          "children": [
+            {
+              "field.long": {
+                "name": "itemId",
+                "extends": "Item.id"
+              }
+            },
+            {
+              "field.string": {
+                "name": "p",
+                "@jsonName": "q"
+              }
+            },
+            {
+              "field.string": {
+                "name": "q",
+                "@jsonName": "p"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "SearchInput",
+          "children": [
+            {
+              "field.string": {
+                "name": "p",
+                "@jsonName": "q",
+                "@maxLength": 5
+              }
+            },
+            {
+              "field.string": {
+                "name": "q",
+                "@jsonName": "p",
+                "@maxLength": 50
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "Labels",
+          "children": [
+            {
+              "operation.command": {
+                "name": "relabel",
+                "@inputRef": "RelabelInput",
+                "@outputRef": "RelabelResult",
+                "@public": true,
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "PUT",
+                      "@path": "/items/{id}/label"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operation.query": {
+                "name": "searchLabels",
+                "@inputRef": "SearchInput",
+                "@outputRef": "RelabelResult",
+                "@public": true,
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "GET",
+                      "@path": "/search/labels"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "Reply",
+          "children": [
+            {
+              "field.string": {
+                "name": "p",
+                "@jsonName": "q",
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "q",
+                "@jsonName": "p",
+                "@required": true
+              }
+            },
+            {
+              "field.object": {
+                "name": "one",
+                "@jsonName": "many",
+                "@objectRef": "Inner"
+              }
+            },
+            {
+              "field.object": {
+                "name": "many",
+                "@jsonName": "one",
+                "@objectRef": "Inner",
+                "isArray": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "template.prompt": {
+          "name": "Describe",
+          "@payloadRef": "Reply",
+          "@responseRef": "Reply",
+          "@responseFormat": "json",
+          "@textRef": "doors/describe"
+        }
+      },
+      {
+        "template.prompt": {
+          "name": "DescribeXml",
+          "@payloadRef": "Reply",
+          "@responseRef": "Reply",
+          "@responseFormat": "xml",
+          "@textRef": "doors/describe"
+        }
+      },
+      {
+        "template.output": {
+          "name": "Notice",
+          "@payloadRef": "Reply",
+          "@format": "text",
+          "@textRef": "doors/describe"
+        }
+      }
+    ]
+  }
+}

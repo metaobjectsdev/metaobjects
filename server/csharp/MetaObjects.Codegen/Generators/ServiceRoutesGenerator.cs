@@ -109,14 +109,14 @@ public class ServiceRoutesGenerator : IGenerator
     {
         var input = op.Input!;
         var fields = input.Fields();
-        var names = fields.Select(f => f.Name).Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal).ToList();
-        var required = fields.Where(f => CSharpNaming.IsRequired(input, f)).Select(f => f.Name).Distinct(StringComparer.Ordinal).ToList();
+        var names = fields.Select(CSharpNaming.JsonName).Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        var required = fields.Where(f => CSharpNaming.IsRequired(input, f)).Select(CSharpNaming.JsonName).Distinct(StringComparer.Ordinal).ToList();
         if (reject || op.InputFromQuery)
             w.Line($"private static readonly global::System.Collections.Generic.IReadOnlySet<string> {op.MemberName}Known = {Set(names)};");
         w.Line($"private static readonly global::System.Collections.Generic.IReadOnlyList<string> {op.MemberName}Required = [{string.Join(", ", required.Select(Literal))}];");
         if (op.InputFromQuery)
         {
-            var literals = fields.Where(f => LiteralSubtypes.Contains(f.SubType) && !f.ResolvedIsArray()).Select(f => f.Name).Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal);
+            var literals = fields.Where(f => LiteralSubtypes.Contains(f.SubType) && !f.ResolvedIsArray()).Select(CSharpNaming.JsonName).Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal);
             w.Line($"private static readonly global::System.Collections.Generic.IReadOnlySet<string> {op.MemberName}Literals = {Set(literals)};");
         }
         w.Blank();
@@ -194,9 +194,12 @@ public class ServiceRoutesGenerator : IGenerator
     /// projection answered here strips what its own routes strip. Empty when there are none.</summary>
     protected virtual string Omitted(DeclaredOperation op, GenContext ctx)
     {
-        // The CLR property, then the field name: SerializerKeys also removes a key that spells it.
+        // The CLR property (what SerializerKeys.KeysOfType matches in the serializer contract);
+        // when @jsonName is absent, keep both CLR property and wire name (equal ignoring case unless renamed).
         var names = op.Output is null ? [] : SentSecrets.HiddenFields(op.Output, ctx.Root)
-            .SelectMany(f => new[] { CSharpNaming.PropertyName(f, ctx.Config), f.Name })
+            .SelectMany(f => f.JsonName is not null
+                ? new[] { CSharpNaming.PropertyName(f, ctx.Config) }
+                : new[] { CSharpNaming.PropertyName(f, ctx.Config), CSharpNaming.JsonName(f) })
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         return names.Count == 0 ? "" : $", [{string.Join(", ", names.Select(Literal))}]";
     }

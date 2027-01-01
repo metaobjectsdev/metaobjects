@@ -20,6 +20,7 @@
     "@metaobjectsdev/codegen-ts": "workspace:*",
     "@metaobjectsdev/metadata": "workspace:*",
     "@metaobjectsdev/migrate-ts": "workspace:*",
+    "@metaobjectsdev/render": "workspace:*",
     "@metaobjectsdev/runtime-ts": "workspace:*",
     "@metaobjectsdev/sdk": "workspace:*",
     "drizzle-orm": "^0.45.1",

@@ -51,9 +51,12 @@ from metaobjects.apidocs.naming import crud_permission, reverse_finder_fn, rever
 from metaobjects.apidocs.naming import service_module_name, service_stem
 from metaobjects.apidocs.naming import snake_case as _snake_case
 from metaobjects.codegen.constants import GENERATED_EDIT_NOTE, GENERATED_MARKER, generated_header_lines
-from metaobjects.codegen.field_names import is_aliased_field
+from metaobjects.codegen.field_names import field_names_of, json_name_of, needs_alias
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
+from ..runtime.wire_names_emit import write_names
+from metaobjects.wire_name_tables import renames
 from metaobjects.codegen.generators.tph_plan import (
+    tph_unclear_words,
     TphPlan,
     is_tph_subtype,
     route_rules_suffix,
@@ -149,6 +152,7 @@ RUNTIME_MODULES: tuple[str, ...] = (
     "filter_parser",
     "list_query",
     "list_query_sql",
+    "wire_names",
 )
 
 #: The report-export request helper. A router imports it only when a ``report-export``
@@ -301,7 +305,7 @@ def _write_prelude(w: PyWriter, reject: bool) -> None:
 def _write_known_fields(w: PyWriter, entities: list[MetaObject]) -> None:
     """``_KNOWN_FIELDS``: every field the body may name, on the wire (RESOLVING ``fields()``,
     ADR-0039; for a single-table hierarchy the base's and every subtype's)."""
-    names = list(dict.fromkeys(f.name for e in entities for f in e.fields()))
+    names = list(dict.fromkeys(json_name_of(f) for e in entities for f in e.fields()))
     w.gap()
     w.line("_KNOWN_FIELDS: frozenset[str] = ", _py_set_literal(names, frozen=True))
 
@@ -358,7 +362,7 @@ def _decimal_field_names(entities: list[MetaObject]) -> list[str]:
     for entity in entities:
         for f in entity.fields():
             if f.sub_type == fc.FIELD_SUBTYPE_DECIMAL:
-                seen.setdefault(f.name, None)
+                seen.setdefault(json_name_of(f), None)
     return list(seen)
 
 
@@ -369,7 +373,7 @@ def _duration_field_names(entities: list[MetaObject]) -> list[str]:
     for entity in entities:
         for f in entity.fields():
             if f.sub_type == fc.FIELD_SUBTYPE_DURATION:
-                seen.setdefault(f.name, None)
+                seen.setdefault(json_name_of(f), None)
     return list(seen)
 
 
@@ -397,11 +401,12 @@ def _decimal_limits(entities: list[MetaObject]) -> dict[str, tuple[int, int]]:
     out: dict[str, tuple[int, int]] = {}
     for entity in entities:
         for f in entity.fields():
-            if f.sub_type != fc.FIELD_SUBTYPE_DECIMAL or f.name in out:
+            wire_name = json_name_of(f)
+            if f.sub_type != fc.FIELD_SUBTYPE_DECIMAL or wire_name in out:
                 continue
             limit = _decimal_limit(f)
             if limit is not None:
-                out[f.name] = limit
+                out[wire_name] = limit
     return out
 
 
@@ -422,12 +427,13 @@ def _nested_decimal_spec(vo: MetaObject, seen: frozenset[str]) -> dict[str, Any]
     seen = seen | {vo.name}
     spec: dict[str, Any] = {"d": {}, "o": {}}
     for f in vo.fields():
+        wire_name = json_name_of(f)
         if f.sub_type == fc.FIELD_SUBTYPE_DECIMAL:
-            spec["d"][f.name] = _decimal_limit(f)
+            spec["d"][wire_name] = _decimal_limit(f)
         elif f.sub_type in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP):
             inner = _field_decimal_spec(f, seen)
             if inner is not None:
-                spec["o"][f.name] = inner
+                spec["o"][wire_name] = inner
     return spec if spec["d"] or spec["o"] else None
 
 
@@ -448,11 +454,12 @@ def _nested_decimals(entities: list[MetaObject]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for entity in entities:
         for f in entity.fields():
-            if f.name in out or f.sub_type not in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP):
+            wire_name = json_name_of(f)
+            if wire_name in out or f.sub_type not in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP):
                 continue
             spec = _field_decimal_spec(f, frozenset())
             if spec is not None:
-                out[f.name] = spec
+                out[wire_name] = spec
     return out
 
 
@@ -461,11 +468,11 @@ def _vo_shape(vo: MetaObject, seen: frozenset[str]) -> dict[str, Any]:
     shape}}`` (``o`` for the members that are themselves value objects or maps of them). What
     ``nullMembers: emit`` fills in; ``omit`` walks it to reach nested value objects."""
     seen = seen | {vo.name}
-    shape: dict[str, Any] = {"f": [f.name for f in vo.fields()], "o": {}}
+    shape: dict[str, Any] = {"f": [json_name_of(f) for f in vo.fields()], "o": {}}
     for f in vo.fields():
         inner = _field_shape(f, seen)
         if inner is not None:
-            shape["o"][f.name] = inner
+            shape["o"][json_name_of(f)] = inner
     return shape
 
 
@@ -511,12 +518,18 @@ def _write_wire(
     if wire.null_members != WIRE_NATIVE:
         for entity in entities:
             for f in entity.fields():
-                if f.name not in shapes and (shape := _field_shape(f, frozenset())) is not None:
-                    shapes[f.name] = shape
+                wire_name = json_name_of(f)
+                if wire_name not in shapes and (shape := _field_shape(f, frozenset())) is not None:
+                    shapes[wire_name] = shape
     args: list[Piece] = [f'decimals="{wire.decimals}"', f'null_members="{wire.null_members}"']
     if shapes:
         args.append(("shapes=", _lit(shapes)))
-    if hidden := hidden_names(entities):
+    if any(renames(e) for e in entities):
+        # The table drops the hidden members itself, each row by its own subtype's.
+        constant = name.replace("_WIRE", "_NAMES")
+        write_names(w, entities, constant, _runtime_module("wire_names", scope))
+        args.append(f"names={constant}")
+    elif hidden := hidden_names(entities):
         args.append(("hidden=", _lit(tuple(hidden))))
     if has_duration_field(entities):
         if wire.durations == WIRE_DURATIONS_ISO:
@@ -599,7 +612,7 @@ def _required_field_names(entity: MetaObject) -> list[str]:
             for v in view_vals
         )
         if is_required(f) or required_by_view:
-            out.append(f.name)
+            out.append(json_name_of(f))
     return out
 
 
@@ -626,7 +639,7 @@ def _denied_names(entity: MetaObject) -> list[str]:
     was given. Only the HTTP boundary strips them; the entity model and the application's own
     repository still carry the members."""
     return [
-        f.name
+        json_name_of(f)
         for f in entity.fields()
         if f.get_meta_attr(fc.FIELD_ATTR_FORM_EXCLUDE) is True or is_credential_field(f)
     ]
@@ -640,25 +653,25 @@ def _no_step(w: PyWriter) -> None:
     """The body step for a model that needs none: writes nothing."""
 
 
-def _denied_strip_step(names: list[str]) -> BodyStep:
+def _denied_strip_step(names: list[str], constant: str = "_DENIED_FIELDS") -> BodyStep:
     """The pop-loop for :func:`_denied_names`. Writes nothing when nothing is denied, so
     output stays the same for a model with no ``@formExclude`` and no ``view.password``."""
     if not names:
         return _no_step
 
     def step(w: PyWriter) -> None:
-        w.text("""
+        w.text(f"""
             # #484: @formExclude / credential fields are IGNORED on write, never 400'd.
-            for _denied in _DENIED_FIELDS:
+            for _denied in {constant}:
                 dto.pop(_denied, None)
         """)
     return step
 
 
-def _write_denied_const(w: PyWriter, names: list[str]) -> None:
+def _write_denied_const(w: PyWriter, names: list[str], constant: str = "_DENIED_FIELDS") -> None:
     if names:
         w.gap()
-        w.line("_DENIED_FIELDS: frozenset[str] = ", _py_set_literal(names, frozen=True))
+        w.line(f"{constant}: frozenset[str] = ", _py_set_literal(names, frozen=True))
 
 
 def _frozen_names(entity: MetaObject) -> list[str]:
@@ -698,7 +711,7 @@ def _reaches_aliased_field(obj: MetaObject, seen: frozenset[str] = frozenset()) 
     """True iff *obj*, or a value object it embeds at any depth, has an aliased field."""
     seen = seen | {_effective_fqn(obj)}
     for f in obj.fields():
-        if is_aliased_field(f.name):
+        if needs_alias(f):
             return True
         if f.sub_type in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP):
             target = object_ref_target(f)
@@ -760,6 +773,7 @@ def _write_validated_check(
     *comment: str,
     patch: bool = False,
     required_expr: str = "_REQUIRED_FIELDS",
+    names: str | None = None,
 ) -> None:
     """Validate ``dto`` against the input *model*, then rebind it to what the model validated
     (see :func:`_write_validated_input`): the repository never sees any other key.
@@ -768,11 +782,13 @@ def _write_validated_check(
     ``@required`` fields (FR-035 PATCH-2) are issues too, listed beside the model's."""
     for line in comment:
         w.line(f"# {line}")
+    # A type that renames a field reads a body by JSON name only, never by model name.
+    validate = f"{model}(**dto)" if names is None else f"{model}.model_validate(dto, by_alias=True, by_name=False)"
     if patch:
         w.text(f"""
             _issues = required_null_issues(dto, {required_expr})
             try:
-                _valid = {model}(**dto)
+                _valid = {validate}
             except ValidationError as _exc:
                 _issues += pydantic_issues(_exc.errors())
             if _issues:
@@ -781,7 +797,7 @@ def _write_validated_check(
     else:
         w.text(f"""
             try:
-                _valid = {model}(**dto)
+                _valid = {validate}
             except ValidationError as _exc:
                 return JSONResponse(
                     status_code=400, content=validation_envelope(pydantic_issues(_exc.errors()))
@@ -793,6 +809,9 @@ def _write_validated_check(
         # field, a frozen one on update) is dropped silently, never 400'd.
         dto = _validated_input(_valid, dto)
     """)
+    if names is not None:
+        w.line("# From here on every field has its model name.")
+        w.line(f"dto = from_wire_names(dto, {names})")
 
 
 def _auto_set_split(entity: MetaObject) -> tuple[list[MetaField], list[MetaField]]:
@@ -841,7 +860,7 @@ def _auto_set_stamp_step(fields: list[MetaField], comment: str) -> BodyStep:
         w.line(f"# {comment}")
         w.line("_asnow = _dt.datetime.now(_dt.timezone.utc)")
         for f in fields:
-            w.line(f'dto["{f.name}"] = {_auto_set_stamp_expr(f, "_asnow")}')
+            w.line(f'dto[{str_lit(f.name)}] = {_auto_set_stamp_expr(f, "_asnow")}')
     return step
 
 
@@ -853,7 +872,7 @@ def _update_autoset_step(on_create: list[MetaField], on_update: list[MetaField])
 
     def step(w: PyWriter) -> None:
         for f in on_create:
-            w.line(f'dto.pop("{f.name}", None)  # onCreate @autoSet is write-once (server-owned)')
+            w.line(f"dto.pop({str_lit(f.name)}, None)  # onCreate @autoSet is write-once (server-owned)")
         bump(w)
     return step
 
@@ -1358,27 +1377,31 @@ def _identity_fields(entity: MetaObject, *, writable: bool) -> tuple[str, ...]:
     """Primary identity field names on *entity* (for keyset tie-breaks and markers), or ``()``."""
     if entity.sub_type == OBJECT_SUBTYPE_REPORT:
         return ()
+    entity_fields = list(entity.fields())
+    by_name = {f.name: f for f in entity_fields}
     primary = entity.primary_identity()
     if primary is None:
-        return ("id",) if writable else ()
+        if not writable:
+            return ()
+        id_field = by_name.get("id")
+        return (field_names_of(id_field).json,) if id_field is not None else ("id",)
     raw_fields = primary.get_meta_attr("fields")
     names: list[str] = []
     if isinstance(raw_fields, (list, tuple)):
         names = [str(f).strip() for f in raw_fields if str(f).strip()]
     elif isinstance(raw_fields, str) and raw_fields.strip():
         names = [p.strip() for p in raw_fields.split(",") if p.strip()]
-    entity_fields = list(entity.fields())
-    by_name = {f.name for f in entity_fields}
     resolved: list[str] = []
     for n in names:
         if n in by_name:
-            resolved.append(n)
+            resolved.append(field_names_of(by_name[n]).json)
             continue
-        ext = next((f.name for f in entity_fields if (f.super_ref or "").endswith(f".{n}")), None)
+        ext = next((f for f in entity_fields if (f.super_ref or "").endswith(f".{n}")), None)
         if ext is not None:
-            resolved.append(ext)
+            resolved.append(field_names_of(ext).json)
     if not resolved and writable:
-        return ("id",)
+        id_field = by_name.get("id")
+        return (field_names_of(id_field).json,) if id_field is not None else ("id",)
     return tuple(resolved)
 
 
@@ -1407,6 +1430,53 @@ def _declared_text_sort_cases(entities: list[MetaObject]) -> tuple[str, ...]:
     return tuple(m for m in ("insensitive", "sensitive") if m in seen)
 
 
+def _write_list_rules(
+    w: PyWriter,
+    entities: list[MetaObject],
+    ops_const: str,
+    sort_field_nodes: list[MetaField],
+    reserves_format: bool = False,
+    *,
+    unclear: dict[str, str] | None = None,
+    suffix: str = "",
+) -> None:
+    """``_FIELD_RULES`` and ``_LIST_RULES`` (with *suffix*) for the fields of *entities*, keyed
+    by the words a client sends; a renamed field also says which model name the word means."""
+    unclear = unclear or {}
+    fields = [f for e in entities for f in e.fields()]
+    credentials = {f.name for f in fields if is_credential_field(f)}
+    specs: dict[str, Piece | None] = {}
+    models: dict[str, str] = {}
+    for f in fields:
+        if f.name not in credentials and f.effective_json_name not in unclear:
+            specs.setdefault(json_name_of(f), _filter_rule_piece(f))
+            if f.effective_json_name != f.name:
+                models[f.effective_json_name] = f.name
+    spec_map = mapping([(str_lit(n), piece) for n, piece in specs.items() if piece is not None])
+    text_cases = _declared_text_sort_cases(entities)
+    sorts: dict[str, Piece] = {}
+    for f in sort_field_nodes:
+        if f.effective_json_name in unclear:
+            continue
+        order = f.attrs().get(fc.FIELD_ATTR_SORTABLE_DEFAULT_ORDER)
+        rule: list[Any] = [str_lit(order)] if order == "desc" else []
+        if text_cases and _is_text_sort_field(f):
+            cases_lit = "(" + ", ".join(str_lit(c) for c in text_cases) + ("," if len(text_cases) == 1 else "") + ")"
+            rule.append(["text_sort_cases=", cases_lit])
+        sorts[str(json_name_of(f))] = call("SortRule", rule)
+    w.line(f"_FIELD_RULES{suffix}: dict[str, FilterRule] = ", spec_map)
+    w.line(f"_LIST_RULES{suffix} = ", call("ListRules", [
+        ["filters=", call("filter_rules", [ops_const, f"_FIELD_RULES{suffix}"])],
+        ["sort=", mapping([(str_lit(n), piece) for n, piece in sorts.items()])],
+        ["field_names=", _py_set_literal(list(specs), frozen=True)],
+        ["identity=", "_IDENTITY"],
+        ["values=", f"_FIELD_RULES{suffix}"],
+        *([["reserves_format=", "True"]] if reserves_format else []),
+        *([["models=", _lit(models)]] if models else []),
+        *([["elsewhere=", _lit(unclear)]] if unclear else []),
+    ]))
+
+
 def _write_list_support(
     w: PyWriter,
     entities: list[MetaObject],
@@ -1414,48 +1484,38 @@ def _write_list_support(
     sort_field_nodes: list[MetaField],
     identity: tuple[str, ...] = (),
     reserves_format: bool = False,
+    unclear: dict[str, str] | None = None,
 ) -> None:
     """``_LIST_RULES`` (the parser's allowlist), ``_IDENTITY`` (primary key fields) and
     ``_legacy_args`` (the ``list()`` / ``count()`` arguments). *entities* is the table's
-    objects: one, or a whole hierarchy."""
-    fields = [f for e in entities for f in e.fields()]
-    credentials = {f.name for f in fields if is_credential_field(f)}
-    specs: dict[str, Piece | None] = {}
-    for f in fields:
-        if f.name not in credentials:
-            specs.setdefault(f.name, _filter_rule_piece(f))
-    spec_map = mapping([(str_lit(n), piece) for n, piece in specs.items() if piece is not None])
-    text_cases = _declared_text_sort_cases(entities)
-    sorts: list[tuple[object, object]] = []
-    for f in sort_field_nodes:
-        order = f.attrs().get(fc.FIELD_ATTR_SORTABLE_DEFAULT_ORDER)
-        rule: list[Any] = [str_lit(order)] if order == "desc" else []
-        if text_cases and _is_text_sort_field(f):
-            cases_lit = "(" + ", ".join(str_lit(c) for c in text_cases) + ("," if len(text_cases) == 1 else "") + ")"
-            rule.append(["text_sort_cases=", cases_lit])
-        sorts.append((str_lit(f.name), call("SortRule", rule)))
+    objects: one, or a whole hierarchy. *unclear* are the words the whole table refuses."""
+    renaming = any(renames(e) for e in entities)
+    models = {f.effective_json_name: f.name for e in entities for f in e.fields()}
+    if renaming:
+        identity = tuple(models.get(n, n) for n in identity)
     w.gap()
     id_lit = (
         "(" + ", ".join(str_lit(n) for n in identity) + ("," if len(identity) == 1 else "") + ")"
     )
     w.line(f"_IDENTITY: tuple[str, ...] = {id_lit}")
-    w.line("_FIELD_RULES: dict[str, FilterRule] = ", spec_map)
-    w.line("_LIST_RULES = ", call("ListRules", [
-        ["filters=", call("filter_rules", [ops_const, "_FIELD_RULES"])],
-        ["sort=", mapping(sorts)],
-        ["field_names=", _py_set_literal(list(specs), frozen=True)],
-        ["identity=", "_IDENTITY"],
-        ["values=", "_FIELD_RULES"],
-        *([["reserves_format=", "True"]] if reserves_format else []),
-    ]))
+    _write_list_rules(w, entities, ops_const, sort_field_nodes, reserves_format, unclear=unclear)
     w.gap()
-    w.text('''
+    decimals, durations = "_DECIMAL_FIELDS", "_DURATION_FIELDS"
+    if renaming:
+        # A filter reaches the repository under model names.
+        decimals, durations = "_QUERY_DECIMAL_FIELDS", "_QUERY_DURATION_FIELDS"
+        w.line(f"{decimals}: frozenset[str] = "
+               "frozenset({_LIST_RULES.models.get(n, n) for n in _DECIMAL_FIELDS})")
+        w.line(f"{durations}: dict[str, object] = "
+               "{_LIST_RULES.models.get(n, n): p for n, p in _DURATION_FIELDS.items()}")
+        w.gap()
+    w.text(f'''
         def _legacy_args(query: ListQuery) -> tuple[_SortClause | None, _list[FilterPredicate]]:
             """The arguments of list() / count(), for a repository without list_query()."""
             predicates = [FilterPredicate(leaf.field, leaf.op, leaf.raw) for leaf in simple_leaves(query)]
-            coerced, error = coerce_decimal_predicates(predicates, _DECIMAL_FIELDS, _DURATION_FIELDS)
+            coerced, error = coerce_decimal_predicates(predicates, {decimals}, {durations})
             if error is not None:
-                raise ValueError(f"the list query parser passed a value that does not coerce: {error}")
+                raise ValueError(f"the list query parser passed a value that does not coerce: {{error}}")
             if not query.sort:
                 return None, coerced
             key = query.sort[0]
@@ -2103,6 +2163,7 @@ class RouterGenerator:
                 model_name,
                 "FR-036: run the generated field constraints (length / pattern /",
                 "numeric bounds) before persisting; a violation is the cross-port 400.",
+                names=self._body_names,
             )
             # #203/ADR-0045: the generated router (the API surface) stamps @autoSet columns
             # ABOVE the consumer repo seam — onCreate + onUpdate both stamped from one instant
@@ -2133,6 +2194,7 @@ class RouterGenerator:
                 "FR-036: validate PRESENT, non-null values with the create rules (the",
                 "all-optional patch model never fires required-checks on ABSENT fields).",
                 patch=True,
+                names=self._body_names,
             )
             # #203/ADR-0045: bump onUpdate @autoSet columns (server-owned) on EVERY patch,
             # above the repo seam — a server-inserted present key (compatible with the PATCH
@@ -2379,12 +2441,15 @@ class RouterGenerator:
         # per-subtype list can sort on a subtype-only column too. Stable order.
         hierarchy_credentials = tph_credential_names(entity, object_index)
         redact_as = short_name if hierarchy_credentials else None
+        renaming = any(renames(e) for e in hierarchy)
         sort_field_nodes = [f for f in _scalar_fields(entity) if f.name not in hierarchy_credentials]
         seen = {f.name for f in sort_field_nodes}
         for st in plan.subtypes:
             for f in _scalar_fields(st.entity):
-                if f.name not in seen and f.name not in hierarchy_credentials:
-                    seen.add(f.name)
+                # Subtypes that rename may share a model name under two words: the word tells.
+                key = f.effective_json_name if renaming else f.name
+                if key not in seen and f.name not in hierarchy_credentials:
+                    seen.add(key)
                     sort_field_nodes.append(f)
         # FR-035 PATCH-2: @required fields across the base AND every subtype — an
         # explicit null on any of these is a 400 (the per-subtype update handlers
@@ -2397,6 +2462,9 @@ class RouterGenerator:
         # #484 — union across the base AND every subtype, like the frozen set above.
         denied_names = list(dict.fromkeys(n for e in hierarchy for n in _denied_names(e)))
         denied_strip_tph = _denied_strip_step(denied_names)
+        # With renamed fields, one subtype's JSON name may be another's ordinary field: each
+        # subtype route ignores its own subtype's names only.
+        sub_denied = {st.value: _denied_names(st.entity) for st in plan.subtypes} if renaming else {}
         # A subtype-only frozen field still needs the strip emitted.
         frozen_strip_tph = _write_frozen_strip if frozen_names else _no_step
 
@@ -2550,11 +2618,30 @@ class RouterGenerator:
             w.line("_FROZEN_FIELDS: frozenset[str] = ", _py_set_literal(frozen_names, frozen=True))
         if reject:
             _write_known_fields(w, hierarchy)
-        _write_denied_const(w, denied_names)
+        if renaming:
+            for st in plan.subtypes:
+                _write_denied_const(w, sub_denied[st.value], f"_DENIED_FIELDS_{st.value.upper()}")
+        else:
+            _write_denied_const(w, denied_names)
+        unclear = {
+            word: f'"{word}" names a different field in each subtype here: ask '
+            + " or ".join(f"{api_prefix.rstrip('/')}/{plural}/{segment}" for segment in segments)
+            for word, segments in tph_unclear_words(entity, object_index).items()
+        }
         _write_list_support(
             w, hierarchy, ops_const, self._sorted_by(entity, sort_field_nodes),
-            _identity_fields(entity, writable=True), export_wired,
+            _identity_fields(entity, writable=True), export_wired, unclear,
         )
+        if renaming:
+            w.use("from_wire_names", _runtime_module("wire_names", scope))
+            for st in plan.subtypes:
+                own = [f for f in _scalar_fields(st.entity) if not is_credential_field(f)]
+                w.gap()
+                _write_list_rules(
+                    w, [st.entity], f"{ops_const}{rules_suffixes[st.value]}",
+                    self._sorted_by(st.entity, own), export_wired, suffix=rules_suffixes[st.value],
+                )
+            own_suffixes = []
         if own_suffixes:
             w.use("replace", "dataclasses")
         for suffix in own_suffixes:
@@ -2627,6 +2714,12 @@ class RouterGenerator:
             sub = st.entity.name  # the subtype's generated create + PATCH model classes
             sfx = st.route_segment  # handler-name suffix = URL segment (e.g. "bridge"), matches the route
             item = f'"/{seg}/{{{pk_param}}}"'
+            table = f"_NAMES.subtypes[{str_lit(val)}]" if renaming else None
+            strip = (
+                _denied_strip_step(sub_denied[val], f"_DENIED_FIELDS_{val.upper()}")
+                if renaming
+                else denied_strip_tph
+            )
             sub_timer = _effective_fqn(st.entity) if base_timer is not None else None
             self._timer_name = sub_timer
             _open_def(
@@ -2651,13 +2744,20 @@ class RouterGenerator:
             )
             _write_guard_check(w, crud_permission(st.entity, "create") if guarded else None)
             _write_prelude(w, reject)
-            denied_strip_tph(w)
+            strip(w)
             # The route's subtype is the only source of the discriminator: a body value is
             # dropped silently before validation (as the TypeScript route's `.omit` does), so
             # a foreign tag is never a 400 and never reaches the repository.
-            w.line(f'dto.pop("{plan.discriminator_field}", None)')
+            disc_field = next((f for f in entity.fields() if f.name == plan.discriminator_field), None)
+            disc_lit = (
+                field_names_of(disc_field).json_lit
+                if disc_field is not None
+                else str_lit(plan.discriminator_field)
+            )
+            w.line(f"dto.pop({disc_lit}, None)")
             _write_validated_check(
-                w, f"{sub}Create", "FR-036: run the subtype's field constraints before persisting."
+                w, f"{sub}Create", "FR-036: run the subtype's field constraints before persisting.",
+                names=table,
             )
             # #203/ADR-0045: stamp @autoSet columns ABOVE the repo seam (empty for a
             # non-@autoSet hierarchy — unchanged output).
@@ -2693,8 +2793,8 @@ class RouterGenerator:
                 _write_guard_check(w, crud_permission(st.entity, "update") if guarded else None)
                 key = _write_id_check(w, pk_param, pk_type, **bits)
                 _write_prelude(w, reject)
-                denied_strip_tph(w)
-                w.line(f'dto.pop("{plan.discriminator_field}", None)')
+                strip(w)
+                w.line(f"dto.pop({disc_lit}, None)")
                 sub_req_expr = (
                     _py_set_literal(_required_field_names(st.entity), frozen=True)
                     if resolve_write_group(st.entity, "update").explicit
@@ -2707,6 +2807,7 @@ class RouterGenerator:
                     "FR-036: validate PRESENT, non-null values with the subtype's create rules.",
                     patch=True,
                     required_expr=sub_req_expr,
+                    names=table,
                 )
                 # #203/ADR-0045: pop the write-once onCreate column(s), bump onUpdate — ABOVE
                 # the repo seam (empty for a non-@autoSet hierarchy — unchanged output).
@@ -3024,6 +3125,9 @@ class RouterGenerator:
         w.gap()
         _write_json_body(w)
         _write_validated_input(w, aliased=_reaches_aliased_field(entity))
+        self._body_names = "_NAMES" if renames(entity) else None
+        if self._body_names is not None:
+            w.use("from_wire_names", _runtime_module("wire_names", scope))
         # FR-037 R1 — the names a PATCH must never write (readOnly / writeOnce). Emitted
         # even when EMPTY so the generated module always carries the seam (an entity that
         # later gains a writeOnce field changes one literal, not the module's shape).

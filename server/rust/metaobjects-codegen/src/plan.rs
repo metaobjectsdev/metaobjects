@@ -349,8 +349,10 @@ pub struct EnumPlan {
 #[derive(Debug, Clone)]
 pub struct FieldPlan {
     pub node: NodeId,
-    /// The member's name on the wire, which is its name in the model.
-    pub wire: String,
+    /// The member's logical name in the model.
+    pub model: String,
+    /// The member's name in JSON (its `@jsonName` when set, else `model`).
+    pub json_name: String,
     pub ident: String,
     pub ty: Ty,
     pub kind: Kind,
@@ -389,6 +391,11 @@ impl FieldPlan {
     /// The identifier without its `r#` keyword escape.
     pub fn bare_ident(&self) -> &str {
         self.ident.strip_prefix("r#").unwrap_or(&self.ident)
+    }
+
+    /// The JSON wire name formatted as an escaped Rust string literal.
+    pub fn json_lit(&self) -> String {
+        crate::names::literal(&self.json_name)
     }
 }
 
@@ -871,12 +878,12 @@ fn check_fields(owner: &str, fields: &[FieldPlan]) -> Result<(), GenError> {
     let mut seen: HashMap<&str, &str> = HashMap::new();
     for f in fields {
         let bare = f.bare_ident();
-        if let Some(prev) = seen.insert(bare, &f.wire) {
+        if let Some(prev) = seen.insert(bare, &f.model) {
             return Err(GenError::new(
                 ERR_NAME_COLLISION,
                 format!(
-                    "{owner}: the fields '{prev}' and '{}' both become the Rust field {bare}. Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out.",
-                    f.wire
+                    "{owner}: the fields '{prev}' and '{}' both become the Rust field {bare}. Rename one if the names are yours. If they come from an outside API, rename one field in the model and set @jsonName on it to keep its JSON name.",
+                    f.model
                 ),
             ));
         }
@@ -1012,9 +1019,8 @@ fn reference_pairing_keys(ref_name: &str, fk_field: &str) -> HashSet<String> {
     keys
 }
 
-/// Every field name marked as a credential on any entity sharing a TPH single-table hierarchy
-/// with `entity`.
-fn hierarchy_credential_names(tree: &Tree, root: NodeId, entity: NodeId) -> HashSet<String> {
+/// The objects that share a TPH single-table hierarchy with `entity`, itself included.
+pub fn hierarchy_objects(tree: &Tree, root: NodeId, entity: NodeId) -> Vec<NodeId> {
     let tph_root = |obj: NodeId| -> Option<NodeId> {
         let mut cur = Some(obj);
         let mut seen = Vec::new();
@@ -1035,13 +1041,20 @@ fn hierarchy_credential_names(tree: &Tree, root: NodeId, entity: NodeId) -> Hash
         None
     };
     let Some(base) = tph_root(entity) else {
-        return HashSet::new();
+        return Vec::new();
     };
+    tree.own_children(root)
+        .iter()
+        .copied()
+        .filter(|&obj| tree.node(obj).type_name == TYPE_OBJECT && tph_root(obj) == Some(base))
+        .collect()
+}
+
+/// Every field name marked as a credential on any entity sharing a TPH single-table hierarchy
+/// with `entity`.
+fn hierarchy_credential_names(tree: &Tree, root: NodeId, entity: NodeId) -> HashSet<String> {
     let mut hidden = HashSet::new();
-    for &obj in tree.own_children(root) {
-        if tree.node(obj).type_name != TYPE_OBJECT || tph_root(obj) != Some(base) {
-            continue;
-        }
+    for obj in hierarchy_objects(tree, root, entity) {
         for &f in tree.children(obj).iter() {
             if tree.node(f).type_name == TYPE_FIELD && is_credential(tree, f) {
                 hidden.insert(tree.node(f).name.clone());
@@ -1767,9 +1780,11 @@ impl Plan {
                 } else {
                     field_rules(tree, f, kind, array, required, lenient, update_view_vals)
                 };
+                let json_name = metaobjects::field_json_name(tree, f).to_string();
                 fields.push(FieldPlan {
                     node: f,
-                    wire: fnode.name.clone(),
+                    model: fnode.name.clone(),
+                    json_name,
                     ident: field_ident(&fnode.name),
                     ty,
                     kind,
@@ -1808,7 +1823,7 @@ impl Plan {
                         if let Err(e) = Pattern::parse(source) {
                             return Err(unsupported(format!(
                                 "{owner_key}.{}: the validator.regex pattern {source:?} uses a construct the generated matcher does not support ({e})",
-                                f.wire
+                                f.model
                             )));
                         }
                     }
@@ -2483,7 +2498,8 @@ fn report_fields(
                 })?;
                 FieldPlan {
                     node: f.type_source.unwrap_or(report.node),
-                    wire: String::new(),
+                    model: String::new(),
+                    json_name: String::new(),
                     ident: String::new(),
                     ty,
                     kind,
@@ -2506,7 +2522,8 @@ fn report_fields(
                 }
             }
         };
-        plan.wire = f.name.clone();
+        plan.model = f.name.clone();
+        plan.json_name = f.name.clone();
         plan.ident = field_ident(&f.name);
         plan.optional = !f.required;
         plan.required = f.required;
@@ -2639,7 +2656,7 @@ struct Lowering<'a> {
 
 impl Lowering<'_> {
     fn field(&self, name: &str) -> Option<usize> {
-        let at = self.fields.iter().position(|f| f.wire == name)?;
+        let at = self.fields.iter().position(|f| f.model == name)?;
         (self.in_body)(at).then_some(at)
     }
 
@@ -3120,9 +3137,11 @@ fn plan_provided_vo(
         if kind == Kind::Enum && ty == Ty::Str {
             rules.one_of = enum_members(tree, f, &what)?;
         }
+        let json_name = metaobjects::field_json_name(tree, f).to_string();
         fields.push(FieldPlan {
             node: f,
-            wire: fnode.name.clone(),
+            model: fnode.name.clone(),
+            json_name,
             ident: field_ident(&fnode.name),
             ty,
             kind,
@@ -3150,7 +3169,7 @@ fn plan_provided_vo(
             if let Err(e) = Pattern::parse(source) {
                 return Err(unsupported(format!(
                     "{owner_key}.{}: the validator.regex pattern {source:?} uses a construct the generated matcher does not support ({e})",
-                    f.wire
+                    f.model
                 )));
             }
         }

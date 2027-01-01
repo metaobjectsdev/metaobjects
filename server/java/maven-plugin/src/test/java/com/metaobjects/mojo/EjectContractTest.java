@@ -13,6 +13,7 @@ import com.metaobjects.loader.DirectorySource;
 import com.metaobjects.loader.LoaderOptions;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.loader.uri.URIHelper;
+import com.metaobjects.testsupport.Proof;
 import org.apache.maven.project.MavenProject;
 import org.junit.Rule;
 import org.junit.Test;
@@ -357,7 +358,11 @@ public class EjectContractTest {
         try (Stream<Path> s = Files.walk(projectDir.resolve("codegen/src/main/java"))) {
             sources = s.filter(p -> p.toString().endsWith(".java")).map(Path::toFile).collect(Collectors.toList());
         }
-        assertFalse(stableName + ": eject wrote no source", sources.isEmpty());
+        return compile(stableName + ", ejected alone", sources);
+    }
+
+    private Path compile(String what, List<File> sources) throws IOException {
+        assertFalse(what + ": no source", sources.isEmpty());
         Path classes = tempFolder.newFolder().toPath();
         JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
@@ -369,7 +374,7 @@ public class EjectContractTest {
         }
         String errors = diagnostics.getDiagnostics().stream()
                 .filter(d -> d.getKind() == Diagnostic.Kind.ERROR).map(d -> "  " + d).collect(Collectors.joining("\n"));
-        assertEquals(stableName + ", ejected alone, does not compile", "", errors);
+        assertEquals(what + ", does not compile", "", errors);
         return classes;
     }
 
@@ -508,7 +513,8 @@ public class EjectContractTest {
             new Corpus("requirements", "requirement-test-identity-conformance/worked-example/input", null),
             new Corpus("llm-call", "conformance/ai-trace-prompt-nested/input", null),
             // The declared operations `service` and `service-routes` write from.
-            new Corpus("operations", "api-contract-conformance/operations/meta.json", null));
+            new Corpus("operations", "api-contract-conformance/operations/meta.json", null),
+            new Corpus("json-names", "json-name-conformance/doors/meta.json", "json-name-conformance/doors/templates"));
 
     private Map<String, String> run(Generator generator, Corpus corpus, MetaDataLoader loader, boolean packaged)
             throws IOException {
@@ -546,6 +552,45 @@ public class EjectContractTest {
             }
         }
         return tree;
+    }
+
+    /**
+     * What the owned copies write over a model whose JSON names are swapped ({@code @jsonName})
+     * compiles together. An emitter that calls a helper its copy did not get, or that gives one
+     * JSON name to two members, fails here.
+     */
+    @Test
+    public void depthWhatTheOwnedCopiesEmitOverSwappedJsonNamesCompiles() throws Exception {
+        Corpus corpus = CORPORA.stream().filter(c -> c.label.equals("json-names")).findFirst().orElseThrow();
+        Path project = ejectAlone(ejectable().stream().map(e -> e.stableName).collect(Collectors.joining(",")));
+        Path classes = compileAlone("every generator", project);
+        Path out = tempFolder.newFolder().toPath();
+        URL[] urls = {classes.toUri().toURL(), project.resolve("codegen/src/main/resources/").toUri().toURL()};
+        try (URLClassLoader cl = new URLClassLoader(urls, getClass().getClassLoader())) {
+            for (EjectSupport.Entry e : ejectable()) {
+                // It writes one JUnit class, which needs Spring's test kit and no helper of a generator's.
+                if (e.stableName.equals("security-tests")) continue;
+                Generator owned = (Generator) Class.forName(e.ownedClassname(OWNED_PACKAGE), true, cl)
+                        .getDeclaredConstructor().newInstance();
+                // An extractor returns the class named like its object, which only a value object has here.
+                if (e.stableName.equals("extractor")) owned.setFilters(List.of("acme::doors::Reply"));
+                for (Map.Entry<String, String> file : run(owned, corpus, corpus.loader(), false).entrySet()) {
+                    if (!file.getKey().endsWith(".java")) continue;
+                    Path to = out.resolve(file.getKey());
+                    Files.createDirectories(to.getParent());
+                    Files.writeString(to, file.getValue());
+                }
+            }
+        }
+        List<File> sources = new ArrayList<>();
+        for (Path root : List.of(out, project)) {
+            try (Stream<Path> s = Files.walk(root)) {
+                s.filter(p -> p.toString().endsWith(".java") && !p.toString().contains("/codegen/src/"))
+                        .map(Path::toFile).forEach(sources::add);
+            }
+        }
+        compile("what the owned copies emit", sources);
+        Proof.proveCase(PORT, "json-name-conformance/doors/cases#copied-generators-compile");
     }
 
     @Test

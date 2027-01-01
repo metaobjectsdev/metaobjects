@@ -541,8 +541,8 @@ pub fn struct_item(
             }
             let mut attrs: Vec<String> = Vec::new();
             let bare = f.ident.strip_prefix("r#").unwrap_or(&f.ident);
-            if bare != f.wire {
-                attrs.push(format!("rename = {}", literal(&f.wire)));
+            if bare != f.json_name {
+                attrs.push(format!("rename = {}", literal(&f.json_name)));
             }
             match access(f, shape) {
                 Access::Plain => {}
@@ -734,6 +734,15 @@ pub(crate) fn provided_validate_fn_name(plan: &Plan, p: &ProvidedStructPlan) -> 
     }
 }
 
+/// A JSON name as it stands in a violation's path, where `.` and `[` separate the members.
+fn path_name(json_name: &str) -> String {
+    if !json_name.contains(['.', '[', ']']) {
+        return json_name.to_string();
+    }
+    let escaped = json_name.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("[\"{escaped}\"]")
+}
+
 /// The checks of one member's own rules for `shape`.
 fn member_checks(
     plan: &Plan,
@@ -743,7 +752,8 @@ fn member_checks(
     a: Access,
     out: &mut Vec<Stmt>,
 ) {
-    let name = literal(&f.wire);
+    let in_path = path_name(&f.json_name);
+    let name = literal(&in_path);
     let m = member(recv, f);
     let rules = match shape {
         Shape::Read => &f.rules,
@@ -761,10 +771,11 @@ fn member_checks(
         f.ty.type_ref()
             .filter(|_| f.kind == Kind::Object)
             .and_then(|t| plan.provided_struct_of(t));
-    let map_provided =
-        f.ty.type_ref()
-            .filter(|_| f.kind == Kind::Map)
-            .and_then(|t| plan.provided_struct_of(t));
+    let map_value = f.ty.type_ref().filter(|_| f.kind == Kind::Map);
+    let map_provided = map_value.and_then(|t| plan.provided_struct_of(t));
+    let map_gen = map_value
+        .and_then(|t| plan.struct_of(t))
+        .is_some_and(|i| !plan.structs[i].is_entity);
     let over_items = |each: &dyn Fn(&str) -> Stmt| match a {
         Access::Plain => each(&format!("{m}.iter()")),
         Access::Opt => each(&format!("{m}.iter().flatten()")),
@@ -773,10 +784,11 @@ fn member_checks(
             vec![each("items.iter()")],
         ),
     };
+    let format_name = in_path.replace('{', "{{").replace('}', "}}");
     let item_prefix = || {
         Stmt::Line(text(format!(
-            "let prefix = format!(\"{}[{{at}}]\");",
-            f.wire
+            "let prefix = format!({});",
+            literal(&format!("{format_name}[{{at}}]"))
         )))
     };
     let one_of = |field: &str, value: String| {
@@ -946,23 +958,19 @@ fn member_checks(
                 vec![nested_call("value")],
             )),
         }
-    } else if let Some(p) = map_provided {
-        let fn_name = provided_validate_fn_name(plan, p);
+    } else if map_gen || map_provided.is_some() {
+        let found = match map_provided {
+            Some(p) => format!("{}(value)", provided_validate_fn_name(plan, p)),
+            None => "value.validate()".to_string(),
+        };
         let each = |entries: &str| {
             Stmt::Block(
                 format!("for (key, value) in {entries} {{"),
                 vec![
-                    Stmt::Line(text(format!(
-                        "let prefix = format!(\"{}.{{key}}\");",
-                        f.wire
-                    ))),
+                    Stmt::Line(text(format!("let prefix = {CHECK}::entry({name}, key);"))),
                     call(
                         "nested",
-                        vec![
-                            "&mut out".into(),
-                            "&prefix".into(),
-                            format!("{fn_name}(value)"),
-                        ],
+                        vec!["&mut out".into(), "&prefix".into(), found.clone()],
                     ),
                 ],
             )
@@ -1285,7 +1293,7 @@ fn cross_check(
         "rule",
         vec![
             "&mut out".into(),
-            literal(&fields[subject].wire),
+            literal(&path_name(&fields[subject].json_name)),
             format!("{CHECK}::{constant}"),
             literal(&rule.name),
             applies,

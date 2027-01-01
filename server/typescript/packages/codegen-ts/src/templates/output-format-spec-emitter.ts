@@ -9,6 +9,7 @@
 
 import {
   type MetaData,
+  isMetaField,
   FIELD_SUBTYPE_ENUM,
   FIELD_SUBTYPE_OBJECT,
   FIELD_ATTR_EXAMPLE,
@@ -35,7 +36,8 @@ import {
 export function specLiteral(vo: MetaData, template: MetaData, rootName: string): string {
   const formatEnum = resolveFormat(template);
   const styleEnum = resolvePromptStyle(template);
-  const fieldLits = fields(vo).map(promptFieldLiteral);
+  const isJson = responseFormatOf(template) !== RESPONSE_FORMAT_XML;
+  const fieldLits = fields(vo).map((f) => promptFieldLiteral(f, isJson));
   return (
     `{ format: ${formatEnum}, rootName: ${jsonStringLiteral(rootName)}, ` +
     `style: ${styleEnum}, fields: [${fieldLits.join(", ")}] } satisfies OutputFormatSpec`
@@ -63,8 +65,8 @@ function resolvePromptStyle(template: MetaData): string {
 }
 
 /** A PromptField object literal. Field order matches the PromptField interface. */
-function promptFieldLiteral(field: MetaData): string {
-  const name = jsonStringLiteral(field.name);
+function promptFieldLiteral(field: MetaData, isJson: boolean): string {
+  const name = jsonStringLiteral(isJson && isMetaField(field) ? field.effectiveJsonName : field.name);
   const required = isRequired(field);
   const array = isArray(field);
 

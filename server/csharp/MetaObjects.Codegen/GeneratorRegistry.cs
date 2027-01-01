@@ -429,6 +429,7 @@ public static class GeneratorRegistry
                 Note = "Needs `routes` (and the entity, db-context and filter-allowlist it needs) in the same run: it wires ?format= into the report list routes and emits the modules they call.",
                 SourceFileName = "ReportExportGenerator.cs",
                 // The modules are written over the report's row class and called from its routes file.
+                Companions = ["Generators/ProvidedJsonNames.cs"],
                 Requires = ["entity", "routes"],
             },
             // FR-023 — publishes a shared model: the artifact and the manifest a consumer's `meta deps sync`

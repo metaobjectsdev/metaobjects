@@ -236,7 +236,7 @@ public class OutputParserGenerator : IGenerator
             using (w.Hanging())
             {
                 foreach (var (type, names) in required)
-                    w.Line($"info.Type == typeof({type}) ? new[] {{ {string.Join(", ", names.Select(n => $"\"{n}\""))} }} :");
+                    w.Line($"info.Type == typeof({type}) ? new[] {{ {string.Join(", ", names.Select(n => $"\"{CSharpNaming.CSharpStringLiteral(n)}\""))} }} :");
                 w.Line("null;");
             }
             w.Line("if (required is null) return;");
@@ -298,7 +298,8 @@ public class OutputParserGenerator : IGenerator
         ExtractDelegateEmitter.MirrorClosure(vo, ctx.Root)
             .Select(v => (
                 Type: ValueObjectNames.TypeRef(v, ctx.Root, ctx.Config, ctx.Config.Namespace),
-                Names: Fr010FieldMapping.Fields(v).Where(Fr010FieldMapping.IsRequired).Select(f => f.Name).ToList()))
+                Names: Fr010FieldMapping.Fields(v).Where(Fr010FieldMapping.IsRequired)
+                    .Select(f => f is MetaField mf ? CSharpNaming.JsonName(mf) : f.Name).ToList()))
             .Where(r => r.Names.Count > 0)
             .ToList();
 }

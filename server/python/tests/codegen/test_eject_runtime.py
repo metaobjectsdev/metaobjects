@@ -32,7 +32,7 @@ from tests.codegen.layout_helpers import one_line
 REPO = Path(__file__).parents[4]
 FITNESS = REPO / "fixtures" / "persistence-conformance" / "canonical" / "meta.fitness.json"
 API_CONTRACT = REPO / "fixtures" / "api-contract-conformance" / "meta.json"
-RUNTIME_MODULES = ("constraint_errors", "decimal_wire", "filter_parser", "list_query", "list_query_sql")
+RUNTIME_MODULES = ("constraint_errors", "decimal_wire", "filter_parser", "list_query", "list_query_sql", "wire_names")
 INSTALLED_RUNTIME = "metaobjects.codegen.runtime"
 
 
@@ -96,7 +96,7 @@ def test_routes_entry_lists_the_runtime_its_output_imports_and_nothing_else_does
     assert output_runtime.pop("routes") == RUNTIME_MODULES
     # The declared-operation routes import the error envelopes and the wire writer; their
     # own `service_runtime` is not one of the router's modules.
-    assert output_runtime.pop("service-routes") == ("constraint_errors", "decimal_wire")
+    assert output_runtime.pop("service-routes") == ("constraint_errors", "decimal_wire", "wire_names")
     assert {n: r for n, r in output_runtime.items() if r} == {}
 
 
@@ -379,6 +379,7 @@ def test_owned_routes_service_and_service_routes_share_one_runtime_package(tmp_p
         "list_query.py",
         "list_query_sql.py",
         "service_runtime.py",
+        "wire_names.py",
     ]
     _block_installed_runtime(monkeypatch)
     monkeypatch.setitem(sys.modules, f"{INSTALLED_RUNTIME}.service_runtime", None)

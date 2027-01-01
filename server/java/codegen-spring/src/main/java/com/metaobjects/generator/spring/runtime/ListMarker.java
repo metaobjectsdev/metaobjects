@@ -145,17 +145,18 @@ public final class ListMarker {
         };
     }
 
+    /** The value of the field the model calls {@code field}. */
     private static Object readField(Object row, String field) {
         if (row instanceof Map<?, ?> m) return m.get(field);
         Class<?> cls = row.getClass();
         if (cls.isRecord()) {
+            String component = RecordComponentNames.escape(field);
             for (RecordComponent rc : cls.getRecordComponents()) {
-                if (rc.getName().equals(field) || rc.getName().equals("_" + field)) {
-                    try {
-                        return rc.getAccessor().invoke(row);
-                    } catch (ReflectiveOperationException e) {
-                        throw new IllegalStateException("cannot read field " + field + " on " + cls.getName(), e);
-                    }
+                if (!rc.getName().equals(component)) continue;
+                try {
+                    return rc.getAccessor().invoke(row);
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalStateException("cannot read field " + field + " on " + cls.getName(), e);
                 }
             }
         }

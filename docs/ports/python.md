@@ -3,7 +3,7 @@
 Targets Python 3.11+ on the FastAPI / Pydantic stack. Ships the
 metadata loader (canonical JSON + sigil-free YAML), conformance runner over the
 shared corpora, the FR-004 render engine, and the entity / payload / router
-codegen. **Keep your ORM:** the `entity` generator writes Pydantic v2 models (Pydantic 2.8 or later:
+codegen. **Keep your ORM:** the `entity` generator writes Pydantic v2 models (Pydantic 2.11 or later:
 a `validator.regex` field passes a compiled `re.ASCII` pattern, whose flags Pydantic keeps from 2.8)
 with no ORM of any kind, so your SQLAlchemy or Django models stay hand-written beside them. Schema migrations run in your own
 migration tool (Alembic, say), handed the schema the Node command `meta schema` prints; `meta migrate` is
@@ -254,7 +254,7 @@ Or with `uv`:
 uv add "metaobjects[pydantic]" fastapi uvicorn
 ```
 
-Generated models import Pydantic 2.8 or newer (`metaobjects[pydantic]` installs that minimum). If you only run the metadata loader or CLI without generated models or FastAPI routes, `pip install metaobjects` is enough.
+Generated models import Pydantic 2.11 or newer (`metaobjects[pydantic]` installs that minimum). If you only run the metadata loader or CLI without generated models or FastAPI routes, `pip install metaobjects` is enough.
 
 > **On an older default interpreter?** Many systems (e.g. Ubuntu 22.04) still
 > ship `python3` = 3.10, where `pip install metaobjects` fails with a confusing
@@ -633,7 +633,7 @@ unaffected either way.)
 **`fastapi` and `pydantic` are consumer-installed, not transitive deps of
 `metaobjects` itself** — the entity/router files this emits `import pydantic`
 and `import fastapi`, so add them before importing the generated code. The
-`pydantic` extra installs the 2.8 minimum (see [Install](#install) above):
+`pydantic` extra installs the 2.11 minimum (see [Install](#install) above):
 
 ```bash
 pip install "metaobjects[pydantic]" fastapi
@@ -1592,7 +1592,7 @@ itself, with one mirror per nested value object. Two parsers over the same respo
 carry their own copy; a Python module scopes it.
 
 **Consumer dependency.** Both generators emit code that imports `pydantic` (v2).
-The `pydantic` extra of `metaobjects` is `pydantic[email]>=2.8`, so the documented
+The `pydantic` extra of `metaobjects` is `pydantic[email]>=2.11`, so the documented
 `pip install "metaobjects[pydantic]"` already brings it. The `[email]` extra is needed
 as soon as any field carries `@stringFormat: email` — the shipped `iam` library's
 `User.email` does — because the entity generator types that field `EmailStr`, which

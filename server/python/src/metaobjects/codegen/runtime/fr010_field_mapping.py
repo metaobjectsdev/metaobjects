@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from metaobjects.codegen.field_names import field_names_of
+from metaobjects.codegen.writer import str_lit
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.meta_data import MetaData
 from metaobjects.meta.template.template_constants import TEMPLATE_ATTR_XML_TEXT
@@ -177,8 +179,11 @@ def extract_map_helper(field: MetaData) -> str | None:
     }.get(scalar_kind(field.sub_type) or "", "as_string")
 
 
-def extract_map_call(field: MetaData) -> str:
+def extract_map_call(field: MetaData, *, is_json: bool = True) -> str:
     """The ``as_*(d, "name")`` call that reads this field from the forgiving map ``d``.
+
+    For JSON (default), reads under ``field_names_of(field).json`` (ADR-0079); for XML,
+    reads under the model name ``field.name``.
 
     The helpers are imported by name into the generated module (see
     ``extract_schema_emitter.extract_map_imports``)."""
@@ -188,7 +193,9 @@ def extract_map_call(field: MetaData) -> str:
         # runtime-delegating path populates it). Bare ``None`` — no trailing inline
         # comment: this expr is joined into a ``Name(field=..., …)`` call-args list.
         return "None"
-    return f'{helper}(d, "{field.name}")'
+    fn = field_names_of(field)
+    key_lit = fn.json_lit if is_json else str_lit(fn.model)
+    return f"{helper}(d, {key_lit})"
 
 
 def py_string_literal(value: str) -> str:

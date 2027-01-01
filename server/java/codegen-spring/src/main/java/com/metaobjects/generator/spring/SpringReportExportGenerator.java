@@ -351,9 +351,18 @@ public class SpringReportExportGenerator extends MultiFileDirectGeneratorBase<Me
                 ? "/** The derived fields, in order: the CSV header row and the XML element names. */"
                 : "/** The exported fields, in order: the CSV header row. */");
             List<String> names = new java.util.ArrayList<>();
-            for (MetaField f : fields) names.add("\"" + f.getName() + "\"");
+            for (MetaField f : fields) names.add(SpringNaming.fieldNamesOf(f).jsonLit());
             w.line("public static final List<String> FIELDS = List.of(" + String.join(", ", names) + ");");
             w.blank();
+            boolean hasRenamed = report && fields.stream()
+                .anyMatch(f -> !SpringNaming.fieldNamesOf(f).json().equals(f.getName()));
+            if (hasRenamed) {
+                List<String> xmlNames = new java.util.ArrayList<>();
+                for (MetaField f : fields) xmlNames.add("\"" + JavaIdentifiers.escapeStringLiteral(f.getName()) + "\"");
+                w.line("/** The XML element names (model names, independent of @jsonName). */");
+                w.line("public static final List<String> XML_FIELDS = List.of(" + String.join(", ", xmlNames) + ");");
+                w.blank();
+            }
             writeCellsMethod(w, dto, fields);
             w.blank();
             w.line("/** The rows as RFC 4180 CSV bytes (UTF-8). */");
@@ -364,7 +373,8 @@ public class SpringReportExportGenerator extends MultiFileDirectGeneratorBase<Me
                 w.blank();
                 w.line("/** The rows as XML bytes (UTF-8, no declaration). */");
                 try (var m = w.block("public static byte[] xml(List<" + dto + "> rows) {")) {
-                    w.line("return " + WRITER_NAME + ".xml(ROOT, FIELDS, rows.stream().map(" + className + "::cells).toList());");
+                    w.line("return " + WRITER_NAME + ".xml(ROOT, " + (hasRenamed ? "XML_FIELDS" : "FIELDS")
+                        + ", rows.stream().map(" + className + "::cells).toList());");
                 }
             }
         }

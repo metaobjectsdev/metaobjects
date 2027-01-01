@@ -66,6 +66,7 @@ export * from "./source-detect.js";
 export * from "./templates/entity-ui-descriptor.js";
 export * from "./templates/find-inbound.js";
 export * from "./templates/find-templates.js";
+export * from "./templates/json-names.js";
 export * from "./tph.js";
 export * from "./pg-identifier.js";
 export * from "./view-context.js";

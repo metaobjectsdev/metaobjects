@@ -23,19 +23,13 @@ public static class OutputFormatSpecEmitter
     /// </summary>
     public static string SpecLiteral(MetaData vo, MetaData template, string rootName)
     {
-        string formatEnum = ResolveFormat(template);
+        bool isJson = !FindInbound.IsXml(FindInbound.ResponseFormatOf(template));
+        string formatEnum = isJson ? "Format.Json" : "Format.Xml";
         string styleEnum = ResolvePromptStyle(template);
-        var fields = Fr010FieldMapping.Fields(vo).Select(PromptFieldLiteral);
+        var fields = Fr010FieldMapping.Fields(vo).Select(f => PromptFieldLiteral(f, isJson));
         return $"new OutputFormatSpec({formatEnum}, \"{rootName}\", {styleEnum}, "
             + $"new PromptField[] {{ {string.Join(", ", fields)} }})";
     }
-
-    // ADR-0039: resolving — @format may be inherited via an abstract template base.
-    // ADR-0053: the fragment describes the REPLY, so its syntax is @responseFormat — NOT
-    // @format, which is the syntax of the rendered prompt BODY. Reading @format here typed the
-    // instruction "produce your answer like this" off the format of the question.
-    private static string ResolveFormat(MetaData template) =>
-        FindInbound.IsXml(FindInbound.ResponseFormatOf(template)) ? "Format.Xml" : "Format.Json";
 
     // ADR-0039: resolving — @promptStyle may be inherited via an abstract template base.
     private static string ResolvePromptStyle(MetaData template) =>
@@ -46,9 +40,10 @@ public static class OutputFormatSpecEmitter
             _ => "PromptStyle.Guide",
         };
 
-    private static string PromptFieldLiteral(MetaData field)
+    private static string PromptFieldLiteral(MetaData field, bool isJson)
     {
-        string name = field.Name;
+        string rawName = isJson && field is MetaField mf ? mf.EffectiveJsonName : field.Name;
+        string name = CSharpNaming.CSharpStringLiteral(rawName);
         string req = Fr010FieldMapping.IsRequired(field) ? "true" : "false";
         string array = Fr010FieldMapping.IsArray(field) ? "true" : "false";
 

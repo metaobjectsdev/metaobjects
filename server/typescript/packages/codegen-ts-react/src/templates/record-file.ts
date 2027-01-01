@@ -20,7 +20,7 @@
 //     (`use<Entity>Record`, `use<Entity><Relation>RelatedList`) that draw nothing;
 //   - reads `parts`, `words`, `draw`, `open`, `can`, and `fetcher` from the shared screens file.
 
-import { arr, frag, json, props, str, TsWriter, type Props } from "@metaobjectsdev/codegen-ts/engine";
+import { arr, frag, importType, json, jsonNamesMember, localJsonNames, props, str, TsWriter, type Props } from "@metaobjectsdev/codegen-ts/engine";
 import {
   apiPaginationOf,
   FIELD_SUBTYPE_OBJECT,
@@ -434,7 +434,10 @@ function toPascalSegment(text: string): string {
     .join("");
 }
 
-function serializeReferenceTarget(ref: ReferenceTargetMeta): Record<string, unknown> {
+/** The type of a names table in a file that runs in the browser. */
+const JSON_NAMES_TYPE = importType("JsonNames", "@metaobjectsdev/runtime-web");
+
+function serializeReferenceTarget(w: TsWriter, ref: ReferenceTargetMeta): Record<string, unknown> {
   return {
     entity: ref.entity,
     path: ref.path,
@@ -446,30 +449,31 @@ function serializeReferenceTarget(ref: ReferenceTargetMeta): Record<string, unkn
       ...(c.currency !== undefined ? { currency: c.currency } : {}),
     })),
     ...(ref.maxLimit !== undefined ? { maxLimit: ref.maxLimit } : {}),
+    ...jsonNamesMember(w, ref.target, JSON_NAMES_TYPE),
   };
 }
 
-function serializeRelatedListColumns(spec: RelatedListMeta): unknown[] {
+function serializeRelatedListColumns(w: TsWriter, spec: RelatedListMeta): unknown[] {
   return spec.columns.map((c) => ({
     key: c.key,
     field: c.field,
     label: c.label,
     view: c.view,
     ...(c.currency !== undefined ? { currency: c.currency } : {}),
-    ...(c.reference !== undefined ? { reference: serializeReferenceTarget(c.reference) } : {}),
+    ...(c.reference !== undefined ? { reference: serializeReferenceTarget(w, c.reference) } : {}),
     ...(c.link ? { link: true } : {}),
     ...(c.linkTarget !== undefined ? { linkTarget: c.linkTarget } : {}),
   }));
 }
 
-function serializeToOneFields(fields: readonly ToOneGroupFieldMeta[]): unknown[] {
+function serializeToOneFields(w: TsWriter, fields: readonly ToOneGroupFieldMeta[]): unknown[] {
   return fields.map((f) => ({
     key: f.key,
     field: f.field,
     label: f.label,
     view: f.view,
     ...(f.currency !== undefined ? { currency: f.currency } : {}),
-    ...(f.reference !== undefined ? { reference: serializeReferenceTarget(f.reference) } : {}),
+    ...(f.reference !== undefined ? { reference: serializeReferenceTarget(w, f.reference) } : {}),
   }));
 }
 
@@ -520,6 +524,11 @@ function writeGroupedRecordFile(
 
   const maxLimit = apiPaginationOf(ctx.loadedRoot)?.maxLimit;
   const maxLimitProp = maxLimit === undefined ? "" : `, maxLimit: ${maxLimit}`;
+  /** `, jsonNames: <table>` for a request that reads `obj`, or nothing. */
+  const namesProp = (obj: MetaObject): string => {
+    const names = localJsonNames(w, obj, JSON_NAMES_TYPE);
+    return names === undefined ? "" : `, jsonNames: ${names}`;
+  };
 
   w.header(
     `// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`,
@@ -536,7 +545,7 @@ function writeGroupedRecordFile(
       const constName = `REF_${toPascalSegment(item.reference.entity).toUpperCase()}`;
       refConstByPath.set(item.reference.path, constName);
       w.blank();
-      w.line(`const ${constName}: ${refTargetType} = `, json(serializeReferenceTarget(item.reference)), ";");
+      w.line(`const ${constName}: ${refTargetType} = `, json(serializeReferenceTarget(w, item.reference)), ";");
     }
   }
 
@@ -553,7 +562,7 @@ function writeGroupedRecordFile(
           w.blank();
           w.line(
             `const ${constName}: readonly ${colSpecType}[] = `,
-            json(serializeRelatedListColumns(block.spec)),
+            json(serializeRelatedListColumns(w, block.spec)),
             ";",
           );
         }
@@ -565,7 +574,7 @@ function writeGroupedRecordFile(
           w.blank();
           w.line(
             `const ${constName}: readonly ${fieldSpecType}[] = `,
-            json(serializeToOneFields(block.fields)),
+            json(serializeToOneFields(w, block.fields)),
             ";",
           );
         }
@@ -588,11 +597,8 @@ function writeGroupedRecordFile(
     w.block(
       `export function ${recordDataHookName}(id: ${pkInfo.tsType} | undefined, opts?: Omit<${optsType}<${rowType}>, "screens">): ${resultType}<${rowType}> {`,
       () => {
-        w.line(
-          appScreens !== undefined
-            ? `return ${useRecordData}<${rowType}>(${str(entityPath)}, id, { ...opts, screens: ${appScreens} });`
-            : `return ${useRecordData}<${rowType}>(${str(entityPath)}, id, opts);`,
-        );
+        const extra = `${appScreens !== undefined ? `, screens: ${appScreens}` : ""}${namesProp(entity)}`;
+        w.line(`return ${useRecordData}<${rowType}>(${str(entityPath)}, id, ${extra === "" ? "opts" : `{ ...opts${extra} }`});`);
       },
     );
   }
@@ -624,8 +630,8 @@ function writeGroupedRecordFile(
         () => {
           const specExpr =
             rel.kind === "oneToMany"
-              ? `{ kind: "oneToMany", targetPath: ${str(rel.targetPath)}, fkField: ${str(rel.backRefField!)}, parentId, limit: opts?.limit, offset: opts?.offset${maxLimitProp} }`
-              : `{ kind: "manyToMany", sourcePath: ${str(rel.sourcePath)}, relationName: ${str(rel.relationName)}, parentId, limit: opts?.limit, offset: opts?.offset${maxLimitProp} }`;
+              ? `{ kind: "oneToMany", targetPath: ${str(rel.targetPath)}, fkField: ${str(rel.backRefField!)}, parentId, limit: opts?.limit, offset: opts?.offset${maxLimitProp}${namesProp(rel.target)} }`
+              : `{ kind: "manyToMany", sourcePath: ${str(rel.sourcePath)}, relationName: ${str(rel.relationName)}, parentId, limit: opts?.limit, offset: opts?.offset${maxLimitProp}${namesProp(rel.target)} }`;
           w.line(
             appScreens !== undefined
               ? `return ${useRelatedListData}<${targetRowType}>(${specExpr}, { enabled: opts?.enabled, screens: ${appScreens} });`
@@ -729,8 +735,8 @@ function writeGroupedRecordFile(
       const parentIdExpr = pkInfo !== undefined ? `record.${pkInfo.fieldName}` : "undefined";
       const fetchSpecExpr =
         spec.kind === "oneToMany"
-          ? `{ kind: "oneToMany", targetPath: ${str(spec.targetPath)}, fkField: ${str(spec.backRefField!)}, parentId: ${parentIdExpr}${maxLimitProp} }`
-          : `{ kind: "manyToMany", sourcePath: ${str(spec.sourcePath)}, relationName: ${str(spec.relationName)}, parentId: ${parentIdExpr}${maxLimitProp} }`;
+          ? `{ kind: "oneToMany", targetPath: ${str(spec.targetPath)}, fkField: ${str(spec.backRefField!)}, parentId: ${parentIdExpr}${maxLimitProp}${namesProp(spec.target)} }`
+          : `{ kind: "manyToMany", sourcePath: ${str(spec.sourcePath)}, relationName: ${str(spec.relationName)}, parentId: ${parentIdExpr}${maxLimitProp}${namesProp(spec.target)} }`;
       const attrs: string[] = [
         `parentEntity=${str(entityName)}`,
         `relationName=${str(spec.relationName)}`,
@@ -751,8 +757,9 @@ function writeGroupedRecordFile(
     if (block.kind === "toOneGroup") {
       const ToOneSection = w.use("RecordToOneGroupSection", "@metaobjectsdev/react");
       const fieldsConst = toOneFieldsConst.get(block.key)!;
+      const names = localJsonNames(w, block.target, JSON_NAMES_TYPE);
       return (
-        `<${ToOneSection} targetEntity=${str(block.targetEntity)} targetPath=${str(block.targetPath)} ` +
+        `<${ToOneSection} targetEntity=${str(block.targetEntity)} targetPath=${str(block.targetPath)} ${names === undefined ? "" : `jsonNames={${names}} `}` +
         `targetGroup=${str(block.targetGroup)} fkValue={record.${block.fkField} ?? undefined} ` +
         `fields={${fieldsConst}} draw={draw} parts={parts} screens={effectiveScreens} />`
       );

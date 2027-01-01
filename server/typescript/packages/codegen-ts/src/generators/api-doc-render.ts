@@ -17,7 +17,7 @@
 import { render } from "@metaobjectsdev/render";
 import type { Provider } from "@metaobjectsdev/render";
 import type { ApiModel, ApiUnitDoc, ApiSymbol, ApiSymbolKind, UnitExample } from "./api-model.js";
-import { inlineShape, type FieldShape } from "./api-field-shape.js";
+import { inlineJsonShape, inlineShape, type FieldShape } from "./api-field-shape.js";
 import { docIndexLabel, docPageHref, type DocPageNode } from "../docs-paths.js";
 import type { OutputLayout } from "../import-path.js";
 import { GENERATED_HEADER } from "../constants.js";
@@ -257,7 +257,7 @@ function fieldRows(fields: FieldShape[]): FieldRowVM[] {
     field: f.name,
     type: mdCell(f.type),
     required: f.optional ? "" : "yes",
-    notes: f.note ?? "",
+    notes: [...(f.jsonName === undefined ? [] : [`JSON name \`${f.jsonName}\``]), ...(f.note === undefined ? [] : [f.note])].join("; "),
   }));
 }
 
@@ -495,8 +495,10 @@ function agentSignature(s: ApiSymbol): string {
     case "validation":
       return s.signature.replace("ZodType", `ZodType<${shape}>`);
     case "rest":
-    case "rest-hono":
-      return s.name.startsWith("GET ") ? `${s.signature} -> ${shape}` : `${s.signature} body: ${shape}`;
+    case "rest-hono": {
+      const body = inlineJsonShape(s.fields);
+      return s.name.startsWith("GET ") ? `${s.signature} -> ${body}` : `${s.signature} body: ${body}`;
+    }
     case "extractor":
     case "prompt":
       return `${s.signature} // ${s.returns ?? "payload"}: ${shape}`;

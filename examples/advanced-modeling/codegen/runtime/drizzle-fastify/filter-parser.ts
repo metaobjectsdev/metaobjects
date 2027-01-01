@@ -17,6 +17,7 @@ export {
   type FilterLeaf, type FilterNode, type FilterScalar, type ListQuery, type ListSearch, type ListSort, type ParseListQueryOpts,
 } from "./list-query.js";
 import { FIELD_SUBTYPE_DECIMAL, FIELD_SUBTYPE_DURATION } from "@metaobjectsdev/metadata";
+import { jsonNameIn, type JsonNames } from "@metaobjectsdev/metadata/json-names";
 import { durationToStoredMicros, formatPostgresInterval, parseDurationLiteral } from "../duration-wire.js";
 import { tableKeyFor, type ColumnMap } from "../column-map.js";
 
@@ -35,6 +36,8 @@ export interface ParseFilterOpts {
   bareFields?: boolean;
   /** Logical-field -> Drizzle-table-property mapping for colliding TPH subtype columns. */
   columnMap?: ColumnMap | undefined;
+  /** The names table of the type read, for the words of the query (`ParseListQueryOpts.jsonNames`). */
+  jsonNames?: JsonNames | undefined;
 }
 
 export interface ParseFilterResult extends Pick<ListQuery, "withMore" | "withNext" | "after"> {
@@ -80,6 +83,7 @@ export function parseFilterParams(opts: ParseFilterOpts): ParseFilterResult {
     sortAllowlist: opts.sortAllowlist,
     ...(opts.bareFields === false ? {} : { isField: (name: string) => isEntityColumn(table, tableKeyFor(name, opts.columnMap)) }),
     hasColumn: (name) => col(name) !== undefined,
+    jsonNames: opts.jsonNames,
     enumValuesOf: (name) => columnEnumValues(col(name)),
     ...(opts.maxNesting !== undefined ? { maxNesting: opts.maxNesting } : {}),
     ...(opts.maxInListSize !== undefined ? { maxInListSize: opts.maxInListSize } : {}),
@@ -91,17 +95,21 @@ export function parseFilterParams(opts: ParseFilterOpts): ParseFilterResult {
   if (parsed.after !== undefined) result.after = parsed.after;
   if (parsed.limit !== undefined) result.limit = parsed.limit;
   if (parsed.offset !== undefined) result.offset = parsed.offset;
-  if (parsed.filter !== undefined) result.where = compileFilterNode(parsed.filter, table, opts.allowlist, opts.dialect, opts.columnMap);
+  if (parsed.filter !== undefined) result.where = compileFilterNode(parsed.filter, table, opts.allowlist, opts.dialect, opts.columnMap, opts.jsonNames);
   if (sort.length > 0) result.orderBy = sort.flatMap((k) => nullsAsLargest(sortKeyExpr(col(k.field), k.textCase, opts.dialect), k.order, opts.dialect));
   if (parsed.search !== undefined) result.searchWhere = compileSearch(parsed.search, table, opts.dialect, opts.columnMap);
   return result;
 }
 
-/** Compile a parsed filter tree to a Drizzle condition over `table`. */
-export function compileFilterNode(node: FilterNode, table: AnyTable, allowlist: FilterAllowlist, dialect: SqlDialect, columnMap?: ColumnMap): SQL {
-  if ("and" in node) return and(...node.and.map((n) => compileFilterNode(n, table, allowlist, dialect, columnMap))) as SQL;
-  if ("or" in node) return or(...node.or.map((n) => compileFilterNode(n, table, allowlist, dialect, columnMap))) as SQL;
-  return compileLeaf(node, table[tableKeyFor(node.field, columnMap)], allowlist[node.field] as FilterFieldRule, dialect);
+/** Compile a parsed filter tree to a Drizzle condition over `table`. The tree carries field names;
+ *  `jsonNames` is only for a refusal, which names the word the caller sent. */
+export function compileFilterNode(
+  node: FilterNode, table: AnyTable, allowlist: FilterAllowlist, dialect: SqlDialect, columnMap?: ColumnMap, jsonNames?: JsonNames,
+): SQL {
+  const compile = (n: FilterNode): SQL => compileFilterNode(n, table, allowlist, dialect, columnMap, jsonNames);
+  if ("and" in node) return and(...node.and.map(compile)) as SQL;
+  if ("or" in node) return or(...node.or.map(compile)) as SQL;
+  return compileLeaf(node, table[tableKeyFor(node.field, columnMap)], allowlist[node.field] as FilterFieldRule, dialect, jsonNameIn(jsonNames, node.field));
 }
 
 /**
@@ -122,10 +130,10 @@ function compileSearch(search: ListSearch, table: AnyTable, dialect: SqlDialect,
   return (parts.length === 1 ? parts[0] : or(...parts)) as SQL;
 }
 
-function compileLeaf(leaf: FilterLeaf, col: unknown, rule: FilterFieldRule, dialect: SqlDialect): SQL {
+function compileLeaf(leaf: FilterLeaf, col: unknown, rule: FilterFieldRule, dialect: SqlDialect, word: string): SQL {
   // biome-ignore lint/suspicious/noExplicitAny: a column of the adopter's Drizzle table
   const c = col as any;
-  const bind = (v: FilterScalar): unknown => bindOperand(v, rule, leaf, dialect);
+  const bind = (v: FilterScalar): unknown => bindOperand(v, rule, leaf, dialect, word);
   switch (leaf.op) {
     case "eq":  return eq(c, bind(leaf.value as FilterScalar));
     case "ne":  return ne(c, bind(leaf.value as FilterScalar));
@@ -163,7 +171,7 @@ function compileLeaf(leaf: FilterLeaf, col: unknown, rule: FilterFieldRule, dial
  * `timestampMode: "date"` (`dateValues`) binds a real `Date`: Drizzle calls `toISOString()`
  * on it.
  */
-function bindOperand(v: FilterScalar, rule: FilterFieldRule, leaf: FilterLeaf, dialect: SqlDialect): unknown {
+function bindOperand(v: FilterScalar, rule: FilterFieldRule, leaf: FilterLeaf, dialect: SqlDialect, word: string): unknown {
   if (rule.format === FIELD_SUBTYPE_DECIMAL) {
     if (dialect === "mysql") return sql`CAST(${v} AS DECIMAL(65,30))`;
     return dialect === "sqlite" ? Number(v) : v;
@@ -177,7 +185,7 @@ function bindOperand(v: FilterScalar, rule: FilterFieldRule, leaf: FilterLeaf, d
     // `new Date("garbage")` is an Invalid Date rather than a throw; binding one would emit
     // `NaN`-shaped SQL.
     if (Number.isNaN(d.getTime())) {
-      throw new FilterParseError("filter.invalid_value", `Field "${leaf.field}" op "${leaf.op}" requires a date, got "${String(v)}".`, { field: leaf.field, op: leaf.op, expected: "date" });
+      throw new FilterParseError("filter.invalid_value", `Field "${word}" op "${leaf.op}" requires a date, got "${String(v)}".`, { field: word, op: leaf.op, expected: "date" });
     }
     return d;
   }

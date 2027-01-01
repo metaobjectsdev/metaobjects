@@ -161,7 +161,7 @@ public class ContractTypesGenerator : PerEntityGenerator
             w.Line("public static readonly IReadOnlySet<string> Fields = new HashSet<string>(StringComparer.Ordinal)");
             using (w.Braced("", "};"))
             {
-                foreach (var f in fields) w.Line($"\"{CSharpNaming.CSharpStringLiteral(f.Name)}\",");
+                foreach (var f in fields) w.Line($"\"{CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(f))}\",");
             }
             w.Blank();
             w.DocSummary("The wire names the bound body carried.");
@@ -202,8 +202,8 @@ public class ContractTypesGenerator : PerEntityGenerator
                 foreach (var f in required)
                 {
                     var prop = CSharpNaming.PropertyName(f, ctx.Config);
-                    var wire = CSharpNaming.CSharpStringLiteral(f.Name);
-                    w.Line($"if (Has(\"{wire}\") && {prop} is null) yield return new ValidationResult(\"{wire} is required and cannot be null.\", [nameof({prop})]);");
+                    var wireName = CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(f));
+                    w.Line($"if (Has(\"{wireName}\") && {prop} is null) yield return new ValidationResult(\"{wireName} is required and cannot be null.\", [nameof({prop})]);");
                 }
                 if (required.Count == 0) w.Line("yield break;");
             }
@@ -241,7 +241,7 @@ public class ContractTypesGenerator : PerEntityGenerator
         var type = ClrType(entity, field, optional: !mustSend, ctx);
 
         XmlDocBuilder.WriteTo(w, field);
-        w.Line($"[JsonPropertyName(\"{CSharpNaming.CSharpStringLiteral(field.Name)}\")]");
+        w.Line($"[JsonPropertyName(\"{CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(field))}\")]");
         if (CSharpNaming.ScalarFor(field.SubType) is not null)
         {
             if (field.ResolvedIsArray())
