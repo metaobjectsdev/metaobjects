@@ -487,7 +487,7 @@ def test_report_export_xml_keeps_model_tags_and_reads_json_keys(tmp_path: Path) 
     """#1 / review-2: CSV headers & lookups use @jsonName; XML keeps valid model tag names
     while reading cell values from wire-keyed dicts."""
     gen = ReportExportGenerator()
-    writer_src = gen.render_writer()
+    writer_src = gen.render_writer(xml_names=True)
     writer_path = tmp_path / "report_export_writer.py"
     writer_path.write_text(writer_src, encoding="utf-8")
 

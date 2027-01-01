@@ -156,9 +156,10 @@ class ReportExportGenerator:
         objects narrows this with them."""
         return _serves_export(obj)
 
-    def render_writer(self) -> str:
+    def render_writer(self, xml_names: bool = False) -> str:
         """The shared module: the options as constants, then the CSV and XML writers, which
-        are fixed runtime code written as snippets."""
+        are fixed runtime code written as snippets. With *xml_names* a column may have a tag of
+        its own: the field name, where the key of its cell is another JSON name."""
         w = PyWriter()
         w.header(*generated_header_lines("report-export", "metaobjects::report-export"))
         w.module_doc(
@@ -198,8 +199,7 @@ class ReportExportGenerator:
             class ExportColumn:
                 name: str
                 kind: str  # "string" | "scalar" | "json"
-                xml_name: str | None = None
-            '''
+            ''' + ("    xml_name: str | None = None\n" if xml_names else "")
         )
         w.gap()
         w.text(
@@ -251,7 +251,7 @@ class ReportExportGenerator:
             '''
         )
         w.gap()
-        w.text(
+        write_xml = (
             r'''
             def write_xml(root: str, columns: Sequence[ExportColumn], rows: Iterable[Mapping[str, Any]]) -> str:
                 """``<Root><row><field>value</field>...</row>...</Root>``: no declaration, no indentation."""
@@ -261,12 +261,11 @@ class ReportExportGenerator:
                 for row in rows:
                     body.append("<row>")
                     for c in columns:
-                        tag = c.xml_name or c.name
                         value = row.get(c.name)
                         if value is None:
-                            body.append(f'<{tag} xsi:nil="true"/>' if nil else f"<{tag}/>")
+                            body.append(f'<{c.name} xsi:nil="true"/>' if nil else f"<{c.name}/>")
                         else:
-                            body.append(f"<{tag}>{xml_text(wire_text(value))}</{tag}>")
+                            body.append(f"<{c.name}>{xml_text(wire_text(value))}</{c.name}>")
                     body.append("</row>")
                 if body:
                     out.append(">" + "".join(body) + f"</{root}>")
@@ -275,6 +274,12 @@ class ReportExportGenerator:
                 return "".join(out)
             '''
         )
+        if xml_names:
+            line = "value = row.get(c.name)\n"
+            write_xml = write_xml.replace("{c.name}", "{tag}").replace(
+                line, f"tag = c.xml_name or c.name\n{' ' * 24}{line}"
+            )
+        w.text(write_xml)
         return w.to_string()
 
     def render_report(
@@ -322,13 +327,18 @@ class ReportExportGenerator:
         targets = [e for e in ctx.entities if ctx.matches(e) and self.exports_list(e)]
         if not targets:
             return []
+        object_index = {e.resolution_key(): e for e in ctx.entities}
+        xml_names = any(
+            field_names_of(f).json != f.name
+            for t in targets if is_served_report(t)
+            for f in list_export_columns(t, object_index)
+        )
         files = [
             EmittedFile(
                 path=f"{WRITER_MODULE}.py",
-                content=self.render_writer(),
+                content=self.render_writer(xml_names),
             )
         ]
-        object_index = {e.resolution_key(): e for e in ctx.entities}
         for obj in targets:
             if not ctx.is_selected(obj):
                 continue  # the writers module is shared; an object's own module is per-entity
