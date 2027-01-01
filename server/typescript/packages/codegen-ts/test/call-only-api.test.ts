@@ -23,6 +23,7 @@ import { serviceFile as refServiceFile } from "../src/reference/service.js";
 import { serviceRoutesFile as refServiceRoutesFile } from "../src/reference/service-routes.js";
 import { serviceRoutesHonoFile as refServiceRoutesHonoFile } from "../src/reference/service-routes-hono.js";
 import { defineConfig, runGen } from "../src/index.js";
+import { securityTestPlan } from "../src/security-tests-walk.js";
 import { serviceModelOf } from "../src/service-walk.js";
 import { makeScratchDir, removeTree } from "../src/scratch-dir.js";
 
@@ -71,6 +72,10 @@ describe("call-only-api-conformance (shared corpus)", () => {
       });
       const ops = pkgs.flatMap((p) => p.operations.map((o) => o.name)).sort();
       expect(ops).toEqual([...c.expectedOperations].sort());
+      if (c.expectedOperations.length === 0) {
+        expect(securityTestPlan(root, { surface: "all" }).routes).toEqual([]);
+        expect(securityTestPlan(root, { surface: "service" }).routes).toEqual([]);
+      }
 
       const dir = makeScratchDir(`call-only-${c.name}-`);
       try {

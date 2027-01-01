@@ -205,8 +205,10 @@ public static class SecurityTestsWalk
 
         // Declared operations (`api.operational` -> `operation.command` / `operation.query`)
         var seenOps = new HashSet<(string, string)>();
+        var callOnly = new HashSet<MetaData>(OperationWalk.CallOnlyApisOf(root), ReferenceEqualityComparer.Instance);
         foreach (var op in OperationWalk.ModelOperations(root))
         {
+            if (op.Parent is { } api && callOnly.Contains(api)) continue;
             var targetNode = op.Attr(OPERATION_ATTR_OBJECT_REF) is string declaredRef
                 ? Lifecycles.ResolveObjectOn(op, declaredRef)
                 : Lifecycles.OperationTarget(op);

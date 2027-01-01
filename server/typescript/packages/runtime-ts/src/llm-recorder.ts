@@ -121,7 +121,7 @@ export function costMicrosToMinor(costMicros: number): number {
   }
   return costMicros >= 0
     ? Math.trunc((costMicros + 5000) / 10000)
-    : -Math.trunc((-costMicros + 5000) / 10000);
+    : 0 - Math.trunc((-costMicros + 5000) / 10000);
 }
 
 /** Build the base trace row (envelope + raw llmRequest/llmResponse) — key set

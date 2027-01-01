@@ -348,7 +348,7 @@ export interface ServiceWalkOpts {
    * Whether to skip operations of a call-only `api.operational`: an API from an imported or
    * library package that no own app names in `@provides` AND an own app declares it calls via
    * `grant.api`. Defaults to `false` so `api-client` and `contract-types` keep every API. Only
-   * `service`, `service-routes`, and `service-routes-hono` pass `true`.
+   * `service`, `service-routes`, `service-routes-hono` and `security-tests` pass `true`.
    */
   skipCallOnlyApis?: boolean;
   /** Called once per skipped call-only API naming the API and why. */

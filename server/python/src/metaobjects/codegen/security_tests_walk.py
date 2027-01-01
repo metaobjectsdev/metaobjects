@@ -27,6 +27,7 @@ from metaobjects.codegen.instance_artifacts import has_composite_key, has_item_r
 from metaobjects.codegen.operation_walk import (
     collection_path,
     covered,
+    call_only_apis_of,
     model_operations,
     operation_permission,
 )
@@ -611,7 +612,10 @@ def security_tests_plan(
 
     # Declared operations
     seen_ops: set[tuple[str, str]] = set()
+    call_only = {id(api) for api in call_only_apis_of(root)}
     for op in model_operations(root):
+        if id(op.parent) in call_only:
+            continue
         target_node = operation_target(op)
         target = target_node if isinstance(target_node, MetaObject) else None
         if target_node is not None and (target is None or not covered(target)):

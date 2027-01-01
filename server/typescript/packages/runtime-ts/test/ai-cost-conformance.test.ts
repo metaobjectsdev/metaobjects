@@ -61,4 +61,9 @@ describe("ai-cost-conformance (shared corpus)", () => {
       proved();
     });
   }
+
+  test("a negative cost under half a cent derives 0 cents, not -0", () => {
+    const c = { name: "negative", description: "", input: { costMicros: -1000, costMinor: null } };
+    expect(buildLlmCallRow(baseInput(c)).costMinor).toBe(0);
+  });
 });

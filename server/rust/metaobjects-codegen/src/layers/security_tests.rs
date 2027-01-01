@@ -16,13 +16,14 @@ use metaobjects::naming::{
     primary_rdb_source, source_is_read_only, top_level_objects,
 };
 use metaobjects::node::{NodeId, Tree};
+use metaobjects::reference::reference_nodes_of;
 use metaobjects::rules_names::{OperationKind, rules_names_of};
 use metaobjects::validate::util::ObjectIndex;
 use serde_json::{Map, Value, json};
 
 use crate::generator::{ERR_UNSUPPORTED, GenContext, GenError};
 use crate::layers::rules::crud_permission_name;
-use crate::layers::service::service_packages_in;
+use crate::layers::service::{call_only_apis_of, service_packages_in};
 use crate::plan::{Plan, is_served_read};
 use crate::sent_secrets::is_credential;
 
@@ -1073,6 +1074,17 @@ pub fn security_test_plan(
         }
     }
 
+    let reference_nodes =
+        reference_nodes_of(tree, root, &collection.reference_ids).map_err(fail)?;
+    let call_only: BTreeSet<NodeId> = call_only_apis_of(
+        tree,
+        root,
+        &collection.imported_packages,
+        &reference_nodes,
+    )
+    .into_iter()
+    .collect();
+
     for pkg in rules_names_of(tree, root, &index, &collection.config.rules, &|_| true) {
         for e in &pkg.entities {
             if metaobjects::append_only::is_append_only(tree, root, e.node)
@@ -1102,6 +1114,11 @@ pub fn security_test_plan(
             }
         }
         for op in &pkg.operations {
+            if let Some(api) = tree.node(op.node).parent
+                && call_only.contains(&api)
+            {
+                continue;
+            }
             let target_path = match op.target {
                 Some(t) => match entity_paths.get(&t) {
                     Some(p) => Some(p.as_str()),
