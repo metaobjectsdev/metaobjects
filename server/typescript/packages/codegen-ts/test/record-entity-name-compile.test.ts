@@ -59,11 +59,26 @@ function defaultGenerators() {
   ];
 }
 
-async function loadRoot(): Promise<Awaited<ReturnType<MetaDataLoader["load"]>>["root"]> {
-  const json = JSON.stringify({
-    "metadata.root": {
-      package: "test",
-      children: [
+const ENUMS = [
+  { "field.enum": { name: "status", "@values": ["open", "shut"], "@intValueMap": { open: 0, shut: 1 } } },
+  { "field.enum": { name: "tone", "@values": ["low", "high"], "@stringValueMap": { low: "l", high: "h" } } },
+];
+
+// `Record` as a single-table subtype: the base's modules import its type. `code` sits in a
+// different column per subtype, so the base's parser remaps it.
+function subtype(name: string, value: string, column: string, extra: readonly object[] = []): object {
+  return {
+    "object.entity": {
+      name,
+      extends: "Entry",
+      "@discriminatorValue": value,
+      children: [{ "field.string": { name: "code", "@column": column } }, ...extra],
+    },
+  };
+}
+
+const MODELS: Record<string, readonly object[]> = {
+  "a write-through entity": [
         {
           // The audit's shape: an entity whose name IS the built-in utility type.
           "object.entity": {
@@ -76,10 +91,35 @@ async function loadRoot(): Promise<Awaited<ReturnType<MetaDataLoader["load"]>>["
               // field.map emits the built-in `Record<string, V>` in the column's
               // .$type<> — the emit that collided with the local `Record`.
               { "field.map": { name: "attrs", "@valueType": "string" } },
+              ...ENUMS,
+              { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_records" } },
             ],
           },
         },
-      ],
+  ],
+  "a single-table subtype": [
+    {
+      "object.entity": {
+        name: "Entry",
+        "@discriminator": "kind",
+        children: [
+          { "source.rdb": { "@kind": "table", "@table": "entries" } },
+          { "field.uuid": { name: "id" } },
+          { "field.string": { name: "kind", "@required": true } },
+          { "identity.primary": { name: "pk", "@fields": "id", "@generation": "uuid" } },
+        ],
+      },
+    },
+    subtype("Record", "record", "record_code", [{ "field.map": { name: "attrs", "@valueType": "string" } }, ...ENUMS]),
+    subtype("Note", "note", "note_code"),
+  ],
+};
+
+async function loadRoot(children: readonly object[]): Promise<Awaited<ReturnType<MetaDataLoader["load"]>>["root"]> {
+  const json = JSON.stringify({
+    "metadata.root": {
+      package: "test",
+      children,
     },
   });
   const result = await new MetaDataLoader().load([new InMemoryStringSource(json)]);
@@ -116,8 +156,8 @@ function formatDiagnostics(dir: string, diagnostics: readonly ts.Diagnostic[]): 
   });
 }
 
-async function genAndCompile(dialect: Dialect): Promise<string[]> {
-  const root = await loadRoot();
+async function genAndCompile(dialect: Dialect, children: readonly object[]): Promise<string[]> {
+  const root = await loadRoot(children);
   const dir = mkdtempSync(join(import.meta.dir, "tmp-record-entity-name-"));
   try {
     const renderContext = makeRenderContext({ outputLayout: "flat",
@@ -145,7 +185,8 @@ async function genAndCompile(dialect: Dialect): Promise<string[]> {
     expect(files.length).toBeGreaterThan(0);
     // The tier under test is present by name — a gate that compiles nothing passes.
     const emitted = new Set(files.map((f) => f.path));
-    for (const expected of ["Record.ts", "Record.names.ts", "Record.queries.ts", "index.ts"]) {
+    const queries = children.length > 1 ? "Entry.queries.ts" : "Record.queries.ts";
+    for (const expected of ["Record.ts", "Record.names.ts", queries, "index.ts"]) {
       expect([...emitted]).toContain(expected);
     }
     for (const f of files) {
@@ -171,8 +212,10 @@ async function genAndCompile(dialect: Dialect): Promise<string[]> {
 
 describe("an entity named Record generates TypeScript that compiles (TS2315 guard)", () => {
   for (const dialect of ["postgres", "sqlite"] as const) {
-    test(`${dialect}: the default generator set compiles with zero diagnostics`, async () => {
-      expect(await genAndCompile(dialect)).toEqual([]);
-    });
+    for (const [shape, children] of Object.entries(MODELS)) {
+      test(`${dialect}, ${shape}: the default generator set compiles with zero diagnostics`, async () => {
+        expect(await genAndCompile(dialect, children)).toEqual([]);
+      });
+    }
   }
 });

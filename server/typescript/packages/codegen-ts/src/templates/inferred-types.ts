@@ -48,6 +48,7 @@ import { sharedEnumImportSpecifier, providedEnumImportSpecifier } from "../enum-
 import type { RenderContext } from "../render-context.js";
 import { effectivePackage } from "../docs-paths.js";
 import { entityTypeNames } from "../entity-type-names.js";
+import { mapTypeExpression, recordNameShadowed } from "../record-shadow.js";
 
 /**
  * Emit Drizzle's InferSelectModel / InferInsertModel aliases for an entity.
@@ -352,11 +353,11 @@ function valueObjectFieldType(w: TsWriter, entity: MetaObject, field: MetaField,
         ? valueObjectFieldImport(ctx, field, effectivePackage(entity), "", true)
         : undefined;
       const refName = refImp === undefined ? w.useType(stripPackage(ref), `./${stripPackage(ref)}.js`) : w.useImport(refImp);
-      return `Record<string, ${refName}>`;
+      return mapTypeExpression(refName, recordNameShadowed(ownerName));
     }
     const vt = field.attr(FIELD_ATTR_VALUE_TYPE);
     const scalar = mapValueTsType(vt);
-    return `Record<string, ${scalar}>`;
+    return mapTypeExpression(scalar, recordNameShadowed(ownerName));
   }
 
   // field.enum: use the same type-alias name as renderEnumTypeAliases emits.

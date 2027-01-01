@@ -32,7 +32,7 @@ import {
 import { getPkInfo, getPkFields } from "../pk-resolver.js";
 import { findByIdFnName, listFnName, createFnName, insertPreservingFnName, updateFnName, singleRowVarName } from "../naming.js";
 import { GENERATED_HEADER, GENERATED_EDIT_NOTE, sidecarComment } from "../constants.js";
-import { isTphDiscriminatorBase, tphColumnPlan, tphConcreteSubtypes } from "./tph-discriminator.js";
+import { isTphDiscriminatorBase, tphColumnPlan, tphConcreteSubtypes, entityModuleShadowsRecord } from "./tph-discriminator.js";
 import { tphStorageObject } from "../tph.js";
 import { isProjection, isWriteThrough } from "../projection/projection-detector.js";
 import { isReport } from "../source-detect.js";
@@ -225,7 +225,7 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
   const changes = !isAppendOnlyObject(obj);
 
   writeHeader(w, obj, "write-through entity read-view (reads → view, writes → table)");
-  writeDbType(w, ctx.dialect);
+  writeDbType(w, ctx.dialect, recordNameShadowed(entityName));
   const spec = entitySpecifier(obj, ctx);
   w.use(viewVar, spec);
   // An extended object writes the table of the entity it extends, from that entity's module.
@@ -338,7 +338,9 @@ function writeTphQueriesFile(w: TsWriter, base: MetaObject, ctx: RenderContext):
   const pkArgs = pkNames.join(", ");
 
   writeHeader(w, base, "TPH discriminator base");
-  writeDbType(w, ctx.dialect, baseName === "Record");
+  // This module imports the base's AND each subtype's type.
+  const recordShadowed = entityModuleShadowsRecord(base, ctx.loadedRoot);
+  writeDbType(w, ctx.dialect, recordShadowed);
   const baseSpec = entitySpecifier(base, ctx);
   const table = w.use(ctx.collectionName(baseName), baseSpec);
   const baseType = w.useType(baseName, baseSpec);
@@ -364,10 +366,6 @@ function writeTphQueriesFile(w: TsWriter, base: MetaObject, ctx: RenderContext):
   // --- Per-subtype CRUD against the single base table ---
   const colPlan = tphColumnPlan(base, ctx.loadedRoot, ctx.columnNamingStrategy);
   const subs = tphConcreteSubtypes(base, ctx.loadedRoot);
-  // This module imports the base's AND each subtype's type; a `Record` among them
-  // shadows the built-in utility for the whole file (TS2315), so the update path's
-  // loose row shapes take the identical index signature instead.
-  const recordShadowed = recordNameShadowed(baseName) || subs.some((sub) => recordNameShadowed(sub.name));
   for (const sub of subs) {
     sections.push(() =>
       writeTphSubtypeFns(w, sub, ctx, { table, discField, parts, pkParams, pkArgs, byPk, colMap: colPlan.subtypeFieldsMap(sub) }, recordShadowed),

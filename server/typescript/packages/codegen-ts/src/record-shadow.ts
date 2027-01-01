@@ -15,7 +15,8 @@ export function recordNameShadowed(objectName: string): boolean {
   return objectName === "Record";
 }
 
-/** `Record<string, valueTs>` — or the identical `{ [key: string]: valueTs }` when `recordShadowed`. */
-export function mapTypeExpression(valueTs: string, recordShadowed: boolean): string {
-  return recordShadowed ? `{ [key: string]: ${valueTs} }` : `Record<string, ${valueTs}>`;
+/** `Record<keyTs, valueTs>` — or the identical index signature / mapped type when `recordShadowed`. */
+export function mapTypeExpression(valueTs: string, recordShadowed: boolean, keyTs = "string"): string {
+  if (!recordShadowed) return `Record<${keyTs}, ${valueTs}>`;
+  return keyTs === "string" ? `{ [key: string]: ${valueTs} }` : `{ [K in ${keyTs}]: ${valueTs} }`;
 }
