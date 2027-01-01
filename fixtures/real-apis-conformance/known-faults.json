@@ -24,6 +24,48 @@
    "language": "typescript",
    "error": "TS2307: Cannot find module './CurrencyOption.js' or its corresponding type declarations.",
    "note": "A shape reached only through a map is not written, so the file that maps to it is missing."
+  },
+  {
+   "api": "gmail",
+   "language": "python",
+   "error": "import vendor.gmail.ListMessagesResponse: ImportError: cannot import name 'MessagePart' from partially initialized module 'vendor.gmail.MessagePart' (most likely due to a circular import)",
+   "note": "A shape that contains itself (MessagePart.parts) emits a top-level self-import, so importing it or any shape that references it fails with a circular import."
+  },
+  {
+   "api": "gmail",
+   "language": "python",
+   "error": "import vendor.gmail.Message: ImportError: cannot import name 'MessagePart' from partially initialized module 'vendor.gmail.MessagePart' (most likely due to a circular import)",
+   "note": "A shape that contains itself (MessagePart.parts) emits a top-level self-import, so importing it or any shape that references it fails with a circular import."
+  },
+  {
+   "api": "gmail",
+   "language": "python",
+   "error": "import vendor.gmail.MessagePart: ImportError: cannot import name 'MessagePart' from partially initialized module 'vendor.gmail.MessagePart' (most likely due to a circular import)",
+   "note": "A shape that contains itself (MessagePart.parts) emits a top-level self-import, so importing it fails with a circular import."
+  },
+  {
+   "api": "gmail",
+   "language": "python",
+   "error": "import vendor.gmail.UsersMessagesSendRequest: ImportError: cannot import name 'MessagePart' from partially initialized module 'vendor.gmail.MessagePart' (most likely due to a circular import)",
+   "note": "A shape that contains itself (MessagePart.parts) emits a top-level self-import, so importing it or any shape that references it fails with a circular import."
+  },
+  {
+   "api": "stripe",
+   "language": "python",
+   "error": "import vendor.stripe.ApiErrors: ImportError: cannot import name 'ApiErrors' from partially initialized module 'vendor.stripe.ApiErrors' (most likely due to a circular import)",
+   "note": "A circle of shapes (ApiErrors -> PaymentIntent -> ApiErrors) emits eager top-level imports on both sides, so importing fails with a circular import."
+  },
+  {
+   "api": "stripe",
+   "language": "python",
+   "error": "import vendor.stripe.PaymentIntent: ImportError: cannot import name 'PaymentIntent' from partially initialized module 'vendor.stripe.PaymentIntent' (most likely due to a circular import)",
+   "note": "A circle of shapes (PaymentIntent -> ApiErrors -> PaymentIntent) emits eager top-level imports on both sides, so importing fails with a circular import."
+  },
+  {
+   "api": "stripe",
+   "language": "python",
+   "error": "import vendor.stripe.SetupIntent: ImportError: cannot import name 'ApiErrors' from partially initialized module 'vendor.stripe.ApiErrors' (most likely due to a circular import)",
+   "note": "A circle of shapes (SetupIntent -> ApiErrors -> PaymentIntent -> ApiErrors) emits eager top-level imports, so importing fails with a circular import."
   }
  ]
 }
