@@ -1443,8 +1443,8 @@ export interface SystemdTreeOptions {
  * Every file of the systemd tree for `root` under `settings`: per app `deploy.sh`, `rollback.sh`, `control.sh`, `host.sh`,
  * `README.md` and `release/` (its units and health checks, which deploy.sh puts in each release);
  * per platform `unexpressed.md`; and the two stamp files. When `options.write` is `"units"`,
- * writes only each app's `.service` and `.timer` units (with an optional `release.env`), and when it is
- * `"job-units"` only those of jobs a timer starts.
+ * writes only each app's `.service` unit, and its `.timer` where a timer starts it (with an optional `release.env`);
+ * `"job-units"` writes only those of jobs a timer starts.
  * Empty when no target's platform names the systemd emitter.
  * Throws one {@link SystemdError} listing every problem: a target without its host, scope or
  * install root, a schedule systemd cannot run exactly, two apps that would share a unit.
