@@ -568,8 +568,21 @@ export function writeDrizzleSchema(
   w.blank();
   w.open("export const ", varName, " = ", tableCall, "(", tableNameExpr, ", {");
   for (const write of columnWriters) write(w);
-  if (callbackEntries.length > 0) w.close("}, (table) => ", arr(callbackEntries), ");");
-  else w.close("});");
+  if (callbackEntries.length > 0) {
+    // Annotate the callback return type whenever the table declares a composite FK.
+    // Two or more tables referencing each other via table-level foreignKey(...) form
+    // a circular initializer that TypeScript cannot infer without an explicit return
+    // type (TS7022 / TS7024 / TS2769). Tables without a composite FK keep the
+    // unannotated callback so their output stays byte-for-byte unchanged.
+    if (compositeFks.length > 0) {
+      const extraConfigValSym = importType(dialectModule(dialect).extraConfigValue, importModule);
+      w.close("}, (table): ", extraConfigValSym, "[] => ", arr(callbackEntries), ");");
+    } else {
+      w.close("}, (table) => ", arr(callbackEntries), ");");
+    }
+  } else {
+    w.close("});");
+  }
 
   // The relations() block (nothing when the entity has no relations).
   writeRelationsBlock(w, obj, ctx);

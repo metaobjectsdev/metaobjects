@@ -18,12 +18,13 @@ export interface DialectModule {
   readonly tableFn: "sqliteTable" | "pgTable" | "mysqlTable";
   readonly viewFn: "sqliteView" | "pgView" | "mysqlView";
   readonly anyColumn: "AnySQLiteColumn" | "AnyPgColumn" | "AnyMySqlColumn";
+  readonly extraConfigValue: "SQLiteTableExtraConfigValue" | "PgTableExtraConfigValue" | "MySqlTableExtraConfigValue";
 }
 
 const MODULES: Record<Dialect, DialectModule> = {
-  sqlite: { core: "drizzle-orm/sqlite-core", tableFn: "sqliteTable", viewFn: "sqliteView", anyColumn: "AnySQLiteColumn" },
-  postgres: { core: "drizzle-orm/pg-core", tableFn: "pgTable", viewFn: "pgView", anyColumn: "AnyPgColumn" },
-  mysql: { core: "drizzle-orm/mysql-core", tableFn: "mysqlTable", viewFn: "mysqlView", anyColumn: "AnyMySqlColumn" },
+  sqlite: { core: "drizzle-orm/sqlite-core", tableFn: "sqliteTable", viewFn: "sqliteView", anyColumn: "AnySQLiteColumn", extraConfigValue: "SQLiteTableExtraConfigValue" },
+  postgres: { core: "drizzle-orm/pg-core", tableFn: "pgTable", viewFn: "pgView", anyColumn: "AnyPgColumn", extraConfigValue: "PgTableExtraConfigValue" },
+  mysql: { core: "drizzle-orm/mysql-core", tableFn: "mysqlTable", viewFn: "mysqlView", anyColumn: "AnyMySqlColumn", extraConfigValue: "MySqlTableExtraConfigValue" },
 };
 
 export function dialectModule(dialect: Dialect): DialectModule {

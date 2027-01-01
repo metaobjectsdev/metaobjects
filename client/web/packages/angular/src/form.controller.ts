@@ -252,6 +252,22 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
     });
   }
 
+  private createDefaults(opts: WholeFormControllerOptions<TRow>): Record<string, unknown> {
+    const boolDefaults: Record<string, unknown> = {};
+    if (this.desc.fieldTypes !== undefined && this.desc.createChecks !== undefined) {
+      const editable = new Set(this.desc.createEditableFields);
+      for (const check of this.desc.createChecks) {
+        if (check.kind === "required" && editable.has(check.fieldName) && this.desc.fieldTypes[check.fieldName] === "boolean") {
+          boolDefaults[check.fieldName] = false;
+        }
+      }
+    }
+    const defaults = Object.keys(boolDefaults).length > 0
+      ? { ...boolDefaults, ...this.desc.modelDefaults }
+      : this.desc.modelDefaults;
+    return mergeFormDefaults(defaults, opts.parent as Record<string, unknown> | undefined, this.mergedInitial(opts));
+  }
+
   open(opts: WholeFormControllerOptions<TRow>): void {
     this.opts = opts;
     this.setGuide(opts);
@@ -273,8 +289,7 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
     let mainSlot: RecordSlot;
     let draftApplied = false;
     if (mode === "create") {
-      const defaults = mergeFormDefaults(this.desc.modelDefaults, opts.parent as Record<string, unknown> | undefined, starting);
-      mainSlot = openSlot(undefined, defaults, this.nextToken++);
+      mainSlot = openSlot(undefined, this.createDefaults(opts), this.nextToken++);
     } else if (opts.defaultValues !== undefined) {
       mainSlot = openSlot(idStr, opts.defaultValues as Record<string, unknown>, this.nextToken++);
       if (starting !== undefined) mainSlot = edit(mainSlot, { ...slotValues(mainSlot), ...starting }, this.desc.updateEditableFields);
@@ -593,11 +608,7 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
         const cur = this.state();
         let nextMain = cur.main;
         if (!isEdit) {
-          const createDefaults = mergeFormDefaults(
-            this.desc.modelDefaults,
-            this.opts.parent as Record<string, unknown> | undefined,
-            this.mergedInitial(this.opts),
-          );
+          const createDefaults = this.createDefaults(this.opts);
           nextMain = edit(
             openSlot(undefined, createDefaults, this.nextToken++),
             cur.main.edits,
