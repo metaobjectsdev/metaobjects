@@ -45,8 +45,8 @@ added, never changed" is a durable fact about the data itself, travels with a li
 
 3. **Refused HTTP verbs answer `405 {"error": "method_not_allowed"}`** (`PATCH`, `PUT`, `DELETE`)
    where the language answers `405` for a read-only projection today, across all six ports. A
-   generator whose mount cannot leave a verb out (TypeScript `routesFile()` and `routesFileHono()`)
-   refuses an append-only object by name.
+   generator whose mount would include `update` or `delete` (TypeScript `routesFile()` and
+   `routesFileHono()`, unless their `expose` leaves both out) refuses an append-only object by name.
 
 4. **Runtime object managers refuse updates and deletes.** Every port that ships a runtime
    `ObjectManager` (TypeScript, Java OMDB, Python) refuses an update or delete of an append-only

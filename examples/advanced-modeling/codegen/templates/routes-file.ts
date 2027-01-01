@@ -92,7 +92,7 @@ export function writeRoutesFile(
   reportMaxRows?: number,
 ): void {
   refuseFlatRoutes("routes-file", entity, ctx.loadedRoot, "serviceFile() and serviceRoutesFile()");
-  refuseFlatAppendOnly("routes-file", entity, ctx.loadedRoot, "serviceFile() and serviceRoutesFile()");
+  refuseFlatAppendOnly("routes-file", entity, ctx.loadedRoot, "serviceFile() and serviceRoutesFile()", expose);
   // FR-017 Tier 2 — a TPH discriminator base mounts polymorphic list/get at the
   // base path plus a full per-subtype CRUD route set scoped to each
   // discriminator value. (Subtype entities are filtered out of the routes
