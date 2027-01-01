@@ -43,6 +43,7 @@ const META_JSON = {
             { "field.long": { name: "inputTokens" } },
             { "field.long": { name: "outputTokens" } },
             { "field.long": { name: "costMinor" } },
+            { "field.long": { name: "costMicros" } },
             { "field.long": { name: "latencyMs" } },
             { "field.string": { name: "finishReason" } },
             { "field.string": { name: "status" } },
@@ -330,10 +331,10 @@ const BASE_INPUT: LlmCallInput = {
 };
 
 describe("buildLlmCallRow", () => {
-  test("row keys exactly match LlmCallBase's 18 fields (no voResponse; with llmResponse + system)", () => {
+  test("row keys exactly match LlmCallBase's 19 fields (no voResponse; with llmResponse + system + costMicros)", () => {
     const row = buildLlmCallRow({ ...BASE_INPUT, system: "anthropic" });
     const base = ["traceId","spanId","parentSpanId","sessionId","callType","system",
-      "requestModel","responseModel","inputTokens","outputTokens","costMinor",
+      "requestModel","responseModel","inputTokens","outputTokens","costMinor","costMicros",
       "latencyMs","finishReason","status","errorDetail","startedAt","llmRequest","llmResponse"];
     expect(Object.keys(row).sort()).toEqual([...base].sort());
     expect("voResponse" in row).toBe(false);

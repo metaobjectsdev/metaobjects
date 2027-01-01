@@ -63,7 +63,7 @@ import { enumValues } from "./enum-meta.js";
 import { isProjection } from "./projection/projection-detector.js";
 import { buildRelationMap, type RelationMap } from "./relation-resolver.js";
 import { CRUD_VERBS, type CrudVerb, type ExposeOption, intersectExpose, resolveExpose, TPH_POLYMORPHIC_VERBS } from "./routes-expose.js";
-import { libraryRuntimeByPackage, serviceModelOf, type LibraryRuntimeInfo, type ServiceEntity, type ServiceOperation } from "./service-walk.js";
+import { libraryRuntimeByPackage, serviceModelOf, type LibraryRuntimeInfo, type ServiceEntity, type ServiceOperation, type ServiceWalkOpts } from "./service-walk.js";
 import { refusedVerb } from "./append-only.js";
 import { rowCheckOn, tenantScopedClassOf } from "./service-tenancy.js";
 import { generatableObjects, isReport } from "./source-detect.js";
@@ -715,6 +715,11 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
   const relationMap = opts.relationMap ?? buildRelationMap(root);
   const matchesObj = (o: MetaObject): boolean =>
     (opts.filter === undefined || opts.filter(o)) && (opts.mounted === undefined || opts.mounted(o));
+  const serviceOpts: ServiceWalkOpts = {
+    matches: matchesObj,
+    skipCallOnlyApis: true,
+    ...(opts.libraries !== undefined && { libraries: opts.libraries }),
+  };
 
   const rawRoutes: SecurityTestRouteEntry[] = [];
   const rawLibraryRuntimeRoutes: SecurityTestLibraryRuntimeRoute[] = [];
@@ -729,7 +734,7 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
   };
 
   if (surface === "service") {
-    for (const pkg of serviceModelOf(root, { matches: matchesObj })) {
+    for (const pkg of serviceModelOf(root, serviceOpts)) {
       for (const e of pkg.entities) {
         const basePath = withPrefix(prefix, e.path);
         const readOnly = e.kind !== "entity";
@@ -807,7 +812,7 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
 
     if (surface === "all") {
       // Include derived transition commands and declared operations from the service walk.
-      for (const pkg of serviceModelOf(root, { matches: matchesObj })) {
+      for (const pkg of serviceModelOf(root, serviceOpts)) {
         for (const e of pkg.entities) {
           const basePath = withPrefix(prefix, e.path);
           const sampleId = sampleIdForSubtype(keySubtypeOf(e.obj, e.keyField));
@@ -825,7 +830,7 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
     } else if (libRuntimeByPkg.size > 0) {
       // Flat routes surfaces never mount declared operations, but operations answered by a
       // library's own runtime are still allowed in route inventory and noted in the suite.
-      for (const pkg of serviceModelOf(root, { matches: matchesObj })) {
+      for (const pkg of serviceModelOf(root, serviceOpts)) {
         const libRuntime = libRuntimeByPkg.get(pkg.package);
         if (libRuntime === undefined) continue;
         for (const op of pkg.operations) {

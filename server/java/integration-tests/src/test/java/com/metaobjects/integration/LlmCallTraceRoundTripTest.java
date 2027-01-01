@@ -246,6 +246,7 @@ final class LlmCallTraceRoundTripTest {
                     + "  \"inputTokens\" integer,\n"
                     + "  \"outputTokens\" integer,\n"
                     + "  \"costMinor\" bigint,\n"
+                    + "  \"costMicros\" bigint,\n"
                     + "  \"latencyMs\" integer,\n"
                     + "  \"finishReason\" varchar(64),\n"
                     + "  \"status\" varchar(16),\n"

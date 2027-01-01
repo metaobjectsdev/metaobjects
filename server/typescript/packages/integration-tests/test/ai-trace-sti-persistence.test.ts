@@ -77,6 +77,7 @@ const META = JSON.stringify({
             { "field.int": { name: "inputTokens" } },
             { "field.int": { name: "outputTokens" } },
             { "field.currency": { name: "costMinor", "@currency": "USD" } },
+            { "field.long": { name: "costMicros" } },
             { "field.int": { name: "latencyMs" } },
             { "field.string": { name: "finishReason" } },
             { "field.string": { name: "status" } },

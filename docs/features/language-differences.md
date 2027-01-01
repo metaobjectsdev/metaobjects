@@ -436,7 +436,7 @@ table, with what to use instead.
 | [The typed extract helper for a raw model reply](#template-extract) | Works | Works | Works | Works | Works | Partly |
 | [The generic Mustache walk-and-render generator](#template-primitive) | Works | Works | Works | Missing | Works | Missing |
 | [One aggregated prompt render module](#prompt-render-module) | Works | Missing | Missing | Missing | Missing | Missing |
-| [Typed LLM call trace helpers](#trace-helper) | Works | Missing | Works | Missing | Works | Missing |
+| [Typed LLM call trace helpers and cost recording](#trace-helper) | Works | Missing | Works | Missing | Works | Missing |
 | <a id="requirement-tests"></a>One generated test per requirement claim | Works | Works | Works | Works | Works | Works |
 | [Generated-code API reference](#sdk-api-docs) | Works | Works | Works | Works | Works | Missing |
 | [PlantUML, HTML, AI and JSON Schema references of the metamodel](#java-metamodel-docs) | Missing | Missing | Works | Missing | Missing | Missing |
@@ -461,8 +461,8 @@ table, with what to use instead.
   - Missing in Rust: There is no `template` generator in the Rust tool. Write a generator in Rust, or run this one with the TypeScript tool.
 - <a id="prompt-render-module"></a>**One aggregated prompt render module**
   - Missing in C#, Java, Kotlin, Python and Rust: No single module with every prompt is written. Use the render helper that `render-helper` writes for each prompt.
-- <a id="trace-helper"></a>**Typed LLM call trace helpers**
-  - Missing in C#, Kotlin and Rust: No function that records a model call is written. Write one small function that saves each call to your trace entity.
+- <a id="trace-helper"></a>**Typed LLM call trace helpers and cost recording**
+  - Missing in C#, Kotlin and Rust: No LLM call recorder or trace-helper function is written. Write one small function that saves each call to your trace entity (summing costMicros for spend totals).
 - <a id="sdk-api-docs"></a>**Generated-code API reference**
   - Missing in Rust: There is no `api-docs` generator in the Rust tool. Use `cargo doc` on the generated crates.
 - <a id="java-metamodel-docs"></a>**PlantUML, HTML, AI and JSON Schema references of the metamodel**

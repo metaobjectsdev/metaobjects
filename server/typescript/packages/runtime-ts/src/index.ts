@@ -39,7 +39,7 @@ export {
 // Format is re-exported here so callers of recordLlmCall can import it from a
 // single location rather than reaching into @metaobjectsdev/render directly.
 export { Format } from "@metaobjectsdev/render";
-export { LlmCallDbRecorder, NullRecorder, recordLlmCall, buildLlmCallRow, persistLlmCallRow, truncateRow } from "./llm-recorder.js";
+export { LlmCallDbRecorder, NullRecorder, recordLlmCall, buildLlmCallRow, costMicrosToMinor, persistLlmCallRow, truncateRow } from "./llm-recorder.js";
 export type { LlmRecorder, LlmCallRow, LlmCallInput, RecordLlmCallOptions, RecordLlmCallResult, LlmCallDbRecorderOpts } from "./llm-recorder.js";
 
 // Constraint-violation mapping for generated write routes — never echoes the query.
