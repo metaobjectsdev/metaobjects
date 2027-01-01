@@ -40,7 +40,7 @@ export default defineConfig({ providers: [deliveryProvider, systemdProvider], ge
 | target `installRoot` | The directory each app's releases are kept under; `~/` is allowed with `user` |
 | app `migrate` | The command that migrates the schema, run in the new release before the swap. None: nothing is migrated, and an app that uses a database is listed as unexpressed |
 | app `beforeMigrate`, `afterMigrate` | Scripts of your repository that run before and after that command: [scripts around the database change](#scripts-around-the-database-change) |
-| app `appliedMigrations`, `knownMigrations` | Commands that list the database's changes, so that going back stops when the database has moved on: [undo looks at the database](#undo-looks-at-the-database) |
+| app `appliedMigrations`, `knownMigrations` | Commands that list the database's changes, so that going back stops when the database has moved on; a failed start then leaves the app down, and the last line `deploy.sh` prints says so and names the command to run next: [undo looks at the database](#undo-looks-at-the-database) |
 | app `user` | The account a system unit runs as. None: `DynamicUser=`, an unprivileged account systemd makes. Not used for a `build.image`: its units only run the docker client, and the image sets the account |
 | app `keepReleases` | How many releases the host keeps: 5 unless set, 2 at least |
 | app `tag`, `digest` | The image's tag, or its exact digest (`sha256:…`), for a `build.image`. The digest wins |
@@ -330,7 +330,8 @@ buoy-production-light: nothing was changed: release 1.0.0-8-ga207fd5 (commit a20
 
 - **With no database change in between**, going back works as before.
 - **`deploy.sh` keeps to it too.** When a new release is not healthy and its migration changed the database, `deploy.sh` does not go back. The failed release
-  stays installed, so **the app may be down until you act**. Leave the two settings out if an older release on a newer database is better for your app than that.
+  stays installed and **the app stays down**. The last line `deploy.sh` prints says so and names the command to run next: `bash deploy.sh`,
+  once you have mended the fault and committed. Leave the two settings out if an older release on a newer database is better for your app than that.
 - **When it cannot be told, nothing goes back**: the database does not answer, a command fails or takes over two minutes, or a release has no list.
 - **The release that ran before you set this** gets a list at the next deployment: what the database had just before that migration.
 

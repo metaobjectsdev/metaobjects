@@ -189,11 +189,13 @@ compare_changes() { # <release>
 # Whether going back to a release is allowed. When not: says what is in the way and what can be done. Changes nothing.
 may_go_back() { # <release to go back to> <the release that runs>
   local more asks="$2"
+  refusal="it could not be told whether release $1 knows every database change, so deploy.sh did not go back"
   lists_changes "$asks" || asks="$1"
   if ! lists_changes "$asks"; then
     say "neither release $(title "$2") nor $(title "$1") can list the changes the database has: both were deployed before the settings asked for it" >&2
   elif more="$(unknown_to "$1" "$asks")"; then
     [ -n "$more" ] || return 0
+    refusal="deploy.sh does not go back past a database change"
     say "NOT GOING BACK: the database has moved on. Release $(title "$1") does not know these changes:" >&2
     awk '{ print "  " $0 }' <<<"$more" >&2
     instead "$1"
@@ -243,5 +245,5 @@ export function stepsOnHost(steps: MigrateSteps, body: string): string {
   const back = '  say "going back to $(title "$goal"). $ROLLBACK_NOTE"\n';
   text = swapIn(text, back, `  may_go_back "$goal" "$current" || stop "nothing was changed: release $(title "$current") is still the current one."\n${back}`);
   const goes = '  say "release $sha failed: rolling back to $goal. $ROLLBACK_NOTE" >&2\n';
-  return swapIn(text, goes, `  may_go_back "$goal" "$sha" || stop "release $sha FAILED ITS START AND STAYS INSTALLED: nothing went back, for the reason above."\n${goes}`);
+  return swapIn(text, goes, `  may_go_back "$goal" "$sha" || stop "THE APP STAYS DOWN: release $sha failed its start, and $refusal. Mend the fault, commit, and run: bash deploy.sh"\n${goes}`);
 }

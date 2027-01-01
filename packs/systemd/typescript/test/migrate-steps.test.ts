@@ -70,6 +70,7 @@ describe("the files", () => {
     expect(all.get(`${TILES}/release/units/beacon-production-tiles-after-migrate-1@.service`)).toMatch(/--entrypoint \/bin\/sh \$\{RELEASE_IMAGE\} -c "exec \.\/ops\/open\.sh"/);
     const applied = all.get(`${TILES}/release/units/beacon-production-tiles-applied-migrations@.service`)!;
     expect(applied).toContain("\nStandardOutput=file:/opt/apps/beacon-production-tiles/releases/%i/.release/migrations.applied\n");
+    for (const which of ["applied", "known"]) expect(all.get(`${TILES}/release/units/beacon-production-tiles-${which}-migrations@.service`)).toContain("\nStandardError=journal\n");
     expect(applied.match(/docker rm --force \S+ >\/dev\/null"$/gm)).toHaveLength(2);
     expect(applied).not.toMatch(/env docker rm/);
   });
@@ -151,11 +152,11 @@ async function site(first: Values = { ...SCRIPTS, ...LISTS }) {
   writeFileSync(join(home, "host.sh"), (await tree(first)).get(`${USER}/host.sh`)!);
   const host = (args: readonly string[], env: Record<string, string> = {}): Run => {
     writeFileSync(join(home, "ran"), "");
-    const r = spawnSync("bash", [join(home, "host.sh"), ...args], {
+    const r = spawnSync("bash", ["-c", 'exec bash "$@" 2>&1', "bash", join(home, "host.sh"), ...args], {
       encoding: "utf8",
       env: { PATH: `${join(home, "bin")}:${process.env.PATH ?? ""}`, HOME: home, XDG_RUNTIME_DIR: home, BAD: "", FAILS: "", NO_DATABASE: "", ...env },
     });
-    return { status: r.status, out: `${r.stdout}${r.stderr}` };
+    return { status: r.status, out: r.stdout };
   };
   /** Copies a release that knows these changes to the host and activates it, as deploy.sh does. */
   const deploy = async (sha: string, changes: readonly string[], env: Record<string, string> = {}, settings = first, mode = 0o755): Promise<Run> => {
@@ -190,6 +191,7 @@ async function site(first: Values = { ...SCRIPTS, ...LISTS }) {
     installed: () => [...files(join(home, ".config/systemd/user")).map((f) => `${f} ${readFileSync(f, "utf8")}`), readlinkSync(join(app, "current")), ...files(app).filter((f) => !f.endsWith("migrations.applied"))],
   };
 }
+const lastLine = (out: string): string | undefined => out.split("\n").findLast((l) => l !== "");
 const ORDER = ["before-migrate-1", "before-migrate-2", "migrate", "after-migrate-1"];
 
 // host.sh refuses user units to root.
@@ -266,11 +268,19 @@ describe("the host's half", () => {
     await s.deploy("one", ["a"]);
     const r = await s.deploy("two", ["a", "b"], { BAD: "two" });
     expect([r.status, s.running()]).toEqual([1, "two"]);
-    expect(r.out).toContain("release two FAILED ITS START AND STAYS INSTALLED");
+    expect(lastLine(r.out)).toBe(`${NAME}: THE APP STAYS DOWN: release two failed its start, and deploy.sh does not go back past a database change. Mend the fault, commit, and run: bash deploy.sh`);
     const same = await s.deploy("three", ["a", "b"], {});
     expect([same.status, s.running()]).toEqual([0, "three"]);
     const failed = await s.deploy("four", ["a", "b"], { BAD: "four" });
     expect([failed.status, s.running()]).toEqual([1, "three"]);
+  });
+
+  onHost("a failed start ends by saying the app stays down when it cannot be told what the older release knows", async () => {
+    const s = await site();
+    await s.deploy("one", ["a"]);
+    const r = await s.deploy("two", ["a"], { BAD: "two", NO_DATABASE: "1" });
+    expect([r.status, s.running()]).toEqual([1, "two"]);
+    expect(lastLine(r.out)).toBe(`${NAME}: THE APP STAYS DOWN: release two failed its start, and it could not be told whether release one knows every database change, so deploy.sh did not go back. Mend the fault, commit, and run: bash deploy.sh`);
   });
 
   onHost("the release from before the settings knows what the database had then", async () => {

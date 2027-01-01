@@ -9,7 +9,8 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   and whether the database has been changed. See [scripts around the database change](README.md#scripts-around-the-database-change).
   A project that sets none of them gets the same files as before.
 - **New: going back stops when the database has moved on.** With `appliedMigrations` and `knownMigrations` set, `rollback.sh`, and `deploy.sh` after a failed
-  start, change nothing when the database has a change the older release does not know. They name it and say what can be done instead.
+  start, change nothing when the database has a change the older release does not know. They name it and say what can be done instead. After a failed start
+  the app then stays down, and the last line `deploy.sh` prints says so and names the command to run next.
   See [undo looks at the database](README.md#undo-looks-at-the-database). A project that sets neither gets the same files as before.
 
 ## [0.2.0]

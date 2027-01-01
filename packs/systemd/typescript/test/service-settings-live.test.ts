@@ -252,7 +252,7 @@ live("a new release that is not healthy is not replaced by one the database has 
   const r = script("light", "deploy.sh");
   expect(r.status).toBe(1);
   expect(r.out).toContain("005_mast.sql");
-  expect(r.out).toContain("FAILED ITS START AND STAYS INSTALLED");
+  expect(r.out.split("\n").findLast((line) => line !== "")).toBe(`${LIGHT}: THE APP STAYS DOWN: release ${web} failed its start, and deploy.sh does not go back past a database change. Mend the fault, commit, and run: bash deploy.sh`);
   expect(current()).toBe(web);
   release("web.py", (text) => text.replace("300 + ", ""));
   again();

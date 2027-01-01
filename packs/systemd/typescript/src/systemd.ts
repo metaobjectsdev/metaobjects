@@ -859,7 +859,7 @@ function listUnit(a: App, which: typeof APPLIED | typeof KNOWN, command: string)
     `, ${which} migrations`,
     command,
     true,
-    [`StandardOutput=file:${unitAppDir(a)}/releases/%i/${RELEASE_DIR}/migrations.${which}`, `TimeoutStartSec=${LIST_MIGRATIONS_SECONDS}`],
+    [`StandardOutput=file:${unitAppDir(a)}/releases/%i/${RELEASE_DIR}/migrations.${which}`, "StandardError=journal", `TimeoutStartSec=${LIST_MIGRATIONS_SECONDS}`],
   );
   // What docker itself prints is no name of a change.
   return text.replaceAll(/=-\/usr\/bin\/env (docker rm --force \S+)$/gm, '=-/bin/sh -c "$1 >/dev/null"');
@@ -1379,7 +1379,7 @@ function rollbackText(a: App): string[] {
       : [
           "### When the database has moved on",
           "",
-          "Going back stops, and changes nothing, when the database has a change the older release does not know. It names those changes and says what can be done instead. `deploy.sh` keeps to this too when a new release is not healthy: the failed release then stays installed, and the app may be down until you act.",
+          "Going back stops, and changes nothing, when the database has a change the older release does not know. It names those changes and says what can be done instead. `deploy.sh` keeps to this too when a new release is not healthy: the failed release then stays installed and the app stays down. The last line `deploy.sh` prints says so and names the command to run next.",
           "",
           `Each deployment asks the new release which changes it knows: \`${a.steps.lists.known}\`. Going back asks the database which it has: \`${a.steps.lists.applied}\`. When either cannot be told, nothing goes back either.`,
           "",
