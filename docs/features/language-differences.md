@@ -70,7 +70,7 @@ Points that no table shows:
 - **Deployment packs.** The other five tools refuse the deployment vocabulary with `ERR_UNKNOWN_TYPE`.
   Keep those files in a `deployment/` folder that only the Node `meta` reads.
 - **Append-only objects.** In TypeScript, `routesFile()` and `routesFileHono()` stop on an `@appendOnly`
-  entity. Use the generated service routes.
+  entity unless its `expose` leaves out `update` and `delete`. Use the generated service routes.
 - **Reports.** A report page holds at most 10,000 rows, then the route answers 400 `report_too_large`. In
   Rust a report list pages like an entity list. `?format=csv` needs the `report-export` generator, except in
   Rust, where it is built in.

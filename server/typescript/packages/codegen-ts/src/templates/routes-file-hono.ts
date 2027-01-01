@@ -81,7 +81,7 @@ export function writeRoutesFileHono(
   reportMaxRows?: number,
 ): void {
   refuseFlatRoutes("routes-file-hono", entity, ctx.loadedRoot, "serviceFile() and serviceRoutesHonoFile()");
-  refuseFlatAppendOnly("routes-file-hono", entity, ctx.loadedRoot, "serviceFile() and serviceRoutesHonoFile()");
+  refuseFlatAppendOnly("routes-file-hono", entity, ctx.loadedRoot, "serviceFile() and serviceRoutesHonoFile()", expose);
   const entityName = entity.name;
   const handlerName = `register${entityName}Routes`;
   const entityPkg = effectivePackage(entity);

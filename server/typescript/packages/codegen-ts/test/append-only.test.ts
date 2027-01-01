@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
-import { apiDocsFile, entityFile, queriesFile, routesFile, serviceFile, serviceRoutesFile } from "../src/generators/index.js";
+import { apiDocsFile, entityFile, queriesFile, routesFile, routesFileHono, serviceFile, serviceRoutesFile } from "../src/generators/index.js";
 import type { Generator } from "../src/generator.js";
 import { defineConfig, runGen } from "../src/index.js";
 import { makeScratchDir, removeTree } from "../src/scratch-dir.js";
@@ -119,9 +119,35 @@ describe("an @appendOnly object", () => {
     await expect(run).rejects.toThrow(/sendAll[\s\S]*@appendOnly|@appendOnly[\s\S]*sendAll/);
   });
 
-  test("a flat route generator refuses it and names the two ways out", async () => {
+  test("a flat route generator refuses it and names the ways out", async () => {
     await expect(generate([entry(true)], [entityFile(), routesFile()])).rejects.toThrow(/@appendOnly.*serviceRoutesFile\(\).*`filter`/);
   });
+
+  // An @appendOnly entity CAN have flat routes when the generator's `expose` leaves out
+  // update and delete: the mount emits an `expose` member, so no mounted verb changes or
+  // deletes a row. It is still refused when one of those verbs is exposed, or when no
+  // `expose` is set (then all five verbs mount).
+  const flatGenerators = [
+    ["routesFile", (expose?: readonly ("list" | "get" | "create" | "update" | "delete")[]) => routesFile(expose === undefined ? undefined : { expose })],
+    ["routesFileHono", (expose?: readonly ("list" | "get" | "create" | "update" | "delete")[]) => routesFileHono(expose === undefined ? undefined : { expose })],
+  ] as const;
+  for (const [name, makeGen] of flatGenerators) {
+    test(`${name} makes the file when expose leaves out update and delete, with no PATCH/PUT/DELETE route in it`, async () => {
+      for (const expose of [["list", "get"], ["list", "get", "create"]] as const) {
+        const text = await generate([entry(true)], [makeGen(expose)]);
+        expect(text).toContain(`expose: [${expose.map((v) => JSON.stringify(v)).join(", ")}],`);
+        expect(text).not.toMatch(/"(?:update|delete)"/);
+      }
+    });
+    test(`${name} refuses when expose carries update, or delete, or no expose is set`, async () => {
+      await expect(generate([entry(true)], [makeGen(["list", "get", "update"])]))
+        .rejects.toThrow(/@appendOnly[\s\S]*expose/);
+      await expect(generate([entry(true)], [makeGen(["list", "delete"])]))
+        .rejects.toThrow(/@appendOnly[\s\S]*expose/);
+      await expect(generate([entry(true)], [makeGen()]))
+        .rejects.toThrow(/@appendOnly/);
+    });
+  }
 
   test("an extension that only adds a replica view shares its base's table, so either mark covers both", async () => {
     const orders = (markOn: "base" | "extension" | "none", table: Record<string, unknown>) => [
