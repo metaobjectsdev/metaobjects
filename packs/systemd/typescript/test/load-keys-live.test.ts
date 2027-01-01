@@ -9,6 +9,7 @@ import { ESTATE, LIGHT, SETTINGS, SWEEP, buoy } from "./buoy.js";
 import { LIVE } from "./golden.js";
 import { ok } from "./host.js";
 import { lighthouse, settingsFrom } from "./lighthouse.js";
+import { storeOf } from "./made-up-store.js";
 
 const LAMP = `a "b" $HOME 100% 'c' \\n é`;
 const HORN = "made-up-horn-value";
@@ -48,26 +49,7 @@ who = sys.argv[1]
 open("/srv/buoy/env." + who, "w").write(json.dumps(dict(os.environ)))
 sys.exit(0 if who != "health" or os.environ.get("HORN") else 1)
 `;
-const STORE = `import http.server, json, time
-KEYS = {"BUOY_LAMP": ${JSON.stringify(LAMP)}, "HORN": "${HORN}", "SOMEONE_ELSES": "not-for-buoy"}
-class H(http.server.BaseHTTPRequestHandler):
-    def say(self, status, body):
-        self.send_response(status); self.end_headers(); self.wfile.write(json.dumps(body).encode())
-    def do_POST(self):
-        login = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        good = login == {"clientId": "buoy", "clientSecret": "${SECRET}"}
-        self.say(200 if good else 401, {"accessToken": "a-pass"} if good else {"message": "no"})
-    def do_GET(self):
-        mode = open("/srv/store/mode").read().strip()
-        if mode == "slow": time.sleep(30)
-        name = self.path.split("?")[0].rsplit("/", 1)[1]
-        open("/srv/store/asked", "a").write(name + "\\n")
-        if self.headers["Authorization"] != "Bearer a-pass": return self.say(401, {})
-        if name == mode or name not in KEYS: return self.say(404, {"message": "Secret with name '%s' not found" % name})
-        self.say(200, {"secret": {"secretKey": name, "secretValue": KEYS[name]}})
-    def log_message(self, *a): pass
-http.server.ThreadingHTTPServer(("127.0.0.1", 8090), H).serve_forever()
-`;
+const STORE = storeOf({ BUOY_LAMP: LAMP, HORN, SOMEONE_ELSES: "not-for-buoy" }, SECRET);
 
 const { script, control, inHost, repo, git, up, down } = buoy("keys", estate, settingsWith("vault"), { "lit.py": LIT });
 const ENV = `/opt/apps/${LIGHT}/app.env`;

@@ -572,6 +572,10 @@ bash $D/web/control.sh status
   before each new release starts.
 - **A failed health check goes back by itself** to the release that ran before, and `deploy.sh` exits 1. The database is
   not changed back.
+- **Protections and limits** are settings of the app: `"lockdown": true` keeps it out of everything it was not given,
+  `"memoryMax": "512M"` limits its memory, and `loadCredentials` hands it private files. Others start it after the database, repeat a job at an interval or make
+  up a missed run. All are in the [pack's README](../../packs/systemd/README.md#private-files-protections-limits-and-timers), which also
+  says how to generate [only the units](../../packs/systemd/README.md#only-the-units) for an app you put on the server yourself.
 
 ## 7. Go back a version
 

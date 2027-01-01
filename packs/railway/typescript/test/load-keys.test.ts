@@ -159,12 +159,28 @@ test("sync-secrets.sh takes the same keys from a private file, and passes on onl
   expect(r.piped + r.output + r.calls).not.toMatch(/SOMEONE_ELSES|not-ours/);
 });
 
+test("a practice run says what the real run does with the private file as it is", () => {
+  const dry = (): ReturnType<typeof run> => run("local", "sync-secrets.sh", ["production", "--dry-run"]);
+  keyFile(KEYS);
+  const without = dry();
+  expect({ status: without.status, piped: without.piped }).toEqual({ status: 0, piped: "" });
+  expect(without.output).toContain("skipped HORN_ECHO");
+  expect(without.output).not.toContain("would copy HORN_ECHO");
+  expect(without.output).toContain("would copy HORN_TONE");
+  keyFile({ ...KEYS, HORN_ECHO: VALUE });
+  expect(dry().output).toContain("would copy HORN_ECHO");
+  expect(dry().output).not.toContain(VALUE);
+  keyFile({ ...KEYS, HORN_TONE: "" });
+  expect(dry().output).toContain("would stop at HORN_TONE");
+  rmSync(FILE, { force: true });
+  const none = dry();
+  expect(none.status).toBe(run("local", "sync-secrets.sh", ["production"]).status!);
+  expect(none.output).toContain(FILE);
+  expect(none.output).not.toContain("would copy");
+});
+
 test("a run that uses no key value needs no private file", () => {
   rmSync(FILE, { force: true });
-  const dry = run("local", "sync-secrets.sh", ["production", "--dry-run"]);
-  expect({ status: dry.status, piped: dry.piped }).toEqual({ status: 0, piped: "" });
-  expect(dry.output).toContain("would copy HORN_ECHO");
-  expect(dry.output).not.toContain("skipped");
   expect(run("local", "provision.sh", ["production"])).toMatchObject({ status: 0 });
   const passwords = run("local", "provision.sh", ["production", "--passwords"]);
   expect(passwords.status).not.toBe(0);

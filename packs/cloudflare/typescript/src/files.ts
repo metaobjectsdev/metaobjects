@@ -210,7 +210,7 @@ function syncSecretsSh(s: Site, p: Paths): string {
   const source = keysAxi ? "its store" : "this script's environment";
   // An empty value is copied as it is, unless the settings ask that every required key is there.
   const set = s.environments.some((e) => e.required.length > 0) ? ":-" : "+set";
-  const files = filled("sync-secrets", s.environments, copyPlaces, '[ "$DRY_RUN" != 1 ]');
+  const files = filled("sync-secrets", s.environments, copyPlaces);
   return text([
     ...head(
       s,
@@ -258,6 +258,7 @@ function syncSecretsSh(s: Site, p: Paths): string {
           "",
           `# copy <KEY> <${isPages ? "Pages project> <Pages environment" : "wrangler target arguments"}> <NAME>`,
           "copy() {",
+          ...(files.length === 0 ? [] : [`  if [ "$DRY_RUN" = 1 ] && [ -z "\${!1${set}}" ]; then echo "would stop at $1: it is not set, and the app needs it"; return; fi`]),
           isPages
             ? '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $1 from the environment to $4 on Pages project $2, $3 environment ($ENVIRONMENT)"; return; fi'
             : '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $1 from the environment to $3 on the Worker ($ENVIRONMENT)"; return; fi',
@@ -278,7 +279,7 @@ function syncSecretsSh(s: Site, p: Paths): string {
                 "",
                 "# copy_if_set <KEY> <the rest as copy takes it>: for a key the app runs without",
                 "copy_if_set() {",
-                `  if ${files.length === 0 ? "" : '[ "$DRY_RUN" = 1 ] || '}[ -n "\${!1:-}" ]; then copy "$@"; else echo "skipped $1: it is not set, and the app runs without it. What Cloudflare has stays"; fi`,
+                `  if [ -n "\${!1:-}" ]; then copy "$@"; else echo "skipped $1: it is not set, and the app runs without it. What Cloudflare has stays"; fi`,
                 "}",
               ]
             : []),
