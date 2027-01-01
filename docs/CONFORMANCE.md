@@ -594,12 +594,12 @@ YAML 1.1 coercion guards (bool / null / hex in string contexts; bool in int and
 string-array contexts; numeric in enum contexts), reserved-as-attr, and a nested
 object in a map attribute.
 
-### `fixtures/render-conformance/` (26)
+### `fixtures/render-conformance/` (30)
 
-All 26 fixtures → [features/templates-and-payloads.md](features/templates-and-payloads.md)
+All 30 fixtures → [features/templates-and-payloads.md](features/templates-and-payloads.md)
 (render engine output section). 5 are end-to-end shape and escape examples (prompt / email /
-spreadsheet / CSV-injection escape / CSV numeric-literal exemption); 19 pin Mustache-engine
-semantics — dotted-path lookup (including a shadowed prefix and a list's `length`), parent-context fallthrough, falsy/empty-array/zero section behavior,
+spreadsheet / CSV-injection escape / CSV numeric-literal exemption); 23 pin Mustache-engine
+semantics — dotted-path lookup (including a shadowed prefix and a list's `length`), parent-context fallthrough, a present `null` hiding the outer value of the same name, falsy/empty-array/zero section behavior,
 inverted sections, nested partials, a comment tag beside a partial, standalone-tag whitespace
 stripping (including two standalone tags in a row, a standalone tag at the end of the file and an
 indented standalone tag, which shared docs templates rely on), raw-HTML bypass, trailing-newline preservation, unicode multibyte handling, the derived
