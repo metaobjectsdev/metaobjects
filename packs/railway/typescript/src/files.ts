@@ -993,7 +993,7 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
           "",
           `\`${script(FILE_CONTROL)} <environment> start|stop|restart|pause|resume|status|logs [<service>] [--follow]\`. \`status\` and \`logs\``,
           "only read. It exits 0 when the services run and are healthy or the word worked, 1 when not, 2 for wrong use.",
-          "After `stop` and `start`, look at `status`. `start` and `restart` deploy a crashed or failed release again, never an older one. A push to a connected branch deploys a stopped service again.",
+          "After `stop` and `start`, look at `status`. `start` and `restart` bring back the release that last came up, never an older one. A push to a connected branch deploys a stopped service again.",
           "",
         ]),
     ...(names.length === 0
@@ -1022,7 +1022,7 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
                 "Only if that does not help, restore the backup as well, which loses everything written since.",
               ]
             : ["If the older release cannot use the database any more, deploy the newer one again."]),
-          "This has not been tried on Railway itself.",
+          "Rollback was run on Railway; the later changes were tested against stand-ins only.",
           "",
         ]),
     "## Rules",

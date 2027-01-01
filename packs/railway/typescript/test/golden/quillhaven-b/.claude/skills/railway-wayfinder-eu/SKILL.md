@@ -48,7 +48,7 @@ them. To change a deployment, change those and run `meta gen`, never the generat
 
 `bash deploy/railway/wayfinder-eu/control.sh <environment> start|stop|restart|pause|resume|status|logs [<service>] [--follow]`. `status` and `logs`
 only read. It exits 0 when the services run and are healthy or the word worked, 1 when not, 2 for wrong use.
-After `stop` and `start`, look at `status`. `start` and `restart` deploy a crashed or failed release again, never an older one. A push to a connected branch deploys a stopped service again.
+After `stop` and `start`, look at `status`. `start` and `restart` bring back the release that last came up, never an older one. A push to a connected branch deploys a stopped service again.
 
 ## Go back a version
 
@@ -70,7 +70,7 @@ only in a later release, once you will not go back past the one that stopped usi
 Before a migration that renames or drops something, take a backup of the database: in Railway, its volume's
 Backups tab, or `pg_dump`. If the older release cannot use the database any more, deploy the newer one again.
 Only if that does not help, restore the backup as well, which loses everything written since.
-This has not been tried on Railway itself.
+Rollback was run on Railway; the later changes were tested against stand-ins only.
 
 ## Rules
 
