@@ -64,3 +64,22 @@ export const TechnicianInsertSchema = z.object({
 export const TechnicianInsertWithNullsSchema = TechnicianInsertSchema.extend({
   hiredOn: TechnicianInsertSchema.shape.hiredOn.nullable(),
 });
+
+export type TechnicianFilter = {
+  limit?: number;
+  offset?: number;
+  sort?: (`${"name" | "level" | "hourlyRate" | "hiredOn"}:${"asc" | "desc"}` | "name" | "level" | "hourlyRate" | "hiredOn") | readonly (`${"name" | "level" | "hourlyRate" | "hiredOn"}:${"asc" | "desc"}` | "name" | "level" | "hourlyRate" | "hiredOn")[];
+  search?: string;
+  withCount?: boolean | 1;
+  withMore?: boolean | 1;
+  withNext?: boolean | 1;
+  after?: string;
+  format?: "csv" | "json" | "xml";
+  id?: number | { eq?: number; in?: number[] };
+  name?: string | { eq?: string; ne?: string; in?: string[]; like?: string; isNull?: boolean };
+  level?: "apprentice" | "journeyman" | "master" | { eq?: "apprentice" | "journeyman" | "master"; ne?: "apprentice" | "journeyman" | "master"; in?: ("apprentice" | "journeyman" | "master")[]; like?: string; isNull?: boolean };
+  hourlyRate?: string | { eq?: string; ne?: string; gt?: string; gte?: string; lt?: string; lte?: string; in?: string[]; isNull?: boolean };
+  hiredOn?: string | { eq?: string; ne?: string; gt?: string; gte?: string; lt?: string; lte?: string; in?: string[]; isNull?: boolean };
+  or?: TechnicianFilter[];
+  and?: TechnicianFilter[];
+};

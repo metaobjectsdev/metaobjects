@@ -28,7 +28,7 @@ import { writeFilterAllowlist, writeSortAllowlist } from "./filter-allowlist.js"
 import { writeFilterType } from "./filter-type.js";
 import { GENERATED_HEADER, GENERATED_EDIT_NOTE, sidecarComment } from "../constants.js";
 import { namesRef, namesConstArg } from "../names.js";
-import { isSourcelessEntity } from "../source-detect.js";
+import { hasWritableRdbSource, isSourcelessEntity } from "../source-detect.js";
 import { isAbstract } from "../instance-artifacts.js";
 import { TsWriter } from "../writer/ts-writer.js";
 
@@ -110,5 +110,18 @@ export function writeValueObjectFile(w: TsWriter, obj: MetaObject, ctx?: RenderC
       writeSortAllowlist(w, obj, undefined, ctx);
     }
     writeFilterType(w, obj, undefined, ctx?.loadedRoot);
+  }
+  // A table-backed entity on a contract-only target (runtime: false) renders as its
+  // plain shape here, yet the client-side `<Entity>Filter` is a pure type with no
+  // server dependency, and consumers need it whatever the target is: the entity-file
+  // composer documents it as always emitted (entity-file.ts), and the tanstack grid
+  // hook imports it unconditionally — without it a generated hook is a TS2305.
+  // Write it exactly as the runtime target's table module does (entity-file.ts's
+  // writeFilter: same emitter, same arguments), so the two targets cannot drift.
+  // Abstract objects, value objects (no writable source) and TPH subtypes (whose own
+  // branch above already wrote theirs) are excluded: their output is byte-identical,
+  // and the filter is never written twice.
+  if (ctx?.selfTarget.runtime === false && !isAbstract(obj) && !tphSubtype && hasWritableRdbSource(obj)) {
+    writeFilterType(w, obj, undefined, ctx.loadedRoot);
   }
 }
