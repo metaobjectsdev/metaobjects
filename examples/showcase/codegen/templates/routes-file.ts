@@ -56,6 +56,7 @@ import {
   formatTargetColumnMap,
   tphPlan,
 } from "./tph-discriminator.js";
+import { jsonNamesConst, jsonNamesMembers } from "@metaobjectsdev/codegen-ts/engine";
 import { createBodySchema } from "./zod-validators.js";
 import { authSeamDoc, CRUD_VERBS, type CrudVerb, exposeMembers, intersectExpose, TPH_POLYMORPHIC_VERBS } from "@metaobjectsdev/codegen-ts/engine";
 import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
@@ -114,6 +115,7 @@ export function writeRoutesFile(
     ctx.extStyle,
   );
   const fromEntity = (name: string): string => w.use(name, entityFileSpec);
+  const jsonNames = jsonNamesMembers(entity, () => fromEntity(jsonNamesConst(entity)));
 
   w.header(
     `// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`,
@@ -174,6 +176,7 @@ export function writeRoutesFile(
         `sortAllowlist: ${sortRef},`,
         `dialect: ${str(ctx.dialect)},`,
         ...readOnlyMountMembers(entity, ctx.loadedRoot, { reportMaxRows, exportRef }),
+        ...jsonNames,
         ...(guarded ? guardMembers("opts", entity, readOnlyVerbs) : []),
         ...timerNameMembers(entity, ctx.loadedRoot),
       ]);
@@ -249,6 +252,7 @@ export function writeRoutesFile(
       `sortAllowlist: ${sortRef},`,
       `dialect: ${str(ctx.dialect)},`,
       ...(exportRef !== undefined ? [`export: ${exportRef},`] : []),
+      ...jsonNames,
       ...decimalColumnsMembers(entity, ctx.loadedRoot),
       ...writeDeniedColumnsMembers(entity),
       ...knownFieldsMembers(entity, ctx.loadedRoot),
@@ -492,6 +496,9 @@ function writeM2mMount(
     ...keyMembers("sourceKey", sourceStorage, entry.sourceKeyPairs),
     ...keyMembers("targetKey", target, entry.targetKeyPairs),
     `symmetric: ${entry.symmetric ? "true" : "false"},`,
+    ...jsonNamesMembers(entry.target, (o) => w.use(jsonNamesConst(o), o === source
+      ? entityModuleSpecifier(ctx.selfTarget, ctx.entityModuleTarget, sourcePkg, o.name, ctx.extStyle)
+      : crossEntitySpecifier(ctx.outputLayout, sourcePkg, effectivePackage(o), o.name, ctx.extStyle))),
     ...decimalColumnsMembers(targetObjects, ctx.loadedRoot),
     ...paginationMembers(source, ctx.loadedRoot),
     ...(columnMap === undefined ? [] : [`columnMap: ${columnMap},`]),
@@ -667,6 +674,7 @@ function writeTphRoutesFile(
       `sortAllowlist: ${fromBase(`${baseName}SortAllowlist`)},`,
       dialect,
       ...(baseExportRef !== undefined ? [`export: ${baseExportRef},`] : []),
+      ...jsonNamesMembers(base, () => fromBase(jsonNamesConst(base))),
       ...(baseColMap !== undefined ? [`columnMap: ${baseColMap},`] : []),
       ...decimalColumnsMembers(hierarchy, ctx.loadedRoot),
       ...paginationMembers(base, ctx.loadedRoot),
@@ -707,6 +715,7 @@ function writeTphRoutesFile(
         `sortAllowlist: ${fromSub(`${sub.name}SortAllowlist`)},`,
         dialect,
         ...(subExportRef !== undefined ? [`export: ${subExportRef},`] : []),
+        ...jsonNamesMembers(sub, (o) => (o === base ? fromBase : fromSub)(jsonNamesConst(o)), base),
         ...(subColMap !== undefined ? [`columnMap: ${subColMap},`] : []),
         ...decimalColumnsMembers(sub, ctx.loadedRoot, hierarchy),
         ...writeDeniedColumnsMembers(sub, hierarchy),

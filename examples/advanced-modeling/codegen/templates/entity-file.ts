@@ -10,6 +10,7 @@
 //   !hasWritableRdbSource(entity)      → writeShape (in-memory / transit shape: interface + Zod schema)
 //   vanilla / write-through entity     → writeTableModule (the Drizzle table path)
 
+import { writeJsonNames } from "@metaobjectsdev/codegen-ts/engine";
 import { CodegenError } from "@metaobjectsdev/codegen-ts/engine";
 import { flattenedMembersOf } from "@metaobjectsdev/codegen-ts/engine";
 import type { MetaObject, MetaField } from "@metaobjectsdev/metadata";
@@ -165,6 +166,7 @@ export class EntityFileWriter extends TsWriter {
       includeViewDecl: this.runtime,
       names: namesRef(entity, ctx),
     });
+    this.writeJsonNames();
   }
 
   /** A table-backed entity: every section, in file order. */
@@ -217,6 +219,7 @@ export class EntityFileWriter extends TsWriter {
     if (this.allowlists) this.writeAllowlists();
     this.writeFilter();
     this.writeTphUnion();
+    this.writeJsonNames();
   }
 
   /** The `@generated` banner, the source line and the sidecar hint. */
@@ -303,6 +306,11 @@ export class EntityFileWriter extends TsWriter {
     this.blank();
     writeDocsFor(this, entity);
     this.line(`export type ${entity.name} = ${this.use("z", "zod")}.infer<typeof ${entity.name}Schema>;`);
+  }
+
+  /** The names table (json-names.ts); nothing when no field is renamed. */
+  protected writeJsonNames(): void {
+    writeJsonNames(this, this.entity, this.ctx);
   }
 
   /** The row, insert and update types inferred from the table (inferred-types.ts). */

@@ -429,6 +429,30 @@
       ]
     },
     {
+      "id": "field-json-name",
+      "capability": "Another name for a field in the JSON (`@jsonName`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "hunt": "**`@jsonName`** — hunt a hand-written mapping whose only work is to give a member another name\nin the JSON: a serializer attribute, a rename in a DTO, or a key table.",
+      "layers": [
+        "model",
+        "api",
+        "persistence",
+        "service",
+        "client"
+      ]
+    },
+    {
       "id": "field-common-attrs",
       "capability": "Common field attributes",
       "kind": "vocabulary",

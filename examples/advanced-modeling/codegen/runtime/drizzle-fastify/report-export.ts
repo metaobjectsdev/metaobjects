@@ -11,13 +11,14 @@
 // generator; without one a mount has no `format` branch and `?format=` is ignored like any other
 // unknown query parameter. Accept headers are never consulted.
 
+import { toJson, type JsonNames } from "@metaobjectsdev/metadata/json-names";
 import { FilterParseError, isPagingFlag, parsePageBound, ReportTooLargeError, parseReportPage, type ReportPage } from "./list-params.js";
 
 /** Every format the contract names, in the order `invalid_format.expected` lists them. */
 export const EXPORT_FORMATS = ["csv", "json", "xml"] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
-/** The rows an export writer receives: the list route's JSON-ready (wire-form) rows. */
+/** The rows an export writer receives: the list route's wire-form values, under the model's names. */
 export type ExportRows = readonly Record<string, unknown>[];
 
 /**
@@ -154,10 +155,13 @@ export function exportContentDisposition(path: string, format: ExportFormat): st
  * The response body of an export. JSON is the list route's own body, serialized as
  * `JSON.stringify` does: the array, or `{ rows, total?, more? }` when the request asked for either.
  */
-export function renderExport(spec: ReportExportSpec, format: ExportFormat, rows: ExportRows, total?: number, more?: boolean): string {
+export function renderExport(
+  spec: ReportExportSpec, format: ExportFormat, rows: ExportRows, total?: number, more?: boolean, jsonNames?: JsonNames,
+): string {
   if (format === "json") {
-    if (total === undefined && more === undefined) return JSON.stringify(rows);
-    return JSON.stringify({ rows, ...(total === undefined ? {} : { total }), ...(more === undefined ? {} : { more }) });
+    const body = toJson(jsonNames, rows);
+    if (total === undefined && more === undefined) return JSON.stringify(body);
+    return JSON.stringify({ rows: body, ...(total === undefined ? {} : { total }), ...(more === undefined ? {} : { more }) });
   }
   const write = spec[format];
   if (write === undefined) throw new Error(`report export: no ${format} writer is wired.`);

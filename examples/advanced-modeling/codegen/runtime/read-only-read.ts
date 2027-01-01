@@ -9,6 +9,7 @@
 // `InvalidIdError` (an id that is no key of the view's key column).
 
 import { sql, eq, and, type SQL } from "drizzle-orm";
+import type { JsonNames } from "@metaobjectsdev/metadata/json-names";
 import { quoteIdent, type SqlDialect } from "./sql-dialect.js";
 import { parsePageBound, parseReportPage, RAW_VIEW_MAX_LIMIT, REPORT_MAX_ROWS, ReportTooLargeError, type PageSize } from "./drizzle-fastify/filter-parser.js";
 import type { ReportExportSpec } from "./drizzle-fastify/report-export.js";
@@ -53,6 +54,8 @@ export interface ReadOnlySpec {
    * view declared with no columns cannot carry one, and reading it with one is an error.
    */
   readonly scope?: SQL | undefined;
+  /** The names table of the object, when the query's words are JSON names (a route's are). */
+  readonly jsonNames?: JsonNames | undefined;
 }
 
 /** A page of a read-only object, and what the query opted into, as any list answers it. */
@@ -160,6 +163,7 @@ export async function readOnlyList(db: Any, view: Any, query: Record<string, unk
     scope: spec.scope,
     reportMaxRows: isReport ? reportMaxRows : undefined,
     export: spec.export,
+    jsonNames: spec.jsonNames,
   });
 }
 

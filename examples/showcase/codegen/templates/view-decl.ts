@@ -20,6 +20,7 @@ import { isProvidedValueObject } from "@metaobjectsdev/codegen-ts/engine";
 import { mapColumnType, DURATION_COLUMN_FN, type EnumIntCustomType } from "@metaobjectsdev/codegen-ts/engine";
 import { writeEnumIntCustomType } from "./enum-int-codec.js";
 import { writeDurationCustomType } from "./duration-wire-helper.js";
+import { documentNamesRef, jsonDocumentCodec, writeJsonDocumentCodec, type JsonDocumentCodec } from "@metaobjectsdev/codegen-ts/engine";
 import { zodTypeFor } from "./field-meta.js";
 import { inlineObjectLiteral } from "./drizzle-schema.js";
 import { inlineProvidedValueObjectZod } from "./zod-validators.js";
@@ -99,6 +100,8 @@ function viewColumnLine(
   enumIntTypes: Map<string, EnumIntCustomType>,
   /** The duration codec's name, when a column needs it — declared by the caller, as above. */
   usesDuration: Set<string>,
+  /** The codecs of JSON columns whose documents have renamed fields, declared by the caller too. */
+  jsonDocuments: Map<string, JsonDocumentCodec>,
 ): Frag {
   const { dialect, columnNamingStrategy, timestampMode } = opts;
   const spec = mapColumnType(f, dialect, columnNamingStrategy, timestampMode);
@@ -112,14 +115,21 @@ function viewColumnLine(
   }
   // The field.duration codec is a local const too; collected under its name, declared once.
   if (spec.durationCustomType !== undefined) usesDuration.add(spec.durationCustomType.fnConstName);
+  const document = spec.jsonDocument === undefined ? undefined : jsonDocumentCodec(
+    opts.ctx === undefined ? opts.voRef(f, "JsonNames", false) : documentNamesRef(opts.ctx, f, opts.fromPkg),
+    spec.jsonDocument.map, spec.jsonDocument.dataType,
+  );
+  if (document !== undefined) jsonDocuments.set(document.fnConstName, document);
   const colSym =
     spec.enumIntCustomType !== undefined
       ? spec.enumIntCustomType.fnConstName
       : spec.durationCustomType !== undefined
         ? spec.durationCustomType.fnConstName
-        : importName(spec.fnName, spec.importModule);
+        : document !== undefined
+          ? document.fnConstName
+          : importName(spec.fnName, spec.importModule);
   const optsArg =
-    spec.fnOptions && Object.keys(spec.fnOptions).length > 0
+    document === undefined && spec.fnOptions && Object.keys(spec.fnOptions).length > 0
       ? `, ${inlineObjectLiteral(spec.fnOptions)}`
       : "";
   // #204 — of the table modifiers, only `.array()` (postgres native array element
@@ -191,7 +201,8 @@ export function writeExistingViewDecl(
   const viewSym = importName(viewFn, viewModule);
   const enumIntTypes = new Map<string, EnumIntCustomType>();
   const usesDuration = new Set<string>();
-  const viewColumnLines = fields.map((f) => viewColumnLine(f, opts, enumIntTypes, usesDuration));
+  const jsonDocuments = new Map<string, JsonDocumentCodec>();
+  const viewColumnLines = fields.map((f) => viewColumnLine(f, opts, enumIntTypes, usesDuration, jsonDocuments));
   const viewNameExpr = typeof viewName === "string" ? JSON.stringify(viewName) : viewName;
 
   // @schema — a view lands in a schema exactly as a table does, and migrate qualifies the
@@ -218,6 +229,11 @@ export function writeExistingViewDecl(
     .filter((t) => alreadyDeclared === undefined || !alreadyDeclared.has(t.fnConstName))
     .sort((a, b) => a.fnConstName.localeCompare(b.fnConstName))) {
     writeEnumIntCustomType(w, t, viewModule);
+  }
+  for (const codec of [...jsonDocuments.values()]
+    .filter((c) => alreadyDeclared === undefined || !alreadyDeclared.has(c.fnConstName))
+    .sort((a, b) => a.fnConstName.localeCompare(b.fnConstName))) {
+    writeJsonDocumentCodec(w, codec, viewModule);
   }
 
   w.blank();

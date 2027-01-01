@@ -11,6 +11,7 @@
 // Which columns are decimals and which hold value objects comes from the model, never from the
 // shape of a value, so the generated route carries both as static data.
 
+import { fromJson, isJsonNameOf, type JsonNames } from "@metaobjectsdev/metadata/json-names";
 import { withDecimals, type DecimalWireMode } from "./decimal-wire.js";
 
 /** `wire.nullMembers`. */
@@ -28,8 +29,23 @@ export interface ValueObjectShape {
   readonly nested?: Readonly<Record<string, ValueObjectShape>>;
 }
 
+/** The names tables a mount converts with (ADR-0079). Absent, a field has one name everywhere. */
+export interface JsonNameOptions {
+  /**
+   * The names table of the entity: the mount reads query words and bodies in JSON names, answers
+   * rows and error paths in them, and hands model names to everything in between. Every other
+   * option (an allowlist, `hiddenColumns`, `knownFields`) names fields by their model name.
+   */
+  readonly jsonNames?: JsonNames | undefined;
+  /**
+   * On a subtype's own routes, the table of the whole hierarchy: a body key that is a sibling
+   * subtype's JSON name is dropped, like any field the subtype cannot set, and not refused.
+   */
+  readonly hierarchyJsonNames?: JsonNames | undefined;
+}
+
 /** The wire options every read-side mount takes beside its other options. */
-export interface WireOptions {
+export interface WireOptions extends JsonNameOptions {
   /**
    * The names of the entity's `field.decimal` fields. Each row sent is rewritten under these
    * keys: `native` (default) leaves the string a driver returned and renders a SQLite number at
@@ -88,12 +104,43 @@ export function unknownBodyKeys(body: unknown, known: readonly string[] | undefi
   return Object.keys(body).filter((k) => !declared.has(k)).sort(compareCodePoints);
 }
 
+/** A request body as a mount reads it: the keys to refuse, else the body in model names. */
+export interface BodyIn {
+  /** The keys, as the caller sent them, that a write refuses with `unknown_fields`. */
+  readonly unknown: readonly string[];
+  readonly body: unknown;
+}
+
+/**
+ * Read a write body: refuse the keys no field has (`knownFields` given), convert the names, then
+ * drop the fields no write takes. Everything after this sees model names only.
+ */
+export function readWriteBody(
+  sent: unknown,
+  opts: JsonNameOptions & { readonly knownFields?: readonly string[] | undefined; readonly writeDeniedColumns?: readonly string[] | undefined },
+): BodyIn {
+  const names = opts.jsonNames;
+  if (names === undefined) {
+    return { unknown: unknownBodyKeys(sent, opts.knownFields), body: stripDeniedColumns(sent, opts.writeDeniedColumns) };
+  }
+  return { unknown: unknownJsonKeys(sent, opts), body: stripDeniedColumns(fromJson(names, sent), opts.writeDeniedColumns) };
+}
+
+/** The keys of a body in JSON names that are no known field's JSON name, in code-point order. */
+function unknownJsonKeys(sent: unknown, opts: JsonNameOptions & { readonly knownFields?: readonly string[] | undefined }): string[] {
+  const { knownFields: known, jsonNames, hierarchyJsonNames } = opts;
+  if (known === undefined || !isPlainObject(sent)) return [];
+  const isKnown = (model: string): boolean => known.includes(model);
+  const tables = [jsonNames, hierarchyJsonNames].filter((table) => table !== undefined);
+  return unknownBodyKeys(sent, Object.keys(sent).filter((key) => tables.some((table) => isJsonNameOf(table, key, isKnown))));
+}
+
 /**
  * Code-point order, the order every port lists `fields` in. The default `sort()` compares
  * UTF-16 code units, which puts a key outside the Basic Multilingual Plane (an emoji) before
  * U+E000..U+FFFF; Java, Kotlin, Python and C# answer in code-point order.
  */
-function compareCodePoints(a: string, b: string): number {
+export function compareCodePoints(a: string, b: string): number {
   let i = 0;
   let j = 0;
   while (i < a.length && j < b.length) {
@@ -163,7 +210,11 @@ export function nullMembersWire(
   };
 }
 
-/** A wire mapper: `base` (timestamps), then the decimal rewrite, the null-member rewrite, then the credential strip. */
+/**
+ * A wire mapper: `base` (timestamps), then the decimal rewrite, the null-member rewrite, then the
+ * credential strip. The row it answers still has model names, which is what a CSV or XML writer
+ * takes; a JSON reply is that row through `toJson` with the type's names table.
+ */
 export function withWire(base: (row: unknown) => unknown, opts: WireOptions): (row: unknown) => unknown {
   const decimals = withDecimals(base, opts.decimalColumns, opts.decimalWire);
   const members = nullMembersWire(opts.valueObjects, opts.nullMembers);

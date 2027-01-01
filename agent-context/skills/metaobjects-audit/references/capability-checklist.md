@@ -79,6 +79,8 @@ classify it (using the classification scheme in `SKILL.md`) and route the cutove
   already drives.
 - **`field.map`** (`@valueType`) — hunt ad-hoc open-keyed key/value bags stuffed into a jsonb
   column by hand.
+- **`@jsonName`** — hunt a hand-written mapping whose only work is to give a member another name
+  in the JSON: a serializer attribute, a rename in a DTO, or a key table.
 - **Common field attrs** — `@column` (hand column-name mapping), `@default` (hand default
   assignment), `@required` (hand presence checks), `@unique` (hand uniqueness),
   `@mutability` (hand write-guards: `readOnly` for a column the DB/replication owns,

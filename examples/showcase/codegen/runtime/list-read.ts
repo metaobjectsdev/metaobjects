@@ -23,8 +23,10 @@ import {
 import {
   assertExportWithinCap, assertExportAlone, parseExportPage, readExportFormat, type ExportFormat, type ReportExportSpec,
 } from "./drizzle-fastify/report-export.js";
+import type { JsonNames } from "@metaobjectsdev/metadata/json-names";
 import { isTruthyFlag } from "./drizzle-fastify/list-params.js";
 import { columnsOf } from "./drizzle-fastify/util.js";
+import { jsonRequestOf } from "./json-request.js";
 import { tableKeyFor, type ColumnMap } from "./column-map.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: dynamic dispatch over user-supplied tables and driver handles
@@ -52,6 +54,9 @@ export interface ListReadSpec {
   readonly export?: ReportExportSpec | undefined;
   /** Logical-field -> Drizzle-table-property mapping for colliding TPH subtype columns. */
   readonly columnMap?: ColumnMap | undefined;
+  /** The names table of the type read, for the words of the query (`ParseListQueryOpts.jsonNames`).
+   *  A query a service was handed carries its own (`jsonQuery`). */
+  readonly jsonNames?: JsonNames | undefined;
 }
 
 /** The identity fields of `src` a list ends its sort with: those the source has a column for, or none. */
@@ -72,6 +77,7 @@ export async function readListPage(db: Any, src: Any, request: Record<string, un
   const capped = format !== undefined && spec.export !== undefined
     ? parseExportPage(query, spec.export.maxRows, spec.reportMaxRows === undefined)
     : spec.reportMaxRows !== undefined ? parseReportPage(query, spec.reportMaxRows) : undefined;
+  const jsonNames = spec.jsonNames ?? jsonRequestOf(request)?.names;
   const searchable = spec.filterAllowlist !== undefined && spec.sortAllowlist !== undefined;
   const parsed = parseFilterParams({
     query: searchable ? query : pageOnly(query),
@@ -81,6 +87,7 @@ export async function readListPage(db: Any, src: Any, request: Record<string, un
     dialect,
     ...(searchable ? {} : { bareFields: false }),
     ...(spec.columnMap === undefined ? {} : { columnMap: spec.columnMap }),
+    ...(jsonNames === undefined ? {} : { jsonNames }),
   });
   const limit = capped?.limit ?? pageLimit(parsed.limit, spec.pagination);
   const offset = capped?.offset ?? parsed.offset;

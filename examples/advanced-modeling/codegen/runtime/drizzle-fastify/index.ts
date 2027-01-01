@@ -23,6 +23,7 @@ import type { FastifyInstance, FastifyRequest, RouteShorthandOptions } from "fas
 import { classifyConstraintError, RedactedDatabaseError, logAndRedact } from "../constraint-errors.js";
 import type { ZodTypeAny } from "zod";
 import { eq, and } from "drizzle-orm";
+import { toJson } from "@metaobjectsdev/metadata/json-names";
 import { parseListQueryString, rawQueryOf } from "./list-query.js";
 import { identityOf, listBody, readListPage } from "../list-read.js";
 import { ReportExportError, type ReportExportSpec } from "./report-export.js";
@@ -32,7 +33,7 @@ export type { FilterAllowlist, SortAllowlist } from "./filter-allowlist.js";
 import { FilterParseError, type PageSize } from "./filter-parser.js";
 import { assertSingleKeyItemRoute, contractErrorCode, coerceIdForColumn, firstRow, extractRowCount } from "./util.js";
 import { timestampWire } from "../timestamp-wire.js";
-import { ERROR_CODE_UNKNOWN_FIELDS, stripDeniedColumns, unknownBodyKeys, withWire, type WireOptions } from "../wire-format.js";
+import { ERROR_CODE_UNKNOWN_FIELDS, readWriteBody, withWire, type WireOptions } from "../wire-format.js";
 import { supportsReturning, type SqlDialect } from "../sql-dialect.js";
 import { withContractErrorHandler } from "./route-error-handler.js";
 import { timed } from "../timers.js";
@@ -305,11 +306,12 @@ export function mountListRoute(opts: VerbOptions): void {
         // FR-017 TPH: a subtype-scoped list answers its own rows only.
         scope: discriminatorCond(opts),
         export: opts.export,
+        jsonNames: opts.jsonNames,
         ...(opts.columnMap === undefined ? {} : { columnMap: opts.columnMap }),
       });
       const rows = page.rows.map(toWire);
-      if (opts.export !== undefined && page.format !== undefined) return sendExport(reply, opts.export, page.format, rows, page.total, opts.path, page.more);
-      return listBody(page, rows);
+      if (opts.export !== undefined && page.format !== undefined) return sendExport(reply, opts.export, page.format, rows, page.total, opts.path, page.more, opts.jsonNames);
+      return listBody(page, rows.map((row) => toJson(opts.jsonNames, row)));
     } catch (err) {
       if (err instanceof FilterParseError) {
         return reply.code(400).send({ error: contractErrorCode(err.code), ...(err.details ?? {}) });
@@ -341,7 +343,7 @@ export function mountGetRoute(opts: VerbOptions): void {
     }
     const idCond = eq(src[pkOf(opts)], idValue);
     const row = await firstRow(opts.db, src, discCond ? and(idCond, discCond) : idCond);
-    return row ? toWire(row) : reply.code(404).send({ error: "not_found" });
+    return row ? toJson(opts.jsonNames, toWire(row)) : reply.code(404).send({ error: "not_found" });
   }));
 }
 
@@ -353,11 +355,11 @@ export function mountCreateRoute(opts: VerbOptions): void {
       const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(req));
       if (denied !== undefined) return reply.code(denied.status).send(denied.body);
     }
-    const unknown = unknownBodyKeys(req.body, opts.knownFields);
+    const { unknown, body } = readWriteBody(req.body, opts);
     if (unknown.length > 0) return reply.code(400).send({ error: ERROR_CODE_UNKNOWN_FIELDS, fields: unknown });
-    const parsed = opts.insertSchema.safeParse(stripDeniedColumns(req.body, opts.writeDeniedColumns));
+    const parsed = opts.insertSchema.safeParse(body);
     if (!parsed.success) {
-      return reply.code(400).send(validationErrorBody(parsed.error.issues));
+      return reply.code(400).send(validationErrorBody(parsed.error.issues, opts.jsonNames));
     }
     // FR-017 TPH: the body omits the discriminator (the URL names the subtype);
     // inject it server-side so the row lands tagged with the right subtype.
@@ -388,7 +390,7 @@ export function mountCreateRoute(opts: VerbOptions): void {
     }
     // #214 — read-your-writes: re-read through the replica view so the response
     // carries derived (origin.passthrough) columns the base table excludes.
-    return reply.code(201).send(toWire(await reReadThroughView(opts, row)));
+    return reply.code(201).send(toJson(opts.jsonNames, toWire(await reReadThroughView(opts, row))));
   }));
 }
 
@@ -405,11 +407,11 @@ export function mountUpdateRoute(opts: VerbOptions): void {
       if (denied !== undefined) return reply.code(denied.status).send(denied.body);
     }
     const { id } = req.params as { id: string };
-    const unknown = unknownBodyKeys(req.body, opts.knownFields);
+    const { unknown, body } = readWriteBody(req.body, opts);
     if (unknown.length > 0) return reply.code(400).send({ error: ERROR_CODE_UNKNOWN_FIELDS, fields: unknown });
-    const parsed = opts.updateSchema.safeParse(stripDeniedColumns(req.body, opts.writeDeniedColumns));
+    const parsed = opts.updateSchema.safeParse(body);
     if (!parsed.success) {
-      return reply.code(400).send(validationErrorBody(parsed.error.issues));
+      return reply.code(400).send(validationErrorBody(parsed.error.issues, opts.jsonNames));
     }
     const discCond = discriminatorCond(opts);
     // FR-017 TPH: a row's subtype is immutable — strip the discriminator from
@@ -437,7 +439,7 @@ export function mountUpdateRoute(opts: VerbOptions): void {
       }
       const noopCond = eq(src[pkOf(opts)], noopId);
       const row = await firstRow(opts.db, src, discCond ? and(noopCond, discCond) : noopCond);
-      return row ? toWire(row) : reply.code(404).send({ error: "not_found" });
+      return row ? toJson(opts.jsonNames, toWire(row)) : reply.code(404).send({ error: "not_found" });
     }
     // Compare against the PK's real type (see mountGetRoute) — a numeric-
     // LOOKING id on a TEXT pk would otherwise UPDATE the wrong row.
@@ -464,7 +466,7 @@ export function mountUpdateRoute(opts: VerbOptions): void {
     }
     if (row == null) return reply.code(404).send({ error: "not_found" });
     // #214 — re-read through the replica view so the response carries derived columns.
-    return toWire(await reReadThroughView(opts, row));
+    return toJson(opts.jsonNames, toWire(await reReadThroughView(opts, row)));
   };
   const path = `${opts.path}/:id`;
   const ro = routeOpts(opts);

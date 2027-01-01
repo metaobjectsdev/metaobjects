@@ -26,6 +26,7 @@ import {
   looksLikeUnencodedPlusOffset, matchesAnyTemporal, matchesFormat, utcIsoIfZoned, utcIsoInstant,
 } from "./filter-value-format.js";
 import { canonicalDecimal } from "../decimal-wire.js";
+import { isJsonNameOf, jsonNameIn, modelNameIn, type JsonNames } from "@metaobjectsdev/metadata/json-names";
 import { DURATION_MICROS_MAX, DURATION_MICROS_MIN, parseDurationLiteral } from "../duration-wire.js";
 import type { SqlDialect } from "../sql-dialect.js";
 
@@ -93,8 +94,12 @@ export interface ListQuery {
 export interface ParseListQueryOpts {
   /** The bracketed query, as `parseListQueryString` returns it. */
   readonly query: Record<string, unknown>;
+  /** The fields a caller may filter and sort by, by field name. */
   readonly allowlist: FilterAllowlist;
   readonly sortAllowlist: SortAllowlist;
+  /** The names table of the type read, when a field of it has a name of its own in JSON: the words
+   *  of the query are JSON names, and the parsed query carries field names. */
+  readonly jsonNames?: JsonNames | undefined;
   /**
    * Is `name` a field of the entity (a column of the table or view the list reads)? A bare
    * `?name=` naming one that is not filterable is refused as `filter.bare_field`; absent, only
@@ -153,6 +158,47 @@ export const RESERVED_LIST_PARAMS: ReadonlySet<string> = new Set([
  * `after`.
  */
 export function parseListQuery(opts: ParseListQueryOpts): ListQuery {
+  const names = opts.jsonNames;
+  return names === undefined ? parseWords(opts) : inFieldNames(names, parseWords(inJsonNames(names, opts)));
+}
+
+/** The options with every name a caller may send as its JSON name, so a refusal names the words
+ *  the caller knows. */
+function inJsonNames(names: JsonNames, opts: ParseListQueryOpts): ParseListQueryOpts {
+  const renamed = <T>(rules: Readonly<Record<string, T>>): Record<string, T> =>
+    Object.fromEntries(Object.entries(rules).map(([field, rule]) => [jsonNameIn(names, field), rule]));
+  const { isField, hasColumn, enumValuesOf } = opts;
+  const ofField = <T>(read: (field: string) => T, none: T) => (word: string): T => {
+    const field = modelNameIn(names, word);
+    return field === undefined ? none : read(field);
+  };
+  return {
+    ...opts,
+    allowlist: renamed(opts.allowlist),
+    sortAllowlist: renamed(opts.sortAllowlist),
+    // A field only a subtype declares is a field of the list too, under that subtype's name for it.
+    ...(isField === undefined ? {} : { isField: (word: string) => ofField(isField, isJsonNameOf(names, word))(word) }),
+    ...(hasColumn === undefined ? {} : { hasColumn: ofField(hasColumn, false) }),
+    ...(enumValuesOf === undefined ? {} : { enumValuesOf: ofField(enumValuesOf, undefined) }),
+  };
+}
+
+/** A query parsed in JSON names, in field names. */
+function inFieldNames(names: JsonNames, query: ListQuery): ListQuery {
+  const field = (word: string): string => modelNameIn(names, word) ?? word;
+  const node = (n: FilterNode): FilterNode =>
+    "and" in n ? { and: n.and.map(node) } : "or" in n ? { or: n.or.map(node) } : { ...n, field: field(n.field) };
+  const { filter, search, sort, thenBy, ...page } = query;
+  return {
+    ...page,
+    ...(filter === undefined ? {} : { filter: node(filter) }),
+    ...(search === undefined ? {} : { search: { ...search, fields: search.fields.map(field) } }),
+    ...(sort === undefined ? {} : { sort: { ...sort, field: field(sort.field) } }),
+    ...(thenBy === undefined ? {} : { thenBy: thenBy.map((key) => ({ ...key, field: field(key.field) })) }),
+  };
+}
+
+function parseWords(opts: ParseListQueryOpts): ListQuery {
   rejectBareFieldParams(opts.query, opts.allowlist, opts.isField);
   const out: { -readonly [K in keyof ListQuery]: ListQuery[K] } = {};
 

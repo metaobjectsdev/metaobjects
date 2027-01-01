@@ -4,6 +4,7 @@
  * OPTIONAL peer): the ObjectManager mount must not pull it in.
  */
 
+import type { WireBody } from "@metaobjectsdev/metadata/json-names";
 import { DEFAULT_PAGE_LIMIT, DEFAULT_MAX_PAGE_LIMIT } from "@metaobjectsdev/metadata";
 
 export class FilterParseError extends Error {
@@ -164,7 +165,7 @@ export interface ListReadPage<T = Record<string, unknown>> {
  * The JSON body of a page: the bare array, or, when the request opted into anything, an object
  * holding `rows` and one key per answer asked for.
  */
-export function listBody(page: ListReadPage<unknown>, rows: readonly unknown[]): unknown {
+export function listBody(page: ListReadPage<unknown>, rows: readonly WireBody[]): unknown {
   if (page.total === undefined && page.more === undefined && page.next === undefined) return rows;
   return {
     rows,
