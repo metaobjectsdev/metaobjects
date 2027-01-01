@@ -48,8 +48,7 @@ public class PortGapsTest {
     /** What a project writes to ask for each setting. */
     private static final Map<String, String> SETTINGS = Map.of(
             "tenancy", "\"tenancy\": { \"tenant\": \"shop::Item\" }, \"verify\": { \"tenancy\": { \"globalKeys\": [] } }",
-            "api.rowCheck", "\"api\": { \"guard\": \"required\", \"rowCheck\": \"on\" }",
-            "libraries", "\"libraries\": [\"ai\"]");
+            "api.rowCheck", "\"api\": { \"guard\": \"required\", \"rowCheck\": \"on\" }");
 
     /** A model that asks for each feature a word of the model asks for, by its row of the page. */
     private static final Map<String, String> WORDS = Map.of("callable-sources", """
@@ -75,8 +74,8 @@ public class PortGapsTest {
     @Test
     public void aProjectThatAsksForNothingMissingIsToldNothing() throws Exception {
         assertEquals(List.of(), generate(project("", ""), SpringDtoGenerator.class, List.of()));
-        assertEquals("the pom's own list is what the message asks for", List.of(),
-                generate(project(SETTINGS.get("libraries"), ""), SpringDtoGenerator.class, List.of("ai")));
+        assertEquals("libraries in config.json is supported directly, so it produces no port-gap warning", List.of(),
+                generate(project("\"libraries\": [\"ai\"]", ""), SpringDtoGenerator.class, List.of()));
     }
 
     private void everyAnswerIsClear(String port, String language, Class<?> model, Class<?> dataAccess)
