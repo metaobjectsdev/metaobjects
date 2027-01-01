@@ -67,8 +67,10 @@ mysql = ["PyMySQL>=1.1"]
 # installs nothing extra.
 jinja = ["jinja2>=3.1"]
 # Pydantic 2.8 is the minimum for generated Python models (1.2.0). Generated code imports
-# pydantic; the core loader does not, so it stays out of the base dependencies.
-pydantic = ["pydantic>=2.8"]
+# pydantic; the core loader does not, so it stays out of the base dependencies. The `[email]`
+# extra carries email-validator: a field with @stringFormat email is typed pydantic EmailStr,
+# which imports it when the class is defined, so the documented install has to bring it.
+pydantic = ["pydantic[email]>=2.8"]
 
 [[tool.mypy.overrides]]
 # PyMySQL ships no type information.

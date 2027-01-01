@@ -22,7 +22,7 @@ import { extendedTableOwner, isTphSubtype } from "../tph.js";
 import { writeEntityConstants } from "./entity-constants.js";
 import { writeFilterAllowlist, writeSortAllowlist } from "./filter-allowlist.js";
 import { writeFilterType } from "./filter-type.js";
-import { writeTphDiscriminatorUnion, isTphDiscriminatorBase, hasTphDiscriminatorUnion } from "./tph-discriminator.js";
+import { writeTphDiscriminatorUnion, isTphDiscriminatorBase, hasTphDiscriminatorUnion, entityModuleShadowsRecord } from "./tph-discriminator.js";
 import { GENERATED_HEADER, GENERATED_EDIT_NOTE, sidecarComment } from "../constants.js";
 import { isProjection, isWriteThrough } from "../projection/projection-detector.js";
 import { writeProjectionDecl } from "./projection-decl.js";
@@ -274,6 +274,7 @@ export class EntityFileWriter extends TsWriter {
       // is passed separately below and stays a literal — the artifact holds the primary
       // (table) source's name, not this one.
       names: entityNames,
+      recordShadowed: entityModuleShadowsRecord(entity, ctx.loadedRoot),
       // The table above already declared these; the view references them by name.
       declaredEnumIntCodecs: new Set(declaredEnumIntCodecs),
       // The replica view's OWN @schema, from the same source node projectionViewName picks

@@ -26,6 +26,7 @@ import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
 import { withExtIfRelative, type RenderContext } from "../render-context.js";
 import { keyColumnsMembers, knownFieldsMembers, paginationMembers, refuseSecretOutput, refuseSentSecrets, restPath, sentRowHiddenNames, wireOptionMembers, writeDeniedColumnsMembers, listExportOption } from "../api-surface.js";
 import { writeDbType } from "../dialect-module.js";
+import { mapTypeExpression, recordNameShadowed } from "../record-shadow.js";
 import { contractObjectPath, contractOperationsPath, contractSpecifier } from "../contract-walk.js";
 import { toPascalCase } from "../naming.js";
 import { DEFAULT_OUTPUT_LAYOUT, entityOutputPath } from "../import-path.js";
@@ -323,6 +324,10 @@ function renderOperation(
 ): string {
   const obj = e.obj;
   const name = obj.name;
+  // A module for an entity named `Record` imports a local `Record` that shadows
+  // the built-in utility (TS2315); its loose row shapes take the identical index
+  // signature instead.
+  const recordShadowed = recordNameShadowed(name);
   const fn = e.operations[op];
   const w = new TsWriter();
   header(w, `${name} (${obj.fqn()}) — service operation ${fn} (ADR-0067 layer 4)`);
@@ -513,7 +518,7 @@ function renderOperation(
   // Under the row check the caller's input is validated and judged before the before hook, so no hook
   // runs for a refused request (ADR-0073 §3). An input the hook replaced or changed is validated again.
   const emitJudgedInput = (into: string, given: string, emitPrepare: () => void, rowArg: string, hook: string, hookArgs: string, hookNote?: string, emitAfterJudge: () => void = () => {}) => {
-    w.block("const prepare = async (given: unknown): Promise<Record<string, unknown>> => {", () => {
+    w.block(`const prepare = async (given: unknown): Promise<${mapTypeExpression("unknown", recordShadowed)}> => {`, () => {
       emitPrepare();
       w.line(`return ${into};`);
     }, "};");
@@ -579,7 +584,7 @@ function renderOperation(
         w.block(`return ${inWriteTransaction}(deps.db, opts.tx, async (tx) => {`, () => {
           emitGuard("tx");
           const emitPrepare = () => {
-            w.line(`const values: Record<string, unknown> = ${validateBody}(${schema}, given, writeRules);`);
+            w.line(`const values: ${mapTypeExpression("unknown", recordShadowed)} = ${validateBody}(${schema}, given, writeRules);`);
             if (disc !== undefined) w.line(`values[${str(disc.field)}] = ${str(disc.value)};`);
             if (e.lifecycles.length > 0) {
               if (pkg.settings.lifecycleCreate === "initial") {
@@ -652,7 +657,7 @@ function renderOperation(
             w.line(`${w.use("checkStateManaged", runtime)}(data, current, ${JSON.stringify(lifecycleFields)});`);
           };
           const emitPrepare = () => {
-            w.line(`const data: Record<string, unknown> = ${validateBody}(${schema}, given, writeRules);`);
+            w.line(`const data: ${mapTypeExpression("unknown", recordShadowed)} = ${validateBody}(${schema}, given, writeRules);`);
             if (disc !== undefined) w.line(`delete data[${str(disc.field)}];`);
             if (!rowCheck) emitStateCheck();
             if (tenancy !== undefined) emitReferenceChecks(w, tenancy.references, "data", "current", path, ctx, runtime);
@@ -1026,7 +1031,7 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
   if (op.transitions.length > 0) {
     const spec = w.useType("TransitionSpec", runtime);
     w.doc("The moves the command may make (`@transitions`).");
-    w.block(`const moves: Record<string, ${spec}> = {`, () => {
+    w.block(`const moves: ${mapTypeExpression(spec, op.target !== undefined && recordNameShadowed(op.target.obj.name))} = {`, () => {
       for (const t of op.transitions) w.line(`${t.name}: ${transitionLiteral(t)},`);
     }, "};");
     w.blank();
@@ -1181,7 +1186,9 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
 
   // The dialect's Drizzle base type, the queries generator's. A sync SQLite driver (bun:sqlite,
   // better-sqlite3) is accepted: the runtime drives its transaction with statements.
-  writeDbType(w, ctx.dialect);
+  // The index imports each entity's row type for its hooks; a `Record` among them
+  // shadows the built-in utility (TS2315), so the Db alias takes the index signature.
+  writeDbType(w, ctx.dialect, pkg.entities.some((ent) => recordNameShadowed(ent.obj.name)));
 
   const hasPolicy = pkg.permissions.length > 0;
   const hasBodies = pkg.operations.length > 0;

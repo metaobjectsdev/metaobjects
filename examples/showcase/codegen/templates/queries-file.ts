@@ -9,6 +9,7 @@ import {
 } from "@metaobjectsdev/metadata";
 import { type RenderContext } from "@metaobjectsdev/codegen-ts/engine";
 import { writeDbType, supportsReturning } from "@metaobjectsdev/codegen-ts/engine";
+import { mapTypeExpression, recordNameShadowed } from "./record-shadow.js";
 import { entityModuleSpecifier } from "@metaobjectsdev/codegen-ts/engine";
 import {
   writeFindByIdFn,
@@ -31,7 +32,7 @@ import {
 import { getPkInfo, getPkFields } from "@metaobjectsdev/codegen-ts/engine";
 import { findByIdFnName, listFnName, createFnName, insertPreservingFnName, updateFnName, singleRowVarName } from "@metaobjectsdev/codegen-ts/engine";
 import { GENERATED_HEADER, GENERATED_EDIT_NOTE, sidecarComment } from "@metaobjectsdev/codegen-ts/engine";
-import { isTphDiscriminatorBase, tphColumnPlan, tphConcreteSubtypes } from "./tph-discriminator.js";
+import { isTphDiscriminatorBase, tphColumnPlan, tphConcreteSubtypes, entityModuleShadowsRecord } from "./tph-discriminator.js";
 import { tphStorageObject } from "@metaobjectsdev/codegen-ts/engine";
 import { isProjection, isWriteThrough } from "@metaobjectsdev/codegen-ts/engine";
 import { isReport } from "@metaobjectsdev/codegen-ts/engine";
@@ -224,7 +225,7 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
   const changes = !isAppendOnlyObject(obj);
 
   writeHeader(w, obj, "write-through entity read-view (reads → view, writes → table)");
-  writeDbType(w, ctx.dialect);
+  writeDbType(w, ctx.dialect, recordNameShadowed(entityName));
   const spec = entitySpecifier(obj, ctx);
   w.use(viewVar, spec);
   // An extended object writes the table of the entity it extends, from that entity's module.
@@ -337,7 +338,9 @@ function writeTphQueriesFile(w: TsWriter, base: MetaObject, ctx: RenderContext):
   const pkArgs = pkNames.join(", ");
 
   writeHeader(w, base, "TPH discriminator base");
-  writeDbType(w, ctx.dialect, baseName === "Record");
+  // This module imports the base's AND each subtype's type.
+  const recordShadowed = entityModuleShadowsRecord(base, ctx.loadedRoot);
+  writeDbType(w, ctx.dialect, recordShadowed);
   const baseSpec = entitySpecifier(base, ctx);
   const table = w.use(ctx.collectionName(baseName), baseSpec);
   const baseType = w.useType(baseName, baseSpec);
@@ -362,9 +365,10 @@ function writeTphQueriesFile(w: TsWriter, base: MetaObject, ctx: RenderContext):
 
   // --- Per-subtype CRUD against the single base table ---
   const colPlan = tphColumnPlan(base, ctx.loadedRoot, ctx.columnNamingStrategy);
-  for (const sub of tphConcreteSubtypes(base, ctx.loadedRoot)) {
+  const subs = tphConcreteSubtypes(base, ctx.loadedRoot);
+  for (const sub of subs) {
     sections.push(() =>
-      writeTphSubtypeFns(w, sub, ctx, { table, discField, parts, pkParams, pkArgs, byPk, colMap: colPlan.subtypeFieldsMap(sub) }),
+      writeTphSubtypeFns(w, sub, ctx, { table, discField, parts, pkParams, pkArgs, byPk, colMap: colPlan.subtypeFieldsMap(sub) }, recordShadowed),
     );
   }
   writeSections(w, sections);
@@ -376,6 +380,8 @@ function writeTphSubtypeFns(
   sub: MetaObject,
   ctx: RenderContext,
   t: { table: string; discField: string; parts: readonly PkPart[]; pkParams: string; pkArgs: string; byPk: string; colMap: Readonly<Record<string, string>> },
+  /** True when a `Record` type imported into this module shadows the built-in utility (TS2315). */
+  recordShadowed: boolean,
 ): void {
   const { table, discField, parts, pkParams, pkArgs, byPk, colMap } = t;
   const pkField = parts[0]!.fieldName;
@@ -466,7 +472,7 @@ function writeTphSubtypeFns(
   if (!changes) return;
   w.blank();
   writeQueryBlock(w, ctx, sub, "update", `export async function update${sub.name}ById(db: Db, ${tenant.param}${pkParams}, data: Partial<${subCreate}>): Promise<${subType} | null> {`, () => {
-    w.line(`const validated = ${subShape}.partial().parse(data) as Record<string, unknown>;`);
+    w.line(`const validated = ${subShape}.partial().parse(data) as ${mapTypeExpression("unknown", recordShadowed)};`);
     tenant.checkUpdate(pkArgs, true);
     w.line(`// The discriminator is immutable — a ${sub.name} can never become another subtype.`);
     if (remapped.length === 0) {
@@ -475,7 +481,7 @@ function writeTphSubtypeFns(
       const destruct = remapped.map(([f]) => `${f}: _col_${f}`).join(", ");
       const assigns = remapped.map(([f, k]) => `...(_col_${f} === undefined ? {} : { ${k}: _col_${f} })`).join(", ");
       w.line(`const { [${str(discField)}]: _disc, ${destruct}, ...safeRest } = validated;`);
-      w.line(`const safe: Record<string, unknown> = { ...safeRest, ${assigns} };`);
+      w.line(`const safe: ${mapTypeExpression("unknown", recordShadowed)} = { ...safeRest, ${assigns} };`);
     }
     if (returning) {
       w.line(`const [row] = await db.update(${table}).set(safe)${scoped}.returning();`);
