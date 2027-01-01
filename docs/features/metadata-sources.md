@@ -93,10 +93,10 @@ reads what it runs:
   writes it) — decides whether the agent files and the model-only schema page
   carry the reference migration helper's steps or the project's own tool
   ([Python port](../ports/python.md)).
-- **Java and Kotlin** read the same list minus `libraries` — the Maven plugin's
-  `<loader><libraries>` names those instead — and read the TypeScript-owned
-  `migrate.dialect`/`conventions`/`foreignKeyIndexes` leniently, without
-  consuming them (`meta migrate` owns and validates those keys).
+- **Java and Kotlin** read the same list (including `libraries`, combined with
+  any `<loader><libraries>` in `pom.xml` without duplicates) and read the
+  TypeScript-owned `migrate.dialect`/`conventions`/`foreignKeyIndexes` leniently,
+  without consuming them (`meta migrate` owns and validates those keys).
 - **C#** reads the shared list plus `libraries`, those `migrate` settings, and a
   C#-scoped `csharp` block (`outDir`, `namespace`, providers). It names an
   unknown top-level key on standard error, once per key, and still ignores it

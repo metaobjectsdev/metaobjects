@@ -40,7 +40,7 @@ import java.util.Optional;
 /**
  * The port-neutral subset of {@code .metaobjects/config.json}.
  *
- * <p>Reads {@code schema_version}, {@code sources}, {@code dependencies} (FR-023, the
+ * <p>Reads {@code schema_version}, {@code sources}, {@code libraries}, {@code dependencies} (FR-023, the
  * declared cross-repo metadata dependencies), {@code scope.include} and {@code migrate.scope}
  * (read only for the dependency-exclusion rules), {@code naming} (ADR-0058, the project's
  * physical-naming rules), {@code wire} (ADR-0019 Amendment 2, the output form of a
@@ -73,6 +73,7 @@ public final class NeutralConfig {
     private static final int SUPPORTED_SCHEMA_VERSION = 1;
 
     private final List<Map<String, String>> sources;
+    private List<String> libraries = List.of();
     private final List<Map<String, String>> dependencies;
     private final List<String> scopeInclude;
     private List<String> scopeExclude = List.of();
@@ -106,6 +107,15 @@ public final class NeutralConfig {
      */
     public List<Map<String, String>> getSources() {
         return sources;
+    }
+
+    /**
+     * MetaObjects-shipped library tokens declared in {@code libraries} (e.g. {@code ["timers"]}
+     * or {@code ["iam", "iam/db"]}), already validated against
+     * {@link com.metaobjects.library.LibrarySources#knownTokens()}. Empty when absent.
+     */
+    public List<String> getLibraries() {
+        return libraries;
     }
 
     /**
@@ -370,6 +380,7 @@ public final class NeutralConfig {
             }
         }
 
+        List<String> libraries = parseLibraries(root.get("libraries"), origin);
         List<Map<String, String>> dependencies = parseDependencies(root.get("dependencies"), origin);
         List<String> scopeInclude = parseScopeList(root.get("scope"), "include", origin);
         List<String> scopeExclude = parseScopeList(root.get("scope"), "exclude", origin);
@@ -443,6 +454,7 @@ public final class NeutralConfig {
         // are IGNORED by design — see the class javadoc.
         NeutralConfig cfg = new NeutralConfig(specs, dependencies, scopeInclude, migrateScope, physicalNaming,
                 wireFormat);
+        cfg.libraries = List.copyOf(libraries);
         cfg.scopeExclude = List.copyOf(scopeExclude);
         cfg.enumDefaults = parseEnums(root.get("enums"), origin);
         cfg.apiSettings = parseApi(root.get("api"), origin);
@@ -456,6 +468,24 @@ public final class NeutralConfig {
         cfg.requirementsInherit = parseRequirementsInherit(root.get("requirements"), origin);
         cfg.rulesSettings = parseRulesSettings(root.get("rules"), root.get("verify"), origin);
         return cfg;
+    }
+
+    private static List<String> parseLibraries(JsonElement raw, String origin) {
+        if (raw == null) return List.of();
+        if (!raw.isJsonArray()) throw bad(origin + ": \"libraries\" must be an array");
+        List<String> out = new ArrayList<>();
+        for (JsonElement el : raw.getAsJsonArray()) {
+            if (!el.isJsonPrimitive() || !el.getAsJsonPrimitive().isString()) {
+                throw bad(origin + ": each \"libraries\" entry must be a string");
+            }
+            String token = el.getAsString();
+            if (token.strip().isEmpty()) {
+                throw bad(origin + ": each \"libraries\" entry must not be empty");
+            }
+            if (!out.contains(token)) out.add(token);
+        }
+        com.metaobjects.library.LibrarySources.validateTokens(out, origin + ": \"libraries\"");
+        return out;
     }
 
     private static TimersSettings parseTimers(JsonElement timers, String origin) {

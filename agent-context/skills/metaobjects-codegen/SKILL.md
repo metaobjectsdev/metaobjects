@@ -224,9 +224,8 @@ makes that choice cheap:
    to model, opt in and adapt it: you inherit its entities, its requirements and the rulings
    recorded with them. The bare name is the core layer, which is sourceless and so adds no
    tables and no generated code; `<lib>/db` is the separate opt-in that proposes the schema.
-   Opt in with `"libraries": ["iam", "iam/db"]` in `.metaobjects/config.json` (on Java and
-   Kotlin, declare libraries under `<loader><libraries>` in `pom.xml` instead because the Maven
-   plugin ignores the `config.json` key; on C#, set an explicit namespace such as
+   Opt in with `"libraries": ["iam", "iam/db"]` in `.metaobjects/config.json` (Java and Kotlin
+   also accept `<loader><libraries>` in `pom.xml`; on C#, set an explicit namespace such as
    `csharp.namespace`). A library row
    carries `provides` and, under `--probe`, a `project` block: the layers selected, the tables
    and requirements they added, which of your entities `extends` into it, and any generator it

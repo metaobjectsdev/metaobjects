@@ -235,7 +235,7 @@ the recommended tier, and `meta init` picks up from there.
 | [The requirement gate in `verify`](docs/features/language-differences.md#requirement-gate) | Works | Works | Works | Works | Works | Works |
 | [Generating nothing when nothing changed, and saying what differs (`gen`, `verify --codegen`)](docs/features/language-differences.md#skip-unchanged) | Works | Works | Works | Works | Partly | Partly |
 | [Schema migrations and live-database drift (`meta migrate`, `verify --db`)](docs/features/language-differences.md#schema-migrate) | Works | Missing | Missing | Missing | Missing | Missing |
-| [Ready-made models switched on by name (`libraries`)](docs/features/language-differences.md#libraries) | Works | Works | Partly | Partly | Works | Works |
+| [Ready-made models switched on by name (`libraries`)](docs/features/language-differences.md#libraries) | Works | Works | Works | Works | Works | Works |
 | [Using a model another repository published (`dependencies`)](docs/features/language-differences.md#model-dependencies) | Works | Works | Works | Works | Works | Works |
 | [Copying a shipped generator into the project, or starting a new one (`eject`, `generator`)](docs/features/language-differences.md#own-a-generator) | Works | Partly | Partly | Partly | Works | Partly |
 | [Web forms, grids and data hooks](docs/features/language-differences.md#web-forms-grids-hooks) | Works | Missing | Missing | Missing | Missing | Missing |
