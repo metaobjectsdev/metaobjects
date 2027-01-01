@@ -569,7 +569,8 @@ bash $D/web/control.sh status
 - **Later deployments** need `deploy.sh` alone. `bash $D/web/deploy.sh <commit or tag>` deploys that one.
 - **Tables**: name the command that makes them as the app's `migrate` in the settings
   (`"apps": { "acme::shop::Shop.web": { "migrate": "sh migrate.sh" } }`). `deploy.sh` then dumps the database and runs it
-  before each new release starts.
+  before each new release starts. `beforeMigrate` and `afterMigrate` name [scripts of your own](../../packs/systemd/README.md#scripts-around-the-database-change)
+  to run around it.
 - **A failed health check goes back by itself** to the release that ran before, and `deploy.sh` exits 1. The database is
   not changed back.
 - **Protections and limits** are settings of the app: `"lockdown": true` keeps it out of everything it was not given,
@@ -608,7 +609,8 @@ version stays: run `rollback.sh` and name the release to go back to.
 
 ### When the update changed a table
 
-**Going back never changes the database.** The older release starts on the tables as the newer one left them. So:
+**Going back never changes the database.** The older release starts on the tables as the newer one left them. On systemd, two settings of the app make
+it [stop instead](../../packs/systemd/README.md#undo-looks-at-the-database) when the database has a change the older release does not know. So:
 
 1. **Add first, remove later.** Add a column or a table in one release. Rename or drop the old one only in a later
    release, once you will not go back past the one that stopped using it. The older release then still works.
