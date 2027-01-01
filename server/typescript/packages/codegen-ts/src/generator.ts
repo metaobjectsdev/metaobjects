@@ -249,6 +249,17 @@ export interface Generator {
    */
   handEdits?: HandEdits;
   /**
+   * `true` when the files this generator emits are meant to be filled in by a person —
+   * a requirement-test stub is worthless until someone writes its body, and the stub
+   * says so. `meta gen` keeps such an edit by design, and `verify --codegen`'s hand-edit
+   * rule (`verify.handEdits`, `--forbid-hand-edits`) does not judge it: the edit IS the
+   * product's own instruction, not a deviation from it. Everything else the gate judges
+   * is unchanged — a file of this generator that is stale, missing or orphaned is
+   * reported like any other. The declaration is the generator's, never a folder or a
+   * file name: a project may point `target` or `path` anywhere.
+   */
+  handFilled?: boolean;
+  /**
    * ADR-0064 — `false` when this generator reads something `meta gen` cannot fingerprint
    * (the network, an environment variable, a file it cannot name in advance). A run that
    * includes it never skips. Default `true`: what a generator reads from the model, its
