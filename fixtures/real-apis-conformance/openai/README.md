@@ -28,5 +28,6 @@ traffic, no private document of anyone's.
 |---|---|
 | `meta.vendor.json` | the shapes and the calls with no key in the path; must load, generate and compile |
 | `calls-with-path-key.json` | the real calls that carry a key in the path, verbatim |
+| [`LICENSE`](LICENSE) | the vendor's licence, copied from the pinned revision |
 
 See the [corpus README](../README.md) for why the two are apart and for `known-faults.json`.

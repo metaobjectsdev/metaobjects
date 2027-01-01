@@ -4,7 +4,8 @@ Published vendor API descriptions, held as metadata and checked end to end: the 
 code is generated from it, and the generated code compiles.
 
 Every API here was published by its vendor under an open licence. Each API directory holds a
-README naming the source, the exact revision it was taken at, the licence, and what was cut.
+README naming the source, the exact revision it was taken at, the licence, and what was cut, and
+a copy of the vendor's licence file from that revision.
 Nothing here is a copy of a private file or a customer document.
 
 ## Two files per API, and why

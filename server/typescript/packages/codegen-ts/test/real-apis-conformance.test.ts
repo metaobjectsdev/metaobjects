@@ -83,9 +83,9 @@ function keyedOperations(api: string): string[] {
   return out.sort();
 }
 
-/** The operation named in a binding error: binding.rest on "Gmail.usersMessagesGet" @path ... */
+/** The operation named in a binding error: ...; "Gmail.usersMessagesGet" addresses no row by key ... */
 function namedOperation(message: string): string | undefined {
-  return /on "([^"]+)"/.exec(message)?.[1];
+  return /; "([^"]+)" addresses no row by key/.exec(message)?.[1];
 }
 
 describe("real-apis-conformance (TypeScript)", () => {

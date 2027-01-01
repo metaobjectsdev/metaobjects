@@ -52,7 +52,6 @@ public class SpringRealApisConformanceTest extends SharedRegistryTestBase {
         List.of("gmail", "calendar", "resend", "openai", "slack", "github", "stripe");
 
     private static final Pattern ADDR_PATTERN = Pattern.compile("; \"([^\"]+)\" addresses no row by key");
-    private static final Pattern ON_PATTERN = Pattern.compile("on \"([^\"]+)\"");
 
     @Rule
     public TemporaryFolder tempFolder = new TemporaryFolder();
@@ -95,8 +94,6 @@ public class SpringRealApisConformanceTest extends SharedRegistryTestBase {
 
     private static String namedOperation(String message) {
         Matcher m = ADDR_PATTERN.matcher(message);
-        if (m.find()) return m.group(1);
-        m = ON_PATTERN.matcher(message);
         return m.find() ? m.group(1) : "";
     }
 

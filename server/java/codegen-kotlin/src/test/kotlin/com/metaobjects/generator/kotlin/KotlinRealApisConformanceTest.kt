@@ -29,7 +29,6 @@ class KotlinRealApisConformanceTest {
     private val mapper = ObjectMapper().findAndRegisterModules().registerKotlinModule()
     private val apis = listOf("gmail", "calendar", "resend", "openai", "slack", "github", "stripe")
     private val addrPattern = Regex("""; "([^"]+)" addresses no row by key""")
-    private val onPattern = Regex("""on "([^"]+)"""")
 
     private fun corpusRoot(): Path {
         var dir = Path.of("").toAbsolutePath()
@@ -72,11 +71,8 @@ class KotlinRealApisConformanceTest {
         return out.sorted()
     }
 
-    private fun namedOperation(message: String): String {
-        addrPattern.find(message)?.let { return it.groupValues[1] }
-        onPattern.find(message)?.let { return it.groupValues[1] }
-        return ""
-    }
+    private fun namedOperation(message: String): String =
+        addrPattern.find(message)?.groupValues?.get(1) ?: ""
 
     private fun normalizeCompilerError(line: String): String {
         // Strip temporary compiler source path prefix like "e: file:///tmp/.../Foo.kt:12:5 ..."

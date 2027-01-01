@@ -70,13 +70,8 @@ public class RealApisConformanceTests
         return result;
     }
 
-    private static string NamedOperation(string message)
-    {
-        var m = Regex.Match(message, @"; ""([^""]+)"" addresses no row by key");
-        if (m.Success) return m.Groups[1].Value;
-        m = Regex.Match(message, @"on ""([^""]+)""");
-        return m.Success ? m.Groups[1].Value : "";
-    }
+    private static string NamedOperation(string message) =>
+        Regex.Match(message, @"; ""([^""]+)"" addresses no row by key").Groups[1].Value;
 
     [Theory]
     [MemberData(nameof(Apis))]

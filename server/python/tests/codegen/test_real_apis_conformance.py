@@ -57,9 +57,6 @@ def _keyed_operations(api: str) -> list[str]:
 
 def _named_operation(message: str) -> str | None:
     m = re.search(r'; "([^"]+)" addresses no row by key', message)
-    if m:
-        return m.group(1)
-    m = re.search(r'on "([^"]+)"', message)
     return m.group(1) if m else None
 
 

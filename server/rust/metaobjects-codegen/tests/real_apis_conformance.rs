@@ -79,17 +79,9 @@ fn keyed_operations(api: &str) -> Vec<String> {
 }
 
 fn named_operation(message: &str) -> Option<String> {
-    if let Some((_, tail)) = message.split_once("; \"")
-        && let Some((op, _)) = tail.split_once("\" addresses no row by key")
-    {
-        return Some(op.to_string());
-    }
-    if let Some((_, tail)) = message.split_once("on \"")
-        && let Some((op, _)) = tail.split_once('"')
-    {
-        return Some(op.to_string());
-    }
-    None
+    let (_, tail) = message.split_once("; \"")?;
+    let (op, _) = tail.split_once("\" addresses no row by key")?;
+    Some(op.to_string())
 }
 
 fn collect_rustfmt_errors(ws: &Scratch) -> Vec<String> {
