@@ -388,6 +388,42 @@ describe("meta verify --codegen checks the documentation the list declares", () 
       "docs/generated: the repository git-ignores every documentation page generated there, so they were not compared.",
     );
   });
+
+  // The exemption is a property of the PAGE, not of the directory being walked. A docs
+  // target whose outDir sits inside another target's outDir is documentation too: the folder
+  // compared is the wider one, and the pages inside it are still pages the repository may
+  // git-ignore. Asked only of `docsDirs.has(committed)`, they were compared as code — and on
+  // a machine that never generated them every ignored page read as missing.
+  const nested = (generators: string): string => `
+  outDir: "generated",
+  dialect: "sqlite",
+  dbImport: "../db",
+  extStyle: "none",
+  targets: { docs: { outDir: "./generated/docs" } },
+  generators: ${generators}`;
+
+  test("a docs folder inside another target's outDir: its git-ignored pages are not reported missing", async () => {
+    const root = project({ config: nested(`["entity", apiDocsFile()]`), ownRepo: true });
+    writeFileSync(join(root, ".gitignore"), "generated/docs/\n", "utf8");
+    expect(await run(["gen", "--cwd", root])).toBe(0);
+    // A checkout where the documentation was never generated: the code is committed, the
+    // pages are not, and the folder holding them belongs to a WIDER outDir.
+    rmSync(join(root, "generated", "docs"), { recursive: true, force: true });
+    expect(await run(["verify", "--codegen", "--cwd", root])).toBe(0);
+  });
+
+  test("a docs folder inside another target's outDir: a committed page that is out of date is still reported", async () => {
+    const root = project({ config: nested(`["entity", apiDocsFile()]`), ownRepo: true });
+    writeFileSync(join(root, ".gitignore"), "generated/docs/\n", "utf8");
+    expect(await run(["gen", "--cwd", root])).toBe(0);
+    // Committed on purpose: a TRACKED page is never reported ignored by git, so it is compared.
+    expect(spawnSync("git", ["-C", root, "add", "-f", "generated/docs/api/app/Talk.md"]).status).toBe(0);
+    const model = JSON.parse(MODEL) as { "metadata.root": { children: Array<Record<string, { children: unknown[] }>> } };
+    model["metadata.root"].children[0]!["object.entity"]!.children.push({ "field.string": { name: "venue" } });
+    writeFileSync(join(root, "metaobjects", "meta.app.json"), JSON.stringify(model), "utf8");
+    expect(await run(["verify", "--codegen", "--cwd", root])).toBe(1);
+    expect(stderr()).toContain("generated/docs/api/app/Talk.md");
+  });
 });
 
 describe("an owned docs generator is wired like any other", () => {

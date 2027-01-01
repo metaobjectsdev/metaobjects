@@ -383,17 +383,36 @@ export async function computeCodegenDrift(
       // `meta gen` has every page on disk and a CI runner has the committed few. A TRACKED
       // page is never reported ignored by git, so a committed page is always compared.
       // honourGlobalExcludes: false — a personal ignore file must not change a gate.
+      //
+      // A documentation page is recognised BY WHERE IT LANDS, not by which directory is
+      // being walked. A docs target's outDir may sit inside a WIDER target's outDir, and
+      // then the folder compared is the wider one while the pages inside it are still
+      // documentation. Gating the question on `docsDirs.has(committed)` missed exactly that
+      // shape — the pages were compared as code, and on a machine that never generated them
+      // every ignored page read as missing. Only the pages are exempted: an ignored generated
+      // CODE file that is missing is still reported.
+      const isDocsPage = (rel: string): boolean =>
+        [...docsDirs].some((dir) => {
+          const under = relative(dir, join(committed, rel));
+          return under !== "" && !under.startsWith("..") && !isAbsolute(under);
+        });
+      const docsPages = [...all].filter(isDocsPage).map(toPosix);
       let ignored: ReadonlySet<string> = new Set<string>();
-      if (docsDirs.has(committed) && all.size > 0) {
+      if (docsPages.length > 0) {
         const prefix = toPosix(relative(root, committed));
         const fromRoot = (rel: string): string => (prefix === "" ? toPosix(rel) : `${prefix}/${toPosix(rel)}`);
-        const lookup = gitIgnored(root, [...all].map(fromRoot), { honourGlobalExcludes: false });
-        if ("ignored" in lookup) ignored = new Set([...all].map(toPosix).filter((rel) => lookup.ignored.has(fromRoot(rel))));
+        const lookup = gitIgnored(root, docsPages.map(fromRoot), { honourGlobalExcludes: false });
+        if ("ignored" in lookup) ignored = new Set(docsPages.filter((rel) => lookup.ignored.has(fromRoot(rel))));
         else docsIgnoreUnavailable = lookup.unavailable;
-        const checked = [...freshFiles].filter((rel) => !ignored.has(toPosix(rel)));
-        if (freshFiles.size > 0 && checked.length === 0) {
-          docsIgnoredDirs.push(relative(root, committed) || ".");
-          continue;
+        // A docs directory the repository ignores WHOLE is not compared at all — but only
+        // when this directory IS that one. Inside a wider outDir the rest of the folder is
+        // still compared; only the pages themselves are exempted.
+        if (docsDirs.has(committed) && freshFiles.size > 0) {
+          const checked = [...freshFiles].map(toPosix).filter((rel) => !ignored.has(rel));
+          if (checked.length === 0) {
+            docsIgnoredDirs.push(relative(root, committed) || ".");
+            continue;
+          }
         }
       }
       for (const rel of [...all].sort()) {
