@@ -31,7 +31,8 @@ describe("screens drawn from a model with JSON names", () => {
     expect(config.pkField).toBe("id");
     expect(config.createEditableFields).toEqual(expect.arrayContaining(["a", "b", "contentType", "geoLat"]));
     expect(shown(config.jsonNames)).toEqual(shown(tableOf("Item")));
-    expect(createSchema.safeParse({ a: "one", num: "not a number" }).error?.issues.map((i) => i.path[0])).toContain("num");
+    const parsed = createSchema.safeParse({ a: "one", num: "not a number" });
+    expect(parsed.success ? [] : parsed.error.issues.map((i) => i.path[0])).toContain("num");
   });
 
   test("a list and a record read model names and carry the table", () => {
