@@ -81,7 +81,7 @@ public class MetaDataFmtMojo extends AbstractMetaDataMojo {
         // Every fresh reload in the safety check carries the same <providers> as the baseline.
         List<com.metaobjects.registry.MetaDataTypeProvider> extraProviders = resolveProviders(projectClassLoader);
         String loaderName = getLoader().getName();
-        List<String> libraries = getLoader().getLibraries();
+        List<String> libraries = baseline.getLibraries();
         List<MetaDataSource> librarySources =
             (libraries != null && !libraries.isEmpty())
                 ? LibrarySources.librarySources(libraries)

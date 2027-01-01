@@ -2561,12 +2561,6 @@ rows:
       - requirement-check-conformance/ledger-empty-library-only
       - own/libraries-from-config
     gaps:
-      java:
-        state: partly
-        why: 'The Maven plugin does not read `libraries` in `.metaobjects/config.json`.'
-        instead: 'List the library under `<loader><libraries>` in `pom.xml`.'
-        without: [own/libraries-from-config]
-        tells: [libraries]
       kotlin: { through: java }
     evidence: [docs/features/libraries.md]
     settings: [libraries]

@@ -3,6 +3,8 @@ package com.metaobjects.library;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.metaobjects.ErrorCode;
+import com.metaobjects.MetaDataException;
 import com.metaobjects.loader.FileSource;
 import com.metaobjects.loader.InMemoryStringSource;
 import com.metaobjects.loader.MetaDataSource;
@@ -180,6 +182,26 @@ public final class LibrarySources {
             }
         }
         return new ArrayList<>(out);
+    }
+
+    /**
+     * Validate human-authored library selection tokens (from {@code .metaobjects/config.json} or
+     * a Maven {@code pom.xml}) against {@link #knownTokens()}, throwing
+     * {@link ErrorCode#ERR_UNKNOWN_LIBRARY} naming {@code sourceLabel}, every unknown token, and
+     * the selectable tokens this build ships.
+     */
+    public static void validateTokens(List<String> tokens, String sourceLabel) {
+        if (tokens == null || tokens.isEmpty()) return;
+        List<String> available = knownTokens();
+        List<String> unknown = new ArrayList<>();
+        for (String lib : tokens) {
+            if (!available.contains(lib) && !unknown.contains(lib)) unknown.add(lib);
+        }
+        if (!unknown.isEmpty()) {
+            throw new MetaDataException(
+                    sourceLabel + " names unknown package(s) " + unknown + "; available: " + available,
+                    ErrorCode.ERR_UNKNOWN_LIBRARY);
+        }
     }
 
     /**

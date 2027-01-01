@@ -1263,8 +1263,8 @@ Pass the full model name (`package::Entity`) so the row matches generated rows.
 
 ### Reading timings: the `timers` library
 
-Declare `timers` under `<loader><libraries>` in `pom.xml` (the Maven plugin ignores `"libraries"`
-in `.metaobjects/config.json`) to add the `metaobjects::timers`
+Add `"libraries": ["timers"]` in `.metaobjects/config.json` (or declare `timers` under
+`<loader><libraries>` in `pom.xml`) to add the `metaobjects::timers`
 read surface (`TimerQuestion`, `TimerRow`, and `GET /timers` on `api.operational` `Timers` with
 permission `timers.read`). It declares no tables and no new metadata words, and is independent of
 `"timers": { "generate": true }` — it works with hand-written `CallTimers.timed(...)` calls alone.

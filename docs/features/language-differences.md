@@ -385,7 +385,7 @@ table, with what to use instead.
 | <a id="model-scope"></a>Which objects a run generates (`scope`), and models that only answer references | Works | Works | Works | Works | Works | Works |
 | <a id="model-dependencies"></a>Using a model another repository published (`dependencies`) | Works | Works | Works | Works | Works | Works |
 | [Reading a published model from a package manager (`verify --deps`)](#dependency-packages) | Works | Missing | Missing | Missing | Missing | Missing |
-| [Ready-made models switched on by name (`libraries`)](#libraries) | Works | Works | Partly | Partly | Works | Works |
+| <a id="libraries"></a>Ready-made models switched on by name (`libraries`) | Works | Works | Works | Works | Works | Works |
 | [One layout for every model file (`fmt`)](#format-metadata) | Works | Works | Works | Works | Works | Missing |
 | [Rewriting a model that an older release accepted (`meta upgrade`)](#upgrade-metadata) | Works | Missing | Missing | Missing | Missing | Missing |
 | [Generating nothing when nothing changed, and saying what differs (`gen`, `verify --codegen`)](#skip-unchanged) | Works | Works | Works | Works | Partly | Partly |
@@ -415,8 +415,6 @@ table, with what to use instead.
   - Missing in Rust: The generated store names no column length. The setting is only read and checked. Run `npx meta migrate`, which writes the length.
 - <a id="dependency-packages"></a>**Reading a published model from a package manager (`verify --deps`)**
   - Missing in C#, Java, Kotlin, Python and Rust: Only the Node tool finds a dependency in a package manager. This tool compares one it can reach by `path`, and reports any other as `unresolved`. Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it.
-- <a id="libraries"></a>**Ready-made models switched on by name (`libraries`)**
-  - Partly in Java and Kotlin: The Maven plugin does not read `libraries` in `.metaobjects/config.json`. List the library under `<loader><libraries>` in `pom.xml`.
 - <a id="format-metadata"></a>**One layout for every model file (`fmt`)**
   - Missing in Rust: There is no `fmt` command in the Rust tool. Run `npx meta fmt`.
 - <a id="upgrade-metadata"></a>**Rewriting a model that an older release accepted (`meta upgrade`)**

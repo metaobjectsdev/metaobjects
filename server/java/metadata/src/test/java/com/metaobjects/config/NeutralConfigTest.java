@@ -256,4 +256,46 @@ public class NeutralConfigTest {
             assertEquals(mistake, ErrorCode.ERR_BAD_ATTR_VALUE, ex.getCode().orElseThrow());
         }
     }
+
+    @Test
+    public void librariesAbsentDefaultsToEmptyList() throws IOException {
+        Path dir = writeConfig("{ \"schema_version\": 1 }");
+        assertTrue(NeutralConfig.read(dir).orElseThrow().getLibraries().isEmpty());
+    }
+
+    @Test
+    public void librariesReadsValidTokensAndLayers() throws IOException {
+        Path dir = writeConfig("{ \"schema_version\": 1, \"libraries\": [\"timers\", \"iam\", \"iam/db\"] }");
+        assertEquals(java.util.List.of("timers", "iam", "iam/db"),
+                NeutralConfig.read(dir).orElseThrow().getLibraries());
+    }
+
+    @Test
+    public void librariesRejectsMalformedShapes() throws IOException {
+        String[] mistakes = {
+            "\"libraries\": \"timers\"",
+            "\"libraries\": null",
+            "\"libraries\": [123]",
+            "\"libraries\": [\"\"]",
+            "\"libraries\": [\"   \"]"
+        };
+        for (String mistake : mistakes) {
+            Path dir = writeConfig("{ \"schema_version\": 1, " + mistake + " }");
+            MetaDataException ex = assertThrows(mistake, MetaDataException.class, () -> NeutralConfig.read(dir));
+            assertEquals(mistake, ErrorCode.ERR_BAD_ATTR_VALUE, ex.getCode().orElseThrow());
+        }
+    }
+
+    @Test
+    public void librariesRejectsUnknownTokenNamingTokenFileAndAvailable() throws IOException {
+        Path dir = writeConfig("{ \"schema_version\": 1, \"libraries\": [\"not-a-library\"] }");
+        MetaDataException ex = assertThrows(MetaDataException.class, () -> NeutralConfig.read(dir));
+        assertEquals(ErrorCode.ERR_UNKNOWN_LIBRARY, ex.getCode().orElseThrow());
+        String msg = ex.getMessage();
+        assertTrue("must name the wrong word, got: " + msg, msg.contains("not-a-library"));
+        assertTrue("must name the config file, got: " + msg, msg.contains(".metaobjects"));
+        assertTrue("must name the config file, got: " + msg, msg.contains("config.json"));
+        assertTrue("must list available tokens including timers and iam/db, got: " + msg,
+                msg.contains("timers") && msg.contains("iam/db"));
+    }
 }
