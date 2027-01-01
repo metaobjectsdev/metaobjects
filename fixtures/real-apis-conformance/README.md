@@ -16,17 +16,19 @@ calls-with-path-key.json the real calls that DO carry a key in their path, uncha
 ```
 
 A real API describes its own operations in its own words. Many of them address a row by a key
-that arrives inside the path — `/users/{userId}/messages/{id}` — rather than as a separate
-argument. The metamodel has no word for that yet: a placeholder in a path is required to name a
-field of the call's input, and a vendor's path segment is not a field.
+that arrives inside the path — `/users/{userId}/messages/{id}`. The metamodel accepts a
+placeholder in a path only when the call acts on a declared `object.entity`, and the
+placeholders are exactly that entity's primary key. These models hold the vendor's shapes as
+`object.value`, with no entity behind them, so such a path is refused even where the call's
+input has a field of the same name.
 
 So the two kinds are kept apart. `meta.vendor.json` holds what the metamodel can already say,
 and the test requires it to load, generate and compile cleanly. `calls-with-path-key.json` holds
 the rest verbatim, and the test adds it on top and requires the loader to refuse **exactly**
 those calls, by name, with `ERR_BINDING_PATH_MISMATCH` — nothing more, nothing less.
 
-When the missing word arrives, those calls move into the vendor file and the second file goes
-away. Until then the refusal is the honest result, and this corpus is what records it.
+When the metamodel can express a vendor's path key, those calls move into the vendor file and
+the second file goes away. Until then the refusal is the honest result, and this corpus is what records it.
 
 Gmail is the extreme case: every one of its operations sits under `/users/{userId}`, so its
 vendor file holds twenty shapes and no calls at all.
