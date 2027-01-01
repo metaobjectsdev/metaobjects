@@ -200,7 +200,8 @@ is not tied to the `audit` library: mark any entity of yours.
   append-only object with a clear error.
 - **Database rights.** Only the Node tool writes them, for an app in any language: `meta migrate` on
   PostgreSQL takes the three rights below away from every role but the owner when it creates the table,
-  and the deploy packs' `provision.sh` grants roles their rights. Generated role grants omit
+  and the `provision.sh` of the compose, systemd and Railway packs grants roles their rights (the
+  Cloudflare and Terraform AWS packs write no database grants). Generated role grants omit
   `UPDATE`, `DELETE` and `TRUNCATE` on an append-only table regardless of what the role asks for, and
   `meta verify --db` reports any role that holds one of them.
 - **Cascade-delete advice.** `meta verify` advises (`WARN_APPEND_ONLY_CASCADE_DELETE`, never a
