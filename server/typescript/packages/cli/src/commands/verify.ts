@@ -329,10 +329,10 @@ export async function verifyCommand(
   if (!flags.anyExplicit) {
     say(
       "meta verify — running --codegen --templates (default). Explicit subverbs: " +
-        "--templates (prompt drift), --db/--dialect d1 (schema drift), " +
+        "--templates (prompt drift), --db/--db-from-env/--dialect d1 (schema drift), " +
         "--codegen (drift of everything `generators` declares, documentation included), --deps (dependency drift), " +
         "--replay/--replay-snapshot (the committed migration chain replays from empty), " +
-        "--uuid-values with --db/--dialect d1 (stored field.uuid values the 1.3 write check refuses).",
+        "--uuid-values with --db/--db-from-env/--dialect d1 (stored field.uuid values the 1.3 write check refuses).",
     );
   }
 

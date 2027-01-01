@@ -48,7 +48,7 @@ relationship ever correlates with a junction FK (ADR-0047).
 **Reverse navigation is generated for you (ADR-0038) — don't hand-write reverse queries.**
 The natural question *"find all the rows that reference this one"* (every `Scene` a
 `GameSession` points at, every `Message` naming a `User`) is **codegen, not authoring**.
-For each FK, the *referenced* entity's query surface gains explicit finders derived from
+For each single-column FK, the *referenced* entity's query surface gains explicit finders derived from
 the relationship + `identity.reference` metadata — idiomatic per port (a Spring repository
 finder, an EF query method, a Python query function, a TS query function):
 

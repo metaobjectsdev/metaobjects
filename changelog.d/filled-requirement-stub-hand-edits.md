@@ -9,3 +9,5 @@
   generator's file in the same folder still fails. A deleted requirement's stub, a missing stub,
   and a stub out of date because the requirement changed are still reported, on a fresh clone
   (committed hashes, gitignored snapshot bodies) as well.
+  A project that ejected `requirement-tests` under 1.4.0 owns a copy without the line that sets
+  this, and must add `generator.handFilled = true;` before the generator is returned.

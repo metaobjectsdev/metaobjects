@@ -112,7 +112,7 @@ In order, these:
 3. run the pack's load conformance fixtures;
 4. check that `pack.json` agrees with `package.json`;
 5. check that core never depends on packs;
-6. install and test against the lowest published core (1.3.0).
+6. install and test against the lowest published core (1.4.0).
 
 ```bash
 bun scripts/pack-vocabulary.ts files --write
