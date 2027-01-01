@@ -47,6 +47,14 @@ export const APP_SETTING_TAG = "tag";
 export const APP_SETTING_REPLICAS = "replicas";
 /** The command that migrates the schema, run in the new release before the swap. */
 export const APP_SETTING_MIGRATE = "migrate";
+/** Scripts of the application's repository, in order with spaces between, run before and after that command (`migrate-steps.ts`). */
+export const APP_SETTING_BEFORE_MIGRATE = "beforeMigrate";
+export const APP_SETTING_AFTER_MIGRATE = "afterMigrate";
+/** Commands that print the names of database changes, one a line: what the database has, and what a release knows. */
+export const APP_SETTING_APPLIED_MIGRATIONS = "appliedMigrations";
+export const APP_SETTING_KNOWN_MIGRATIONS = "knownMigrations";
+/** How long either command may take, so that a key store or database that does not answer never holds up a rollback for good. */
+export const LIST_MIGRATIONS_SECONDS = 120;
 /** The account a system unit runs as; without it systemd makes an unprivileged one (`DynamicUser=`). An image's units take none. */
 export const APP_SETTING_USER = "user";
 /** How many releases the host keeps. */
@@ -106,6 +114,13 @@ export const BUILD_INFO_FILE = "build-info.json";
 export { RELEASE_VARIABLES } from "@metaobjectsdev/pack-delivery";
 /** In each release of an image that migrates: the names Docker fills from the unit's environment. */
 export const MIGRATE_NAMES_FILE = "migrate.names";
+/** In each release whose settings name scripts around the migration: the order, the unit and the path of each. */
+export const MIGRATE_STEPS_FILE = "migrate.steps";
+/** In each release on the host: the database changes it knows, and the ones the database had when it was last asked. */
+export const KNOWN_MIGRATIONS_FILE = "migrations.known";
+export const APPLIED_MIGRATIONS_FILE = "migrations.applied";
+/** Beside them: what a release from before the settings knows could not be found out, and must not be guessed later. */
+export const UNKNOWN_MIGRATIONS_FILE = "migrations.unknown";
 /** In each release: the processes control.sh acts on, with their units and stop times. */
 export const PROCESSES_FILE = "processes";
 /** In a release that was healthy when it was last deployed: rollback.sh goes back to these. */
@@ -166,6 +181,10 @@ export const SYSTEMD_SETTINGS_KEYS: SettingsKeys = {
     APP_SETTING_TAG,
     APP_SETTING_REPLICAS,
     APP_SETTING_MIGRATE,
+    APP_SETTING_BEFORE_MIGRATE,
+    APP_SETTING_AFTER_MIGRATE,
+    APP_SETTING_APPLIED_MIGRATIONS,
+    APP_SETTING_KNOWN_MIGRATIONS,
     APP_SETTING_USER,
     APP_SETTING_KEEP_RELEASES,
     APP_SETTING_LOAD_CREDENTIALS,
