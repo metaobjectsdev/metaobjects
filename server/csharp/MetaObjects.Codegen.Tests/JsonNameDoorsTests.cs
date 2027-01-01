@@ -33,7 +33,7 @@ namespace MetaObjects.Codegen.Tests;
 public class JsonNameDoorsTests
 {
     private const string Ns = "Acme.Doors";
-    private const string ProofPrefix = "json-name-conformance/doors/cases#";
+    private const string ProofPrefix = "json-name-conformance/doors/";
 
     private static string DoorsDir => Path.Combine(CorpusPaths.RepoRoot(), "fixtures", "json-name-conformance", "doors");
 
@@ -59,7 +59,7 @@ public class JsonNameDoorsTests
             try
             {
                 await run.Case(c);
-                Proof.Case(ProofPrefix + name);
+                Proof.Case($"{ProofPrefix}{(c.ContainsKey("language") ? "language" : "cases")}#{name}");
             }
             catch (Exception e)
             {

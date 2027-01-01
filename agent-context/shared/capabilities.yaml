@@ -1756,7 +1756,7 @@ rows:
   - id: web-forms-grids-hooks
     capability: Web forms, grids and data hooks
     requirements: [webClient]
-    proof: [own/web-forms]
+    proof: [own/web-forms, 'json-name-conformance/doors/screens.json#*']
     gaps:
       csharp, java, kotlin, python, rust:
         state: missing
@@ -2771,6 +2771,7 @@ noFeature:
     template-codegen-conformance/templates: "The templates of the case in `spec.json`."
     codegen-conformance/enum-xpkg: "The input of one Kotlin test; no other language reads it."
     duration-wire/vectors.json#codecs: "How one database stores a duration; a language passes a group only when it has that codec."
+    json-name-conformance/doors/language.json#*: "Each case is about the code of one language, so no other language can pass it; the shared cases beside it are in the row `field-json-name`."
     metamodel-docs/data: "What the one case in `expected` is written from."
     persistence-conformance/canonical: "The model and rows every stored-data case reads."
     template-output-render-conformance/templates: "The templates the cases beside it render."
