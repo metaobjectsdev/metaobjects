@@ -12,10 +12,12 @@ Node.js, whatever language your app is written in; what it writes does not. Star
 [Generate a deployment](../../docs/features/deployments.md), a complete example.
 
 The generator writes files and stops: MetaObjects never talks to Railway or to a key store. The
-scripts do, with the `railway` CLI, when someone runs them. They read each secret from the environment variable
+scripts do, with the `railway` CLI, when someone runs them. Make the project first with
+`railway init --name <project>` before the first deploy. They read each secret from the environment variable
 of its name, so any key store works through its own command
 ([secrets](../../docs/features/deployments.md#secrets)). `"reader": "keys-axi"` on an Infisical store makes them
 fetch each key with that tool instead, and `"reader": "file"` on an `env-file` store makes them read a private file on your machine.
+A changed key reaches the app with the next deployment. `restart` keeps the old value.
 
 **Coming from `deployment.railway`?** The steps are in [CHANGELOG.md](CHANGELOG.md#moving-off-deploymentrailway).
 
@@ -107,8 +109,8 @@ deploy/<platform>/
     ├── sync-secrets.sh            copies each key from the environment, or its store, to Railway
     ├── provision.sh               sets up each database's roles, schemas and passwords
     ├── provision/<database>.sql   the delivery pack's script for each database
-    ├── control.sh                 starts, stops, restarts and shows the services; not tried on Railway
-    ├── rollback.sh                goes back to a release Railway still keeps; not tried on Railway
+    ├── control.sh                 starts, stops, restarts and shows the services
+    ├── rollback.sh                goes back to a release Railway still keeps
     └── doctor.sh                  keys, variables, the plan and the health paths, by name only
 .claude/skills/<platform>-<project>/SKILL.md   how an agent deploys with them, and the rules it keeps
 ```
@@ -161,14 +163,15 @@ services run and are healthy or the word worked, 1 that they do not, 2 wrong use
 `pause` and `resume` say that Railway cannot hold a pause, change nothing and exit 2: a push or a deploy starts
 the service again, and a schedule cannot be switched off. `unexpressed.md` names each process marked `@pausable`.
 
-**None of these words has been tried on Railway.** They follow its documentation, and the tests run them
-against a stand-in.
+Tried on Railway: `stop`, `status` and `logs` work. `start` after `stop` (using `deploymentRollback`
+on the newest healthy release) and `restart`'s time limit have been tested against stand-ins only
+and not yet re-run on Railway.
 
-| Word | Runs | What Railway's documentation leaves open |
+| Word | Runs | Notes |
 |---|---|---|
-| `stop` | [`railway down`](https://docs.railway.com/cli/down), which removes the latest successful deployment | Whether an older deployment can take its place |
-| `start` | [`railway redeploy`](https://docs.railway.com/cli/redeploy), when nothing serves | Whether it works after `down`. If not, run `deploy.sh <environment> --redeploy` |
-| `restart` | [`railway restart`](https://docs.railway.com/cli/restart), which does not build again | |
+| `stop` | [`railway down`](https://docs.railway.com/cli/down), which removes the latest successful deployment | No older deployment takes its place; the address answers 404 |
+| `start` | [`deploymentRollback`](https://docs.railway.com/deployments/deployment-actions#rollback) on the newest healthy release, when nothing serves | Not yet re-run on Railway; if Railway no longer keeps the image, run `deploy.sh <environment> --redeploy` |
+| `restart` | [`railway restart`](https://docs.railway.com/cli/restart) with a time limit (default 30 s, `RESTART_TIMEOUT`), then checks the health page | CLI 5.91.2 did not return after restarting the process; the time limit has not yet been re-run on Railway |
 | `status` | [`railway deployment list`](https://docs.railway.com/cli/deployment), then the health page of each public service | |
 | `logs` | [`railway logs`](https://docs.railway.com/cli/logs); `--follow` takes one service at a time | |
 
@@ -193,7 +196,8 @@ bash rollback.sh <environment> --list
 bash rollback.sh <environment> <version>
 ```
 
-With no name it starts the newest release that ran before the running one first did and whose latest start did not fail.
+With no name it starts the newest release that ran before the running one first did and did not fail
+(skipping deployments with `meta.failedReason` and releases whose first deployment failed).
 A `deploy.sh` of an older commit looks the same to Railway as a rollback to it, so the releases deployed in between are
 not chosen: name one to go to it.
 
@@ -214,18 +218,16 @@ version before it still runs: add a column or a table in one release, and rename
 release, once you will not go back past the one that stopped using it. Back up the database before
 a migration that renames or drops something. If the older release cannot use the database, deploy the newer one again.
 
-**`rollback.sh` has not yet been run on Railway.**
+## Trial and what is not yet run on Railway
 
-## Not yet run on Railway
+**Run on Railway:** first deployment, update, failed update, going back, stop, keys.
 
-Nothing this pack writes has been run on a Railway account. The first trial has to show these, which no stand-in can:
-
-- `deploy.sh` on a new project, and that a second plan has no difference, also for a service with a free address.
-- That the free address is made, and that the health page answers there.
-- That a rollback makes a new deployment with the older one's commit and message, and that Railway still offers one for
-  deployments older than the last.
-- Where Railway keeps the message of an upload: `rollback.sh` looks for its commit in all of a deployment's details.
-- That `start` works after `stop`.
+**Not yet run on Railway:** a service from GitHub or from an image, a domain name of your own, a
+volume on an app, scheduled jobs, Redis, several apps in one project, going back over a changed
+table — and the fixes from the trial (`deploy.sh --first` moving a newly created empty database to a
+`region`, `rollback.sh` skipping removed deployments with `meta.failedReason`, `control.sh start`
+after `stop`, `control.sh restart`'s time limit, and `provision.sh` printing the last SSH error),
+which have been tested against stand-ins only.
 
 ## Schedules
 
@@ -257,8 +259,9 @@ names the version and commit in the deployment's message; `railway.ts` names tho
 `requireReleaseTag` a commit no tag names. Railway pulls an image itself, so `deploy.sh` cannot see how that
 image was built, and `unexpressed.md` says so: pin its `digest`.
 
-The record has not been tried on Railway: the tests read the generated files as text and run `deploy.sh` with a
-stand-in `railway`, and contact no host.
+The upload record was tried on Railway after deployments and rollbacks (running `railway redeploy`
+by hand after a rollback leaves the previous release's variables; the generated scripts do not do
+this). The tests also read the generated files as text and run `deploy.sh` with a stand-in `railway`.
 
 When a service was deployed is in Railway's deployment history; `RELEASE_CREATED` is the commit's time.
 

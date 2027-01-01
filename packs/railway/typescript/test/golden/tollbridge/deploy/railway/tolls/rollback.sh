@@ -4,10 +4,9 @@
 #
 # Goes back to an earlier release of one service: Railway starts the image it kept of it, with the
 # variables it had then, and builds nothing. With no version it takes the release before the running
-# one whose latest start did not fail; `--list` shows them. A project with several services needs --service. Exit 0: the older release
+# one that did not fail (skipping removed deployments with meta.failedReason); `--list` shows them. A project with several services needs --service. Exit 0: the older release
 # runs and is healthy. 1: it does not, or there is none. 2: wrong use.
 # A rollback swaps code only: the database schema stays as the migration left it.
-# It follows Railway's documentation and its public API, and has not been tried on Railway.
 #
 # Needs: railway (logged in), jq, curl.
 #
@@ -64,14 +63,29 @@ if [ "$LIST" = 0 ] && [ "${#chosen[@]}" -gt 1 ]; then
 fi
 link "$ENVIRONMENT" || { echo "rollback: cannot link environment $ENVIRONMENT of Railway project $PROJECT" >&2; exit 1; }
 
-# deployments <service>: id, status, time, release, version and commit of each, newest first. The release of
-# an upload is in the message deploy.sh gave it; of a repository its commit; of an image the image.
+# deployments <service>: id, status, time, release, version, commit and failed flag of each, newest first.
+# The release of an upload is in the message deploy.sh gave it; of a repository its commit; of an image the image.
+# Railway marks a failed deployment REMOVED once a later one takes over, keeping meta.failedReason; a rollback
+# copies meta, so a release is also judged failed when its first deployment failed.
 deployments() {
   railway deployment list --service "$1" --environment "$ENVIRONMENT" --limit 50 --json | jq -r '
-    sort_by(.createdAt) | reverse | .[]
-    | ([.meta // {} | .. | strings | capture("^(?<version>[^\\s]+), commit (?<commit>[0-9a-f]{40,64})$")][0]) as $ours
-    | ($ours.commit // .meta.commitHash? // "") as $commit
-    | [.id, .status, .createdAt, (if $commit != "" then $commit else .meta.image? // .id end), ($ours.version // .meta.image? // "-"), (if $commit != "" then $commit else "-" end)] | @tsv'
+    sort_by(.createdAt) | reverse
+    | map(
+        ([.meta // {} | .. | strings | capture("^(?<version>[^\\s]+), commit (?<commit>[0-9a-f]{40,64})$")][0]) as $ours
+        | ($ours.commit // .meta.commitHash? // "") as $commit
+        | {
+            id,
+            status,
+            at: .createdAt,
+            release: (if $commit != "" then $commit else .meta.image? // .id end),
+            version: ($ours.version // .meta.image? // "-"),
+            commit: (if $commit != "" then $commit else "-" end),
+            failed: (.status == "FAILED" or (.meta.failedReason? // "") != "")
+          }
+      ) as $all
+    | (reduce ($all | reverse)[] as $d ({}; if has($d.release) then . else .[$d.release] = $d.failed end)) as $firstFailed
+    | $all[]
+    | [.id, .status, .at, .release, .version, .commit, (if .failed or $firstFailed[.release] then "1" else "0" end)] | @tsv'
 }
 # Names the release of the row read last
 title() {
@@ -87,15 +101,19 @@ if [ "$LIST" = 1 ]; then
   for i in "${chosen[@]}"; do
     name="${NAMES[$i]}" running="" listed=""
     all="$(deployments "$name")" || { echo "$name: Railway did not list its deployments" >&2; exit 1; }
-    while IFS=$'\t' read -r id status at release version commit; do
+    while IFS=$'\t' read -r id status at release version commit failed; do
       case "$status" in SUCCESS | SLEEPING | CRASHED | REMOVED | REMOVING) ;; *) continue ;; esac
-      listed=1
       if [ -z "$running" ] && [ "$status" != REMOVED ] && [ "$status" != REMOVING ]; then
         running="$id"
+        listed=1
         echo "$name: $(title), deployed $at, $id, running"
+      elif [ "$failed" = 1 ]; then
+        continue
       elif can_go_back "$id" </dev/null; then
+        listed=1
         echo "$name: $(title), deployed $at, $id"
       else
+        listed=1
         echo "$name: $(title), deployed $at, $id, no longer kept by Railway"
       fi
     done <<<"$all"
@@ -107,13 +125,28 @@ fi
 name="${NAMES[${chosen[0]}]}" kind="${KINDS[${chosen[0]}]}" limit="${LIMITS[${chosen[0]}]}" pages="${PAGES[${chosen[0]}]}"
 all="$(deployments "$name")" || { echo "$name: Railway did not list its deployments" >&2; exit 1; }
 seen="" now="" now_id="" ids=() rows=() last=0 healthy=$'\n' unhealthy=$'\n'
-while IFS=$'\t' read -r id status at release version commit; do
+while IFS=$'\t' read -r id status at release version commit failed; do
   [ -n "$id" ] || continue
   [ -n "$seen" ] || seen="$id"
   case "$status" in
     INITIALIZING | WAITING | QUEUED | BUILDING | DEPLOYING) echo "$name: a deployment is on its way ($status): go back once it has ended. Nothing was changed." >&2; exit 1 ;;
-    SUCCESS | SLEEPING | CRASHED) if [ -z "$now" ]; then now="$release" now_id="$id"; fi; healthy+="$release"$'\n' ;;
-    REMOVED | REMOVING) healthy+="$release"$'\n' ;;
+    SUCCESS | SLEEPING)
+      if [ -z "$now" ]; then now="$release" now_id="$id"; fi
+      healthy+="$release"$'\n' ;;
+    CRASHED)
+      if [ -z "$now" ]; then now="$release" now_id="$id"; fi
+      if [ "$failed" = 1 ]; then
+        [[ "$healthy" == *$'\n'"$release"$'\n'* ]] || unhealthy+="$release"$'\n'
+        if [ "$release" = "$now" ]; then last="${#ids[@]}"; fi
+        continue
+      fi
+      healthy+="$release"$'\n' ;;
+    REMOVED | REMOVING)
+      if [ "$failed" = 1 ]; then
+        [[ "$healthy" == *$'\n'"$release"$'\n'* ]] || unhealthy+="$release"$'\n'
+        continue
+      fi
+      healthy+="$release"$'\n' ;;
     # A release whose latest start failed is not chosen by itself.
     FAILED) [[ "$healthy" == *$'\n'"$release"$'\n'* ]] || unhealthy+="$release"$'\n'; continue ;;
     *) continue ;; # it never ran

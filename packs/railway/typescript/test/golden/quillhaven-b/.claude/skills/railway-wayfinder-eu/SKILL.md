@@ -20,7 +20,7 @@ them. To change a deployment, change those and run `meta gen`, never the generat
 
 - `railway login`. Each script links `deploy/railway/wayfinder-eu/` to project wayfinder-eu itself; keep
   `.railway/node_modules/` and `.railway/config.json` there out of git.
-- The project and its environments (`production`, `staging`) exist: `railway environment new <name>` makes one.
+- The project (`railway init --name wayfinder-eu`) and its environments (`production`, `staging`) exist: `railway environment new <name>` makes one.
 - An SSH key registered with Railway (`railway ssh keys`): the databases are set up through `railway ssh`.
 - Each script reads a key from the environment variable of its name, and passes it on without printing
   it. Run a script under your store's own tool, with the keys of the environment it is for, such as
@@ -48,13 +48,12 @@ them. To change a deployment, change those and run `meta gen`, never the generat
 
 `bash deploy/railway/wayfinder-eu/control.sh <environment> start|stop|restart|pause|resume|status|logs [<service>] [--follow]`. `status` and `logs`
 only read. It exits 0 when the services run and are healthy or the word worked, 1 when not, 2 for wrong use.
-Its commands follow Railway's documentation and have not been tried on Railway: after `stop` and `start`,
-look at `status`. A push to a connected branch deploys a stopped service again.
+After `stop` and `start`, look at `status`. A push to a connected branch deploys a stopped service again.
 
 ## Go back a version
 
 `bash deploy/railway/wayfinder-eu/rollback.sh <environment> --service <service>` starts the release before the running one again and waits
-until it is healthy; one whose latest start failed is not chosen. `--list` shows the releases Railway lists; name one by its version, its commit or its id
+until it is healthy; one that failed (including a removed deployment with `meta.failedReason`) is not chosen. `--list` shows the releases Railway lists; name one by its version, its commit or its id
 to go back to it. Railway keeps an old image for some hours or days, by your plan
 (https://docs.railway.com/pricing/plans#image-retention-policy). For an older release, check out its commit
 and run `deploy.sh`, or for an image set its tag and run `deploy.sh`.

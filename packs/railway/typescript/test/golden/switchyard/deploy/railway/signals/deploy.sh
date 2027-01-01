@@ -13,7 +13,7 @@
 # the services and databases, then sets up the databases (provision.sh --passwords), copies the keys and deploys each service again.
 # A push to a service's GitHub branch also deploys it on Railway; this script is for settings and
 # keys, for a new image tag, and for a deploy that cannot wait for a push. --yes applies without the
-# prompt (never a destructive change: Railway refuses one without --confirm-destructive).
+# prompt (never a destructive change, except moving a newly created empty database to its region on --first).
 #
 # Needs: railway (logged in), keys-axi, git, jq, npm, curl.
 #
@@ -73,13 +73,55 @@ free_address() {
   echo "service $1 ($2) is public at https://$host"
 }
 
+# apply_reason <environment>: Railway's own error from the newest failed environment patch, if any
+apply_reason() {
+  local env_id reason
+  env_id="$(railway status --json 2>/dev/null | jq -r --arg env "$1" '[.environments.edges[]?.node | select(.name == $env) | .id][0] // .environment?.id // .environmentId // empty' 2>/dev/null)" || return 0
+  [ -n "$env_id" ] || return 0
+  # shellcheck disable=SC2016 # $id is GraphQL's own
+  reason="$(railway api 'query($id: String!) { environmentPatches(environmentId: $id, first: 10) { edges { node { createdAt status message lastAppliedError } } } }' --raw-var "id=$env_id" 2>/dev/null | jq -r '[.data.environmentPatches.edges[]?.node | select(.status == "FAILED" and (.lastAppliedError // "") != "")] | sort_by(.createdAt) | reverse | .[0].lastAppliedError // empty' 2>/dev/null)" || return 0
+  [ -z "$reason" ] || echo "deploy: Railway's reason: $reason" >&2
+}
+
+# empty_moves <plan1> <plan2>: succeeds when plan2 destroys nothing and only moves databases plan1 creates
+empty_moves() {
+  local created=$'\n' moved=0 line db
+  while IFS= read -r line; do
+    if [[ "$line" =~ ^[[:space:]]*\+[[:space:]]+Create[[:space:]]+database[[:space:]]+([^[:space:]]+)[[:space:]]*$ ]]; then
+      created+="${BASH_REMATCH[1]}"$'\n'
+    fi
+  done <<<"$1"
+  [ "$created" != $'\n' ] || return 1
+  grep -qE '^Plan:.*, 0 to destroy[[:space:]]*$' <<<"$2" || return 1
+  while IFS= read -r line; do
+    if [[ "$line" =~ ^[[:space:]]*~[[:space:]]+Move[[:space:]]+database[[:space:]]+([^[:space:]]+)[[:space:]]+to[[:space:]]+ ]]; then
+      db="${BASH_REMATCH[1]}"
+      [[ "$created" == *$'\n'"$db"$'\n'* ]] || return 1
+      moved=1
+    elif [[ "$line" =~ ^[[:space:]]*[~-][[:space:]] ]]; then
+      return 1
+    fi
+  done <<<"$2"
+  [ "$moved" = 1 ]
+}
+
 # settle <environment>: plans and applies the file
 settle() {
+  local plan1 plan2 rc=0
   link "$1"
   ensure_sdk
-  railway config plan
+  plan1="$(railway config plan)"
+  [ -z "$plan1" ] || printf '%s\n' "$plan1"
   # shellcheck disable=SC2086 # YES is empty or one word
-  railway config apply $YES
+  if railway config apply $YES; then return 0; else rc=$?; fi
+  if [ "$FIRST" = 1 ] && plan2="$(railway config plan)" && empty_moves "$plan1" "$plan2"; then
+    printf '%s\n' "$plan2"
+    echo "deploy: moving newly created empty database to its region"
+    # shellcheck disable=SC2086 # YES is empty or one word
+    if railway config apply $YES --confirm-destructive; then return 0; else rc=$?; fi
+  fi
+  apply_reason "$1"
+  return "$rc"
 }
 
 case "$ENVIRONMENT" in

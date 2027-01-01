@@ -4,7 +4,7 @@
 #
 # Runs what deploy.sh deployed, through Railway's own commands. `status` and `logs` only read; --follow
 # goes with `logs`. Exit 0: running and healthy, or the word worked. 1: not. 2: wrong use, or Railway
-# cannot do it. These commands follow Railway's documentation and have not been tried on Railway.
+# cannot do it.
 #
 # Needs: railway (logged in), jq, curl.
 #
@@ -73,9 +73,59 @@ fi
 link "$ENVIRONMENT" || { echo "control: cannot link environment $ENVIRONMENT of Railway project $PROJECT" >&2; exit 1; }
 [ "$verb" = logs ] || printf '%s on Railway, %s\n' "$PROJECT" "$ENVIRONMENT"
 
+# deployments_json <service>: Railway's deployment list as JSON
+deployments_json() { railway deployment list --service "$1" --environment "$ENVIRONMENT" --limit 20 --json; }
 # deployments <service>: the status of each on Railway, newest first
-deployments() { railway deployment list --service "$1" --environment "$ENVIRONMENT" --limit 20 --json | jq -r '.[].status'; }
+deployments() { deployments_json "$1" | jq -r 'sort_by(.createdAt? // "") | reverse | .[].status'; }
 serves() { grep -qx SUCCESS <<<"$1"; }
+# can_go_back <id>: Railway still has the deployment's image
+can_go_back() {
+  # shellcheck disable=SC2016 # $id is GraphQL's own
+  railway api 'query deployment($id: String!) { deployment(id: $id) { canRollback } }' --raw-var "id=$1" | jq -e '.data.deployment.canRollback == true' >/dev/null
+}
+# newest_healthy <deployments json>: id of the newest deployment whose release did not fail
+newest_healthy() {
+  jq -r '
+    sort_by(.createdAt? // "") | reverse
+    | map(
+        ([.meta // {} | .. | strings | capture("^(?<version>[^\\s]+), commit (?<commit>[0-9a-f]{40,64})$")][0]) as $ours
+        | ($ours.commit // .meta.commitHash? // "") as $commit
+        | {
+            id: (.id? // ""),
+            status,
+            release: (if $commit != "" then $commit else .meta.image? // .id? // "" end),
+            failed: (.status == "FAILED" or (.meta.failedReason? // "") != "")
+          }
+      ) as $all
+    | (reduce ($all | reverse)[] as $d ({}; if has($d.release) then . else .[$d.release] = $d.failed end)) as $firstFailed
+    | (reduce $all[] as $d ({}; if has($d.release) then . else .[$d.release] = $d.failed end)) as $latestFailed
+    | [$all[] | select(
+        .id != ""
+        and (.status == "SUCCESS" or .status == "SLEEPING" or .status == "CRASHED" or .status == "REMOVED" or .status == "REMOVING")
+        and (.failed | not)
+        and ($firstFailed[.release] | not)
+        and ($latestFailed[.release] | not)
+      ) | .id][0] // empty' <<<"$1"
+}
+RESTART_TIMEOUT="${RESTART_TIMEOUT:-30}"
+# run_limited <seconds> <command...>: runs a command with a time limit; exits 124 if it did not return
+run_limited() {
+  local limit=$1 pid watcher rc=0
+  shift
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$limit" "$@"
+    return
+  fi
+  "$@" &
+  pid=$!
+  ( sleep "$limit" && kill "$pid" 2>/dev/null ) &
+  watcher=$!
+  wait "$pid" 2>/dev/null || rc=$?
+  kill "$watcher" 2>/dev/null || true
+  wait "$watcher" 2>/dev/null || true
+  if [ "$rc" = 143 ]; then return 124; fi
+  return "$rc"
+}
 
 # Prints one service as it is. Succeeds when it is deployed and each of its pages answers.
 report() { # <its place in NAMES>
@@ -135,15 +185,41 @@ case "$verb" in
   start | restart)
     for i in "${chosen[@]}"; do
       name="${NAMES[$i]}"
-      all="$(deployments "$name")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
+      json="$(deployments_json "$name")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
+      all="$(jq -r 'sort_by(.createdAt? // "") | reverse | .[].status' <<<"$json")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
       if [ -z "$all" ]; then
         row "$name" stopped "it has no deployment: run deploy.sh"
         code=1
         continue
       elif ! serves "$all"; then
-        railway redeploy --service "$name" --yes >/dev/null || { row "$name" stopped "Railway did not start it"; code=1; continue; }
+        case "${all%%$'\n'*}" in
+          INITIALIZING | WAITING | QUEUED | BUILDING | DEPLOYING) ;;
+          *)
+            goal="$(newest_healthy "$json")"
+            if [ -z "$goal" ]; then
+              row "$name" stopped "no healthy release to start: run deploy.sh"
+              code=1
+              continue
+            fi
+            if ! can_go_back "$goal"; then
+              row "$name" stopped "Railway no longer keeps the image of its newest healthy release: run deploy.sh"
+              code=1
+              continue
+            fi
+            # shellcheck disable=SC2016 # $id is GraphQL's own
+            railway api 'mutation deploymentRollback($id: String!) { deploymentRollback(id: $id) }' --raw-var "id=$goal" | jq -e '.data.deploymentRollback == true' >/dev/null || { row "$name" stopped "Railway did not start it"; code=1; continue; }
+            ;;
+        esac
       elif [ "$verb" = restart ] && [ "${KINDS[$i]}" = service ]; then
-        railway restart --service "$name" --yes >/dev/null || { row "$name" running "Railway did not restart it"; code=1; continue; }
+        rc=0
+        run_limited "$RESTART_TIMEOUT" railway restart --service "$name" --yes >/dev/null || rc=$?
+        if [ "$rc" = 124 ]; then
+          echo "control: railway restart for $name did not return within $RESTART_TIMEOUT s; checking health" >&2
+        elif [ "$rc" != 0 ]; then
+          row "$name" running "Railway did not restart it"
+          code=1
+          continue
+        fi
       fi
       deadline=$((SECONDS + ${LIMITS[$i]}))
       until line="$(report "$i")"; do

@@ -34,6 +34,33 @@ describe("what a run releases", () => {
     expect(releasePlan([at("files", { lastVersion: "0.2.0", cmp: -1 })]).refusals).toEqual(["files: version 0.1.0 is behind its last release 0.2.0"]);
   });
 
+  test("a breaking bump (such as 0.1 to 0.2, or 1.0 to 2.0) is refused when a pack that depends on it stays behind", () => {
+    const config02 = at("config", { version: "0.2.0", lastVersion: "0.1.0" });
+    const delivery02 = at("delivery", { version: "0.2.0", lastVersion: "0.1.0", siblings: ["config"] });
+    const compose01 = at("compose", { ...released, siblings: ["delivery"] });
+    const railway01 = at("railway", { ...released, siblings: ["config", "delivery"] });
+    const files01 = at("files", released);
+
+    // Direct dependent stays behind on 0.1 -> 0.2.
+    expect(releasePlan([config02, railway01, files01]).refusals).toEqual([
+      "railway depends on config, which moved from 0.1.0 to 0.2.0 (outside ^0.1.0): bump railway too",
+    ]);
+    // Downstream pack stays behind when its direct dependency moves to 0.2.0.
+    expect(releasePlan([config02, delivery02, compose01]).refusals).toEqual([
+      "compose depends on delivery, which moved from 0.1.0 to 0.2.0 (outside ^0.1.0): bump compose too",
+    ]);
+    // Moving every dependent together, while an unrelated pack stays behind, succeeds.
+    const compose02 = at("compose", { version: "0.2.0", lastVersion: "0.1.0", siblings: ["delivery"] });
+    expect(releasePlan([config02, delivery02, compose02, files01]).refusals).toEqual([]);
+    // A compatible patch (0.1.0 -> 0.1.1) or 1.x minor (1.0.0 -> 1.1.0) lets dependents stay behind.
+    expect(releasePlan([at("config", { version: "0.1.1", lastVersion: "0.1.0" }), at("delivery", { ...released, siblings: ["config"] })]).refusals).toEqual([]);
+    expect(releasePlan([at("config", { version: "1.1.0", lastVersion: "1.0.0" }), at("delivery", { version: "1.0.0", lastVersion: "1.0.0", cmp: 0, changed: false, siblings: ["config"] })]).refusals).toEqual([]);
+    // A 1.x -> 2.0.0 major bump refuses a dependent staying behind.
+    expect(releasePlan([at("config", { version: "2.0.0", lastVersion: "1.0.0" }), at("delivery", { version: "1.0.0", lastVersion: "1.0.0", cmp: 0, changed: false, siblings: ["config"] })]).refusals).toEqual([
+      "delivery depends on config, which moved from 1.0.0 to 2.0.0 (outside ^1.0.0): bump delivery too",
+    ]);
+  });
+
   test("the last tag is the newest X.Y.Z of this pack, compared as numbers", () => {
     expect(lastTaggedVersion("config", ["pack-config-v0.9.0", "pack-config-v0.10.0", "pack-config-v0.11.0-rc.1", "pack-files-v3.0.0", "v1.4.0", ""])).toBe("0.10.0");
     expect(lastTaggedVersion("config", ["v1.4.0"])).toBeNull();
