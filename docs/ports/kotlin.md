@@ -44,7 +44,7 @@ Create `pom.xml`:
   <artifactId>kotlin-blog-demo</artifactId>
   <version>1.0.0</version>
   <properties>
-    <metaobjects.version>8.4.0</metaobjects.version>
+    <metaobjects.version>8.4.1</metaobjects.version>
     <kotlin.version>2.0.21</kotlin.version>
     <spring-boot.version>3.3.5</spring-boot.version>
     <exposed.version>0.55.0</exposed.version>
@@ -319,7 +319,7 @@ your own `<groupId>`, `<artifactId>` and `<version>`:
 ```xml
 <!-- pom.xml -->
 <properties>
-  <metaobjects.version>8.4.0</metaobjects.version>
+  <metaobjects.version>8.4.1</metaobjects.version>
   <kotlin.version>2.0.21</kotlin.version>
   <spring-boot.version>3.3.5</spring-boot.version>
   <exposed.version>0.55.0</exposed.version>
