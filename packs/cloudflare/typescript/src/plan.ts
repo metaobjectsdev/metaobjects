@@ -901,7 +901,7 @@ class Planner {
       const workerBuildVars: string[] = [];
       const pagesBuildSecrets: string[] = [];
       const ownResources = new Set(usesOf(m.app).map((u) => nodeAddress(u.resource)));
-      const all = appVariables(this.settings, e.node, m.app, this.contract.get(nodeAddress(m.app)) ?? [], { provisions });
+      const all = appVariables(this.settings, e.node, m.app, this.contract.get(nodeAddress(m.app)) ?? [], { provisions, target: e.target });
       const checked = new Map(loadsKeys(m.values) ? heldKeys(all).map((k) => [k.name, k] as const) : []);
       for (const v of all) {
         if (v.phase === "build") {

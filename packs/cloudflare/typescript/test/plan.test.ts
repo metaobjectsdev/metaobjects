@@ -658,3 +658,19 @@ describe("schedule time zones, which Cloudflare runs in UTC only", () => {
     expect(await problems("waypost", () => {}, withZone("UTC"))).toEqual([]);
   });
 });
+
+test("a resource.rdb with product sqlite drops host, port, username and password on Cloudflare and keeps only the database name", async () => {
+  const s = await edited("quizbowl", (doc) => {
+    doc.resourceDefaults.cloudflare.rdb = { product: "sqlite" };
+  });
+  const files = new Map(cloudflareTree(await load("quizbowl"), s, "ab".repeat(32)).map((f) => [f.path, f.content] as const));
+  const wrangler = files.get("deploy/cloudflare/quiz-site/wrangler.jsonc")!;
+  expect(wrangler).toContain('"DB_NAME": "quiz_db"');
+  expect(wrangler).not.toContain("DB_HOST");
+  expect(wrangler).not.toContain("DB_PORT");
+  expect(wrangler).not.toContain("DB_USERNAME");
+  expect(wrangler).not.toContain("DB_PASSWORD");
+  const skill = files.get(".claude/skills/cloudflare-quiz-site/SKILL.md")!;
+  expect(skill).not.toContain("DB_PASSWORD");
+  expect(skill).not.toContain("QUIZ_SITE_DB_PASSWORD");
+});
