@@ -2,6 +2,11 @@
 
 This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
+## [Unreleased]
+
+- **Fixed: a `resource.rdb` with `product: "sqlite"` drops `<RESOURCE>_HOST`, `<RESOURCE>_PORT`, `<RESOURCE>_USERNAME`, and `<RESOURCE>_PASSWORD`** (passing the target to `appVariables` so platform defaults resolve too), keeping only `<RESOURCE>_NAME`. An app using a SQLite file loses those four variables (which nothing read) and is no longer asked for a database password key.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
 ## [0.2.0]
 
 - **The pack is `stable`** ([Stability labels](../../docs/features/stability-labels.md)). Apps of a downstream consumer run on it.
