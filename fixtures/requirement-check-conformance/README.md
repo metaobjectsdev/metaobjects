@@ -20,9 +20,16 @@ Each case is a directory:
   the strict switch, `verify --require-implementers`), `requireVerified` (a boolean:
   `verify --require-verified`) and `verify` (the `verify` block of `.metaobjects/config.json`
   exactly as a project writes it, run through the port's own config reader, so a key that
-  reader does not know fails the case; the gate reads `verify.requirements.missing` and
-  `verify.requirements.verified`). No other key is legal.
+  reader does not know fails the case; the gate reads every key of `verify.requirements`) and
+  `imported` (a string array of package names: see below). No other key is legal.
 - `expected.json` holds `{ "diagnostics": [...], "summary": {...} | null }`.
+
+### `imported`: a package that is somebody else's
+
+A case cannot load a dependency, so `"imported": ["acme::parts"]` stands in for one: the runner
+tells the gate that a requirement whose package is exactly one of these is a dependency's. That
+is the same answer, and all the gate gets, when a project reads a real dependency: the package
+decides, not the file. It exists for tests only; a project has no such key.
 
 ### Canonical named test provider: `estate-links`
 
@@ -43,7 +50,8 @@ A runner does three things, in this order:
 1. Load `input/` with the port's loader, **strict**, with the libraries `options.json`
    names, and assert **no load errors**. Load the files in ascending file-name order.
 2. Run the gate over the loaded model, with the strict switch `options.json` sets
-   (default off) and `verify.requirements.missing` (default `warn`), and compute the summary from the same run. Pass **no scope predicate**:
+   (default off) and the `verify.requirements` settings (each at its default when absent) and, for `imported`, the
+   package predicate above, and compute the summary from the same run. Pass **no scope predicate**:
    every non-abstract entity in the loaded model is coverable. Do **not force the coverage
    answer**: whether coverage is measured is derived from the requirements' packages, which
    is what the `coverage-library-*` cases test. (In the reference these are the
@@ -58,7 +66,10 @@ them in the order the reference reports them, which is not part of the contract.
 - `severity` is `error` or `warn`.
 - `path` is the dotted chain of requirement names from the root, with no package:
   `Shop.Orders.Recorded`. It is **absent** on `WARN_REQUIREMENT_OBJECT_UNCLAIMED`, whose
-  subject is an entity; compare an absent `path` as the empty string.
+  subject is an entity, and on a finding about the ledger as a whole
+  (`WARN_REQUIREMENT_LEDGER_EMPTY`, `ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE`, and
+  `ERR_REQUIREMENT_UNANSWERED` for a package that is not loaded); compare an absent `path` as
+  the empty string.
 - `message` is compared exactly.
 
 `summary` is `null` when the model declares no requirement. Otherwise it holds `total`,
@@ -103,14 +114,24 @@ it is wrong, unless the reference is shown to be wrong first.
   `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` only. `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` reads
   `@implementedBy`.
 - **A rejected claim still counts toward coverage.** The claim set is built from every
-  requirement that is not `planned`, whatever its level and whatever the gate says about
-  the reference's grain. `link-above-floor`, `l4-names-member`, `l5-names-object` and
+  requirement that is not `planned`, whatever its level. `link-above-floor` and
   `arch-levelled-tree` each report an error on a claim and no unclaimed entity.
 - **`ERR_REQUIREMENT_LINK_ABOVE_FLOOR` ends that requirement's checks.** Nothing further is
   reported for the node (`link-above-floor`): the level and nesting checks run before it, so
   a node can carry those as well.
-- **A grain error replaces the dangling check for that reference.** `l4-names-member` and
-  `l5-names-object` each hold a reference that does not resolve and report it once.
+- **Levels 4 and 5 may point at any part of the model**, functional or not. Level 4 says what
+  the application does and level 5 how; neither says how big the thing is that does it.
+- **The level settings look at the project's own requirements only.** A requirement is the
+  project's when its package is neither a shipped library's nor a dependency's, the rule object
+  coverage uses. Hanging a requirement under a dependency's does not make that one the project's.
+  `verify.requirements.answered` is the opposite: it names a package, whoever owns it.
+- **One requirement may break two rules, and each is reported** (`levels-l5-without-l4`). With no
+  level there is nothing to place, so only that is reported.
+- **Only the top entry is asked for a level 1.** What hangs under it is placed when it is, and
+  `ERR_REQUIREMENT_LEVEL_NESTING` holds the order below it.
+- **`answered` runs over an empty ledger.** A listed package with no requirement is an error even
+  when the model declares no requirement at all (`answered-package-not-loaded`), and a package
+  listed twice is reported once.
 - **Existence is about naming, not resolving.** A requirement whose subtree holds any
   non-empty `implementedBy` is not reported by `WARN_REQUIREMENT_NOTHING_IMPLEMENTS`, even
   when the only one is on a `planned` child and names a node that does not exist yet
@@ -153,8 +174,8 @@ it is wrong, unless the reference is shown to be wrong first.
 | `claim-on-root-template` | A root-level `template.prompt` is a claim target, by bare name and by qualified name. Coverage is measured over zero entities, so both counts are `0`. |
 | `claim-package-local` | A bare reference binds in the requirement's own package across two files, while an object of the same name exists in another package and is claimed there the same way. |
 | `link-above-floor` | `ERR_REQUIREMENT_LINK_ABOVE_FLOOR` at L1 and at L3. The `disposition` on the live L1 produces no `WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE`. |
-| `l4-names-member` | `ERR_REQUIREMENT_L4_NOT_OBJECT` on a functional L4, for a member that exists and for one that does not. |
-| `l5-names-object` | `ERR_REQUIREMENT_L5_NOT_MEMBER` on a functional L5, for an object that exists and for one that does not. |
+| `l4-names-member` | A functional L4 naming one field, and one naming two objects: no diagnostics. |
+| `l5-names-object` | A functional L5 naming an object: no diagnostics. |
 | `l5-member-resolves-clean` | A functional L5 naming a field, an identity, and a view under a field: no diagnostics. |
 | `claim-operation-and-transition` | ADR-0066: a functional L5 naming an operation of a declared API (`Purchasing.decide`) and one naming a lifecycle transition (`PurchaseRequest.status.submit`) both resolve, with no diagnostics. Operations and transitions are member-grain claim targets. |
 | `claim-operation-api-in-two-files` | ADR-0066: one `api.operational` declared in two files merges under the loader's general rule, so a claim on an operation from either file (`Purchasing.decide`, `Purchasing.pending`) resolves on the merged API, with no diagnostics. |
@@ -203,6 +224,23 @@ it is wrong, unless the reference is shown to be wrong first.
 | `results-partial-member-grain` | Three requirements whose member-grain sets are only partly passing (one failed, one skipped, one missing): each warns and names the member-grain `id` that did not pass. |
 | `results-shared-witness-key` | `Orders.Recorded` and `Orders_Recorded` have one `witnessKey`: the key proves neither. The one with a passing `id` is verified, and the other warns and names the requirement that shares the key. |
 | `arch-estate-link-is-not-an-implementer` | A `live` architectural requirement with an estate `ref` link and no `@implementedBy`: `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS`. |
+| `levels-no-level` | `levels: required`: `ERR_REQUIREMENT_NO_LEVEL` on a non-functional requirement with no level, at the root and nested under a levelled one. |
+| `levels-no-level-one` | `levels: required`: `ERR_REQUIREMENT_NO_LEVEL_ONE` on a functional L3, a non-functional L2 and a `retired` L2 with no parent, and nothing on the L4 under the first. |
+| `levels-l5-without-l4` | `levels: required`: `ERR_REQUIREMENT_L5_WITHOUT_L4` on a functional L5 directly under an L3, and nothing on a non-functional L5 under an L1. A functional L5 at the root gets that code and `ERR_REQUIREMENT_NO_LEVEL_ONE`. |
+| `levels-optional` | `levels: optional` over what the three cases above refuse: no diagnostics. |
+| `levels-library-not-refused` | `levels: required` and `levelOne: 1` with the `iam` library, whose top entry is an L2 and which holds a flat policy: no diagnostics. |
+| `level-one-too-many` | `levelOne: 1` over two functional L1s: one `ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE` with no `path`, naming both in order of path. A non-functional L1 and a `retired` one do not count. |
+| `level-one-exact` | The same input with `levelOne: 2`: no diagnostics. |
+| `level-one-none` | `levels: required` and `levelOne: 1` with no requirement at all: no diagnostics. Fewer than the number is fine. |
+| `level-one-imported` | `imported`: an L1 and a flat policy of a dependency's package are neither counted nor refused. |
+| `level-one-imported-overlay` | `imported`: the project's own L4 hung under the dependency's L1, L2 and L3 with an overlay. It is placed, and the dependency's L1 is still not counted. |
+| `answered-unanswered` | `answered`: `ERR_REQUIREMENT_UNANSWERED` on non-functional requirements of the listed package at L3 and L4, `planned` and `partial`, with no `disposition`. L1 and L2 are not asked, and neither is a package whose name only starts with the listed one. |
+| `answered-no-level` | `answered`: `ERR_REQUIREMENT_UNANSWERED` on a non-functional requirement with no level and no answer; L1 and L2 are not asked. In the listed package a `live` one with `notes` and no `implementedBy`, with no level and at L4, is clean, and a dangling `implementedBy` is still `ERR_REQUIREMENT_DANGLING_REF`. The same shape in a package that is not listed is `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS`. |
+| `answered-accepted-no-reason` | `answered`: the same code on `disposition: accepted` with no `notes`, and with `notes` that hold only spaces. |
+| `answered-clean` | `answered`: accepted with a reason, deferred with a ticket, `live` with a linked requirement below, and `retired`: no diagnostics. |
+| `answered-live-nothing-behind` | `answered`: the same code on a `live` requirement with no link in its subtree and no `notes`. |
+| `answered-live-notes` | The same requirement with `notes` that name the check: no diagnostics. |
+| `answered-package-not-loaded` | `answered` naming two packages, one of them twice, in a model with no requirement: one error for each package, with no `path`. |
 
 ## Who asserts it
 

@@ -7,20 +7,21 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde_json::Value;
 
-use crate::config::VerifyRequirementsMissing;
+use crate::config::{RulesSettings, VerifyRequirementsLevels, VerifyRequirementsMissing};
 use crate::library::library_packages;
 use crate::naming::source_is_writable;
 use crate::node::{NodeId, PACKAGE_SEP, Tree};
 use crate::parser::TYPE_OBJECT;
 use crate::requirement_results::{TestOutcome, merge_test_outcome};
 use crate::requirement_walk::{
-    REQUIREMENT_ATTR_LEVEL, REQUIREMENT_DISPOSITION_DEFERRED, REQUIREMENT_LEVEL_MEMBER,
+    REQUIREMENT_ATTR_LEVEL, REQUIREMENT_DISPOSITION_ACCEPTED, REQUIREMENT_DISPOSITION_DEFERRED,
+    REQUIREMENT_LEVEL_MEMBER, REQUIREMENT_LEVEL_SERVICE, REQUIREMENT_LEVEL_SOLUTION,
     REQUIREMENT_LINK_FLOOR_LEVEL, REQUIREMENT_MAX_LEVEL, REQUIREMENT_MIN_LEVEL,
-    REQUIREMENT_STATUS_LIVE, REQUIREMENT_STATUS_PLANNED, REQUIREMENT_STATUSES,
-    REQUIREMENT_SUBTYPE_ARCHITECTURAL, RequirementAddress, RequirementTestGrain,
-    RequirementTestIdentity, TYPE_REQUIREMENT, cmp_utf16, collect_addressed_requirements,
-    req_disposition, req_has_outstanding_work, req_implemented_by, req_level,
-    req_may_reference_model, req_requires_live_nodes, req_status, req_superseded_by,
+    REQUIREMENT_STATUS_LIVE, REQUIREMENT_STATUS_PLANNED, REQUIREMENT_STATUS_RETIRED,
+    REQUIREMENT_STATUSES, REQUIREMENT_SUBTYPE_ARCHITECTURAL, RequirementAddress,
+    RequirementTestGrain, RequirementTestIdentity, TYPE_REQUIREMENT, cmp_utf16,
+    collect_addressed_requirements, req_disposition, req_has_outstanding_work, req_implemented_by,
+    req_level, req_may_reference_model, req_requires_live_nodes, req_status, req_superseded_by,
     req_tracked_by, requirement_test_identity, requirement_test_units, resolve_claim,
     resolve_claim_target, resolve_member, split_member_ref, walk_one_requirement,
 };
@@ -32,8 +33,11 @@ pub const ERR_REQUIREMENT_LINK_ABOVE_FLOOR: &str = "ERR_REQUIREMENT_LINK_ABOVE_F
 pub const ERR_REQUIREMENT_DANGLING_REF: &str = "ERR_REQUIREMENT_DANGLING_REF";
 pub const ERR_REQUIREMENT_BAD_LEVEL: &str = "ERR_REQUIREMENT_BAD_LEVEL";
 pub const ERR_REQUIREMENT_LEVEL_NESTING: &str = "ERR_REQUIREMENT_LEVEL_NESTING";
-pub const ERR_REQUIREMENT_L4_NOT_OBJECT: &str = "ERR_REQUIREMENT_L4_NOT_OBJECT";
-pub const ERR_REQUIREMENT_L5_NOT_MEMBER: &str = "ERR_REQUIREMENT_L5_NOT_MEMBER";
+pub const ERR_REQUIREMENT_NO_LEVEL: &str = "ERR_REQUIREMENT_NO_LEVEL";
+pub const ERR_REQUIREMENT_NO_LEVEL_ONE: &str = "ERR_REQUIREMENT_NO_LEVEL_ONE";
+pub const ERR_REQUIREMENT_L5_WITHOUT_L4: &str = "ERR_REQUIREMENT_L5_WITHOUT_L4";
+pub const ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE: &str = "ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE";
+pub const ERR_REQUIREMENT_UNANSWERED: &str = "ERR_REQUIREMENT_UNANSWERED";
 pub const ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS: &str = "ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS";
 pub const WARN_REQUIREMENT_OBJECT_UNCLAIMED: &str = "WARN_REQUIREMENT_OBJECT_UNCLAIMED";
 pub const WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE: &str =
@@ -44,6 +48,7 @@ pub const WARN_REQUIREMENT_LIVE_NOT_VERIFIED: &str = "WARN_REQUIREMENT_LIVE_NOT_
 pub const WARN_REQUIREMENT_LEDGER_EMPTY: &str = "WARN_REQUIREMENT_LEDGER_EMPTY";
 
 const SUB_ENTITY: &str = "entity";
+const ATTR_NOTES: &str = "notes";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequirementDiagnostic {
@@ -51,6 +56,16 @@ pub struct RequirementDiagnostic {
     pub code: &'static str,
     pub path: Option<String>,
     pub message: String,
+}
+
+/// One printed line, as `verify` and `gen` both print it, with no command prefix.
+impl std::fmt::Display for RequirementDiagnostic {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.path {
+            Some(path) => write!(f, "  {} [{path}]: {}", self.code, self.message),
+            None => write!(f, "  {}: {}", self.code, self.message),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,6 +93,9 @@ pub struct RequirementScanOptions<'a> {
     pub measure_coverage: Option<bool>,
     pub require_implementers: bool,
     pub requirements_missing: VerifyRequirementsMissing,
+    pub levels: VerifyRequirementsLevels,
+    pub level_one: Option<u64>,
+    pub answered: &'a [String],
     pub test_results: Option<&'a BTreeMap<String, TestOutcome>>,
     pub require_verified: bool,
     pub in_ledger: Option<&'a dyn Fn(&str) -> bool>,
@@ -90,10 +108,27 @@ impl Default for RequirementScanOptions<'_> {
             measure_coverage: None,
             require_implementers: false,
             requirements_missing: VerifyRequirementsMissing::Warn,
+            levels: VerifyRequirementsLevels::Optional,
+            level_one: None,
+            answered: &[],
             test_results: None,
             require_verified: false,
             in_ledger: None,
             imported: None,
+        }
+    }
+}
+
+impl<'a> RequirementScanOptions<'a> {
+    /// The options a project's settings decide, as every reader of them starts: `verify` and
+    /// `gen`. One place, so a new setting reaches both.
+    pub fn of(settings: &'a RulesSettings) -> Self {
+        Self {
+            requirements_missing: settings.requirements_missing,
+            levels: settings.requirements_levels,
+            level_one: settings.requirements_level_one,
+            answered: &settings.requirements_answered,
+            ..Self::default()
         }
     }
 }
@@ -105,6 +140,12 @@ pub struct RequirementScan {
     pub measure_coverage: bool,
     pub require_implementers: bool,
     pub requirements_missing: VerifyRequirementsMissing,
+    pub levels: VerifyRequirementsLevels,
+    pub level_one: Option<u64>,
+    pub answered: Vec<String>,
+    /// The addressed requirements that are the PROJECT's own: not a shipped library's and not
+    /// a dependency's. The level settings look at these only.
+    pub project_owned: HashSet<NodeId>,
     pub estate_links: HashMap<NodeId, usize>,
     pub has_test_results: bool,
     pub require_verified: bool,
@@ -265,14 +306,150 @@ fn claimed_object_keys(
     claimed
 }
 
-fn project_authored_requirements(
+/// The requirements the project wrote itself. Object coverage is measured when there is one,
+/// and the level settings look at these only, so a library or a dependency never fails a
+/// project for its own shape.
+fn project_owned(
     addressed: &[RequirementAddress],
     imported: Option<&dyn Fn(&str) -> bool>,
-) -> bool {
+) -> HashSet<NodeId> {
     let lib_pkgs = library_packages();
-    addressed.iter().any(|item| {
-        !lib_pkgs.contains(&item.package) && !imported.is_some_and(|pred| pred(&item.fqn()))
-    })
+    addressed
+        .iter()
+        .filter(|item| {
+            !lib_pkgs.contains(&item.package) && !imported.is_some_and(|pred| pred(&item.fqn()))
+        })
+        .map(|item| item.node)
+        .collect()
+}
+
+/// What `verify.requirements.levels: required` refuses about one requirement: no level, no
+/// level 1 above it, a functional level 5 with no level 4 directly above it. A requirement with
+/// no level has nothing to place, so it gets that one error; a functional one already has
+/// `ERR_REQUIREMENT_BAD_LEVEL` for it, as has a level outside 1 to 5.
+///
+/// Nesting is checked on every run (`ERR_REQUIREMENT_LEVEL_NESTING`), so a requirement with a
+/// requirement above it is placed when its own top entry is: only the top entry is asked.
+fn place_errors(tree: &Tree, req: NodeId) -> Vec<(&'static str, String)> {
+    let node = tree.node(req);
+    let functional = node.sub_type != REQUIREMENT_SUBTYPE_ARCHITECTURAL;
+    if tree.attr(req, REQUIREMENT_ATTR_LEVEL).is_none() {
+        return if functional {
+            Vec::new()
+        } else {
+            vec![(
+                ERR_REQUIREMENT_NO_LEVEL,
+                "has no level. This project sets verify.requirements.levels to \"required\": nest it under the quality it belongs to and give it a level below its parent.".to_string(),
+            )]
+        };
+    }
+    let Some(level) = req_level(tree, req)
+        .filter(|l| (REQUIREMENT_MIN_LEVEL..=REQUIREMENT_MAX_LEVEL).contains(l))
+    else {
+        return Vec::new();
+    };
+
+    let mut out = Vec::new();
+    let parent = node
+        .parent
+        .filter(|&p| tree.node(p).type_name == TYPE_REQUIREMENT);
+    if parent.is_none() && level > REQUIREMENT_LEVEL_SOLUTION {
+        out.push((
+            ERR_REQUIREMENT_NO_LEVEL_ONE,
+            format!(
+                "is level {level} and has no parent. Nest it under the level {REQUIREMENT_LEVEL_SOLUTION} it belongs to."
+            ),
+        ));
+    }
+    if functional
+        && level == REQUIREMENT_LEVEL_MEMBER
+        && parent.and_then(|p| req_level(tree, p)) != Some(REQUIREMENT_LINK_FLOOR_LEVEL)
+    {
+        out.push((
+            ERR_REQUIREMENT_L5_WITHOUT_L4,
+            "says how something works, but no level 4 above it says what. Nest it under the level 4 it explains, or make it level 4 if it is a feature of its own.".to_string(),
+        ));
+    }
+    out
+}
+
+/// Why a default from a package in `verify.requirements.answered` has no answer yet, or `None`
+/// when it has one. It reads THAT there is an answer, never whether the answer is true.
+/// `deferred` is an answer (an untracked one keeps its own warning), and so is `retired`.
+fn unanswered_message(
+    tree: &Tree,
+    req: NodeId,
+    estate_links: &HashMap<NodeId, usize>,
+) -> Option<&'static str> {
+    let has_notes = tree
+        .attr(req, ATTR_NOTES)
+        .and_then(Value::as_str)
+        .is_some_and(|s| !s.trim().is_empty());
+    if req_has_outstanding_work(tree, req) {
+        return match req_disposition(tree, req) {
+            None => Some(
+                "nobody has answered this default. Set status live with the claim that makes it true, or disposition deferred with a ticket, or, when it does not apply, disposition accepted with the reason in notes.",
+            ),
+            Some(REQUIREMENT_DISPOSITION_ACCEPTED) if !has_notes => Some(
+                "is accepted without a reason. Say in notes why this default does not apply here, or why the gap stays open.",
+            ),
+            Some(_) => None,
+        };
+    }
+    (req_status(tree, req) == Some(REQUIREMENT_STATUS_LIVE)
+        && !has_notes
+        && !subtree_has_typed_link(tree, req, estate_links))
+    .then_some(
+        "is live, and nothing says what makes it true. Nest the claim that makes it true under it, with its implementedBy, or name the tool or the person that checks it in notes.",
+    )
+}
+
+/// The two findings about the ledger as a whole: a listed package it does not hold, and more
+/// functional level 1s than the project declares.
+fn ledger_errors(tree: &Tree, scan: &RequirementScan) -> Vec<RequirementDiagnostic> {
+    let error = |code, message| RequirementDiagnostic {
+        severity: Severity::Error,
+        code,
+        path: None,
+        message,
+    };
+    let mut out = Vec::new();
+    for (i, pkg) in scan.answered.iter().enumerate() {
+        if scan.answered[..i].contains(pkg) || scan.addressed.iter().any(|r| r.package == *pkg) {
+            continue;
+        }
+        out.push(error(
+            ERR_REQUIREMENT_UNANSWERED,
+            format!(
+                "verify.requirements.answered lists package '{pkg}', and this project's ledger holds no requirement of it. Check the name and that the package is loaded; a dependency's package must also be named in requirements.inherit."
+            ),
+        ));
+    }
+    if let Some(declared) = scan.level_one {
+        let mut paths: Vec<&str> = scan
+            .addressed
+            .iter()
+            .filter(|r| {
+                scan.project_owned.contains(&r.node)
+                    && tree.node(r.node).sub_type != REQUIREMENT_SUBTYPE_ARCHITECTURAL
+                    && req_level(tree, r.node) == Some(REQUIREMENT_LEVEL_SOLUTION)
+                    && req_status(tree, r.node) != Some(REQUIREMENT_STATUS_RETIRED)
+            })
+            .map(|r| r.path.as_str())
+            .collect();
+        if paths.len() as u64 > declared {
+            paths.sort_by(|a, b| cmp_utf16(a, b));
+            out.push(error(
+                ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE,
+                format!(
+                    "{} functional requirements at level {REQUIREMENT_LEVEL_SOLUTION}, and this project declares {declared} (verify.requirements.levelOne): {}. Move what belongs under another one to level 2, or raise the number if the application has more.",
+                    paths.len(),
+                    paths.join(", ")
+                ),
+            ));
+        }
+    }
+    out
 }
 
 fn identities_by_grain(tree: &Tree, root: NodeId, item: &RequirementAddress) -> GrainIdentities {
@@ -408,9 +585,8 @@ pub fn scan_requirements(
         .filter(|item| opts.in_ledger.is_none_or(|pred| pred(&item.fqn())))
         .collect();
     let claimed_objects = claimed_object_keys(tree, root, &addressed);
-    let measure_coverage = opts
-        .measure_coverage
-        .unwrap_or_else(|| project_authored_requirements(&addressed, opts.imported));
+    let project_owned = project_owned(&addressed, opts.imported);
+    let measure_coverage = opts.measure_coverage.unwrap_or(!project_owned.is_empty());
     let estate_links = collect_estate_typed_link_counts(tree, root);
     let verification_by_req = opts
         .test_results
@@ -422,6 +598,10 @@ pub fn scan_requirements(
         measure_coverage,
         require_implementers: opts.require_implementers,
         requirements_missing: opts.requirements_missing,
+        levels: opts.levels,
+        level_one: opts.level_one,
+        answered: opts.answered.to_vec(),
+        project_owned,
         estate_links,
         has_test_results: opts.test_results.is_some(),
         require_verified: opts.require_verified,
@@ -540,6 +720,9 @@ pub fn check_requirements(
             });
         }
     }
+    // Before the early return: a listed package that is not in the ledger is refused, above all
+    // when no requirement loaded at all.
+    out.extend(ledger_errors(tree, scan));
     if scan.addressed.is_empty() {
         return out;
     }
@@ -572,7 +755,7 @@ pub fn check_requirements(
                     code: ERR_REQUIREMENT_BAD_LEVEL,
                     path: Some(req_path.clone()),
                     message: format!(
-                        "level must be an integer {REQUIREMENT_MIN_LEVEL}-{REQUIREMENT_MAX_LEVEL} (got {}). L1 solution, L2 segment (app/library), L3 service, L4 object, L5 member.{extra}",
+                        "level must be an integer {REQUIREMENT_MIN_LEVEL}-{REQUIREMENT_MAX_LEVEL} (got {}). L1 solution, L2 segment (app/library), L3 service, L4 what it does, L5 how it does it.{extra}",
                         show_level_value(raw_level)
                     ),
                 });
@@ -594,6 +777,32 @@ pub fn check_requirements(
             }
         }
 
+        // -- a place in the tree (verify.requirements.levels: required)
+        if scan.levels == VerifyRequirementsLevels::Required && scan.project_owned.contains(&req) {
+            for (code, message) in place_errors(tree, req) {
+                out.push(RequirementDiagnostic {
+                    severity: Severity::Error,
+                    code,
+                    path: Some(req_path.clone()),
+                    message,
+                });
+            }
+        }
+
+        // -- an answer to every default (verify.requirements.answered)
+        if architectural
+            && level.is_none_or(|l| l >= REQUIREMENT_LEVEL_SERVICE)
+            && scan.answered.contains(&item.package)
+            && let Some(message) = unanswered_message(tree, req, &scan.estate_links)
+        {
+            out.push(RequirementDiagnostic {
+                severity: Severity::Error,
+                code: ERR_REQUIREMENT_UNANSWERED,
+                path: Some(req_path.clone()),
+                message: message.to_string(),
+            });
+        }
+
         // -- link boundary
         if !refs.is_empty() && !req_may_reference_model(tree, req) {
             out.push(RequirementDiagnostic {
@@ -601,7 +810,7 @@ pub fn check_requirements(
                 code: ERR_REQUIREMENT_LINK_ABOVE_FLOOR,
                 path: Some(req_path),
                 message: format!(
-                    "'implementedBy' is legal at L{REQUIREMENT_LINK_FLOOR_LEVEL} (object) and L{REQUIREMENT_MAX_LEVEL} (member) only. L1-L3 are organisational and never reference the model — move the links to a nested L{REQUIREMENT_LINK_FLOOR_LEVEL} child."
+                    "'implementedBy' is legal at L{REQUIREMENT_LINK_FLOOR_LEVEL} and L{REQUIREMENT_MAX_LEVEL} only. L1-L3 are organisational and never reference the model — move the links to a nested L{REQUIREMENT_LINK_FLOOR_LEVEL} child."
                 ),
             });
             continue;
@@ -612,29 +821,6 @@ pub fn check_requirements(
             let (owner, path) = split_member_ref(r);
             let target = resolve_claim_target(tree, root, owner, &item.package);
             let is_object_ref = path.is_empty();
-
-            if !architectural && level == Some(REQUIREMENT_LINK_FLOOR_LEVEL) && !is_object_ref {
-                out.push(RequirementDiagnostic {
-                    severity: Severity::Error,
-                    code: ERR_REQUIREMENT_L4_NOT_OBJECT,
-                    path: Some(req_path.clone()),
-                    message: format!(
-                        "L{REQUIREMENT_LINK_FLOOR_LEVEL} references an object; '{r}' names a member. Move it to a nested L{REQUIREMENT_LEVEL_MEMBER} child, or reference the object itself."
-                    ),
-                });
-                continue;
-            }
-            if !architectural && level == Some(REQUIREMENT_LEVEL_MEMBER) && is_object_ref {
-                out.push(RequirementDiagnostic {
-                    severity: Severity::Error,
-                    code: ERR_REQUIREMENT_L5_NOT_MEMBER,
-                    path: Some(req_path.clone()),
-                    message: format!(
-                        "L{REQUIREMENT_LEVEL_MEMBER} references a member (field, view or identity); '{r}' names an object. Move it to its L{REQUIREMENT_LINK_FLOOR_LEVEL} parent."
-                    ),
-                });
-                continue;
-            }
 
             let resolved =
                 target.is_some_and(|t| is_object_ref || resolve_member(tree, t, &path).is_some());
@@ -671,9 +857,14 @@ pub fn check_requirements(
             });
         }
 
-        // -- architectural universality
+        // -- architectural universality; in a package `answered` lists, the answer decides
         let live = req_requires_live_nodes(tree, req);
-        if architectural && live && refs.is_empty() && req_may_reference_model(tree, req) {
+        if architectural
+            && live
+            && refs.is_empty()
+            && req_may_reference_model(tree, req)
+            && !scan.answered.contains(&item.package)
+        {
             out.push(RequirementDiagnostic {
                 severity: Severity::Error,
                 code: ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS,

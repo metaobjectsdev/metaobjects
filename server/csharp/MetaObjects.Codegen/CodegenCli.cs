@@ -13,6 +13,7 @@
 using System.Text.Json;
 using MetaObjects.Codegen.TemplateCodegen;
 using MetaObjects.Config;
+using MetaObjects.Core.Requirement;
 using MetaObjects.Source;
 using MetaObjects.Loader;
 using MetaObjects.Meta;
@@ -767,6 +768,24 @@ public static class CodegenCli
         finally { if (gate.ProjectRoot is { } root && !gate.Keep) GenFingerprint.Delete(root); }
     }
 
+    /// <summary>
+    /// ADR-0057 Amendment 3 — with a requirement setting on (<c>verify.requirements.levels</c>,
+    /// <c>levelOne</c> or <c>answered</c>), print every requirement error and say whether there was one.
+    /// The WHOLE model is checked, whatever entities were asked for. Whether a live requirement's test
+    /// has passed is <c>verify</c>'s question: no test can have run on code that is not generated yet.
+    /// </summary>
+    private static bool RefuseRequirementErrors(MetaRoot root)
+    {
+        if (!root.Rules.RefusesBeforeGenerating) return false;
+        var errors = RequirementCheck.Check(root, RequirementCheck.Scan(root, root.Rules))
+            .Where(d => d.Severity == RequirementCheck.SeverityError)
+            .ToList();
+        if (errors.Count == 0) return false;
+        foreach (var d in errors) Console.Error.WriteLine(RequirementCheck.Format(d));
+        Console.Error.WriteLine($"{GenCommandName} — requirements: {errors.Count} error(s), no file was written.");
+        return true;
+    }
+
     /// <summary>The generator-identity options of a run: the output-changing flags, as resolved.</summary>
     private static GenFingerprint.Options KeyOptions(OwnedArgs a, string outDir, string? ns) => new()
     {
@@ -908,6 +927,12 @@ public static class CodegenCli
         {
             Console.Error.WriteLine(unknownEntity);
             return 2;
+        }
+        // Before the skip, and with the stored key kept, so nothing on disk changes, records included.
+        if (genLoad.Errors.Count == 0 && RefuseRequirementErrors(genLoad.Root))
+        {
+            gate.Keep = true;
+            return 1;
         }
         // ADR-0064: the key is the LOADED model plus what generates, both read before anything renders.
         // A match, with every file the manifest records still on disk, skips the render and writes nothing.

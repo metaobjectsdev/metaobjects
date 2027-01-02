@@ -22,6 +22,7 @@
 
 using System.Globalization;
 using MetaObjects.Config;
+using MetaObjects.Core.Documentation;
 using MetaObjects.Library;
 using MetaObjects.Meta;
 
@@ -67,7 +68,17 @@ public sealed record RequirementScan(
     IReadOnlyDictionary<MetaRequirement, int>? EstateLinks = null,
     IReadOnlyDictionary<string, TestOutcome>? TestResults = null,
     bool RequireVerified = false,
-    IReadOnlyDictionary<MetaRequirement, RequirementVerificationState>? VerificationByReq = null);
+    IReadOnlyDictionary<MetaRequirement, RequirementVerificationState>? VerificationByReq = null)
+{
+    /// <summary><c>verify.requirements.levels</c>, <c>levelOne</c> and <c>answered</c> (ADR-0057
+    /// Amendment 3). At their defaults they ask nothing.</summary>
+    public RulesSettings Settings { get; init; } = RulesSettings.Default;
+
+    /// <summary>The requirements that are the PROJECT's: not a shipped library's and not a
+    /// dependency's. The level settings look at these only.</summary>
+    public IReadOnlySet<MetaRequirement> ProjectOwned { get; init; } =
+        new HashSet<MetaRequirement>(ReferenceEqualityComparer.Instance);
+}
 
 /// <summary>
 /// Counts behind the summary line printed on every run, clean or not. <c>EntitiesTotal</c> and
@@ -102,8 +113,11 @@ public static class RequirementCheck
     public const string ERR_REQUIREMENT_DANGLING_REF = "ERR_REQUIREMENT_DANGLING_REF";
     public const string ERR_REQUIREMENT_BAD_LEVEL = "ERR_REQUIREMENT_BAD_LEVEL";
     public const string ERR_REQUIREMENT_LEVEL_NESTING = "ERR_REQUIREMENT_LEVEL_NESTING";
-    public const string ERR_REQUIREMENT_L4_NOT_OBJECT = "ERR_REQUIREMENT_L4_NOT_OBJECT";
-    public const string ERR_REQUIREMENT_L5_NOT_MEMBER = "ERR_REQUIREMENT_L5_NOT_MEMBER";
+    public const string ERR_REQUIREMENT_NO_LEVEL = "ERR_REQUIREMENT_NO_LEVEL";
+    public const string ERR_REQUIREMENT_NO_LEVEL_ONE = "ERR_REQUIREMENT_NO_LEVEL_ONE";
+    public const string ERR_REQUIREMENT_L5_WITHOUT_L4 = "ERR_REQUIREMENT_L5_WITHOUT_L4";
+    public const string ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE = "ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE";
+    public const string ERR_REQUIREMENT_UNANSWERED = "ERR_REQUIREMENT_UNANSWERED";
     public const string ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS = "ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS";
     public const string WARN_REQUIREMENT_OBJECT_UNCLAIMED = "WARN_REQUIREMENT_OBJECT_UNCLAIMED";
     public const string WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE = "WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE";
@@ -174,7 +188,7 @@ public static class RequirementCheck
     /// </summary>
     /// <param name="measureCoverage">
     /// Force coverage on or off instead of deriving it from who authored the requirements.
-    /// Null derives it (see <see cref="ProjectAuthoredRequirements"/>).
+    /// Null derives it: coverage is measured once the project authored a requirement of its own.
     /// </param>
     /// <param name="requireImplementers">
     /// The strict switch: raise <see cref="WARN_REQUIREMENT_NOTHING_IMPLEMENTS"/> to an error.
@@ -186,8 +200,25 @@ public static class RequirementCheck
         string requirementsMissing = "warn",
         IReadOnlyDictionary<string, TestOutcome>? testResults = null,
         bool requireVerified = false)
+        => Scan(
+            root, RulesSettings.Default with { RequirementsMissing = requirementsMissing },
+            measureCoverage, requireImplementers, testResults, requireVerified);
+
+    /// <summary>
+    /// The same walk under the project's settings, as <c>verify</c> and <c>gen</c> both take them: every
+    /// <c>verify.requirements</c> key the gate itself reads comes from <paramref name="settings"/>.
+    /// <c>verified</c> is not one: a caller decides it with its flag and its environment.
+    /// </summary>
+    public static RequirementScan Scan(
+        MetaData root,
+        RulesSettings settings,
+        bool? measureCoverage = null,
+        bool requireImplementers = false,
+        IReadOnlyDictionary<string, TestOutcome>? testResults = null,
+        bool requireVerified = false)
     {
         var addressed = CollectLedger(root);
+        var projectOwned = ProjectOwned(addressed, (root as MetaRoot)?.ImportScope);
         var estateLinks = CollectEstateTypedLinkCounts(root);
         var verificationByReq = testResults is not null
             ? VerificationStates(root, testResults)
@@ -195,13 +226,17 @@ public static class RequirementCheck
         return new RequirementScan(
             addressed,
             ClaimedObjectKeys(root, addressed.Select(a => a.Node)),
-            measureCoverage ?? ProjectAuthoredRequirements(addressed, (root as MetaRoot)?.ImportScope),
+            measureCoverage ?? projectOwned.Count > 0,
             requireImplementers,
-            requirementsMissing,
+            settings.RequirementsMissing,
             estateLinks,
             testResults,
             requireVerified,
-            verificationByReq);
+            verificationByReq)
+        {
+            Settings = settings,
+            ProjectOwned = projectOwned,
+        };
     }
 
     /// <summary>True when a requirement is a live L4/L5 functional requirement subject to test-result verification.</summary>
@@ -369,23 +404,26 @@ public static class RequirementCheck
     }
 
     /// <summary>
-    /// Did the ADOPTER author any of these requirements? A library ships its own ledger, and
-    /// without this, opting into a library would switch the unclaimed-entity gate on across a
-    /// project that has never written a requirement. Provenance is the library's declared
-    /// PACKAGE, a manifest fact. An overlay on a library requirement stays in the library's
-    /// package and does not activate coverage.
+    /// The requirements the ADOPTER authored. A library ships its own ledger, and without this,
+    /// opting into a library would switch the unclaimed-entity gate on across a project that has
+    /// never written a requirement. Provenance is the library's declared PACKAGE, a manifest fact.
+    /// An overlay on a library requirement stays in the library's package, so it neither activates
+    /// coverage nor is looked at by the level settings.
     /// </summary>
-    private static bool ProjectAuthoredRequirements(IReadOnlyList<AddressedRequirement> addressed, ImportScope? imports)
+    private static HashSet<MetaRequirement> ProjectOwned(IReadOnlyList<AddressedRequirement> addressed, ImportScope? imports)
     {
         var libraryPackages = LibrarySources.LibraryPackages();
         // FR-023: a dependency's requirement, inherited or not, is the publisher's design for the same
         // reason a library's is, and cannot switch coverage on either.
-        return addressed.Any(a =>
-        {
-            var pkg = EffectivePackage(a.Node);
-            return !libraryPackages.Contains(pkg)
-                && !(imports?.Imported(RequirementTestIdentities.AddressOf(pkg, a.Path)) ?? false);
-        });
+        return addressed
+            .Where(a =>
+            {
+                var pkg = EffectivePackage(a.Node);
+                return !libraryPackages.Contains(pkg)
+                    && !(imports?.Imported(RequirementTestIdentities.AddressOf(pkg, a.Path)) ?? false);
+            })
+            .Select(a => a.Node)
+            .ToHashSet<MetaRequirement>(ReferenceEqualityComparer.Instance);
     }
 
     /// <summary>
@@ -558,7 +596,107 @@ public static class RequirementCheck
         return null;
     }
 
+    // -- the project's own rules (ADR-0057 Amendment 3) --------------------------------------
+
+    /// <summary>
+    /// What <c>verify.requirements.levels: required</c> refuses about one requirement. A requirement
+    /// with no level has nothing to place, so it gets that one error; a functional one already has
+    /// <see cref="ERR_REQUIREMENT_BAD_LEVEL"/> for it, as has a level outside 1 to 5. Nesting is checked
+    /// on every run, so only the top entry is asked for the level 1 above it.
+    /// </summary>
+    private static IEnumerable<RequirementDiagnostic> PlaceErrors(MetaRequirement req, string path)
+    {
+        if (req.RawLevel is not { } level)
+        {
+            if (req.IsArchitectural())
+            {
+                yield return Error(ERR_REQUIREMENT_NO_LEVEL, path,
+                    "has no level. This project sets verify.requirements.levels to \"required\": nest it under " +
+                    "the quality it belongs to and give it a level below its parent.");
+            }
+            yield break;
+        }
+        if (level is < REQUIREMENT_MIN_LEVEL or > REQUIREMENT_MAX_LEVEL) yield break;
+
+        var parent = req.Parent is { Type: TYPE_REQUIREMENT } up ? (MetaRequirement)up : null;
+        if (parent is null && level > REQUIREMENT_LEVEL_SOLUTION)
+        {
+            yield return Error(ERR_REQUIREMENT_NO_LEVEL_ONE, path, Invariant(
+                $"is level {level} and has no parent. Nest it under the level {REQUIREMENT_LEVEL_SOLUTION} it belongs to."));
+        }
+        if (!req.IsArchitectural() && level == REQUIREMENT_LEVEL_MEMBER && parent?.RawLevel != REQUIREMENT_LINK_FLOOR_LEVEL)
+        {
+            yield return Error(ERR_REQUIREMENT_L5_WITHOUT_L4, path,
+                "says how something works, but no level 4 above it says what. Nest it under the level 4 it " +
+                "explains, or make it level 4 if it is a feature of its own.");
+        }
+    }
+
+    /// <summary>
+    /// Why a default from a package in <c>verify.requirements.answered</c> has no answer yet, or null
+    /// when it has one. It reads THAT there is an answer, never whether the answer is true.
+    /// <c>deferred</c> is an answer (an untracked one keeps its own warning), and so is <c>retired</c>.
+    /// </summary>
+    private static string? UnansweredMessage(
+        MetaRequirement req, IReadOnlyDictionary<MetaRequirement, int>? estateLinks)
+    {
+        // ADR-0039: resolving, since a requirement may take its notes through `extends`.
+        var hasNotes = !string.IsNullOrWhiteSpace(req.Attr(DocumentationConstants.DOC_ATTR_NOTES) as string);
+        if (req.HasOutstandingWork())
+        {
+            if (req.Disposition is not { } disposition)
+            {
+                return "nobody has answered this default. Set status live with the claim that makes it true, or " +
+                    "disposition deferred with a ticket, or, when it does not apply, disposition accepted with the " +
+                    "reason in notes.";
+            }
+            return disposition == REQUIREMENT_DISPOSITION_ACCEPTED && !hasNotes
+                ? "is accepted without a reason. Say in notes why this default does not apply here, or why the " +
+                  "gap stays open."
+                : null;
+        }
+        return req.Status == REQUIREMENT_STATUS_LIVE && !hasNotes && !SubtreeHasTypedLink(req, estateLinks)
+            ? "is live, and nothing says what makes it true. Nest the claim that makes it true under it, with " +
+              "its implementedBy, or name the tool or the person that checks it in notes."
+            : null;
+    }
+
+    /// <summary>The two findings about the ledger as a whole, which name no one requirement.</summary>
+    private static IEnumerable<RequirementDiagnostic> LedgerErrors(RequirementScan scan)
+    {
+        var settings = scan.Settings;
+        var packages = scan.Addressed.Select(a => EffectivePackage(a.Node)).ToHashSet(StringComparer.Ordinal);
+        foreach (var pkg in settings.RequirementsAnswered.Distinct(StringComparer.Ordinal))
+        {
+            if (packages.Contains(pkg)) continue;
+            yield return new RequirementDiagnostic(SeverityError, ERR_REQUIREMENT_UNANSWERED, null,
+                $"verify.requirements.answered lists package '{pkg}', and this project's ledger holds no " +
+                "requirement of it. Check the name and that the package is loaded; a dependency's package " +
+                "must also be named in requirements.inherit.");
+        }
+        if (settings.RequirementsLevelOne is not { } declared) yield break;
+        var levelOnes = scan.Addressed
+            .Where(a => scan.ProjectOwned.Contains(a.Node)
+                && !a.Node.IsArchitectural()
+                && a.Node.RawLevel == REQUIREMENT_LEVEL_SOLUTION
+                && !a.Node.IsRetired())
+            .Select(a => a.Path)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        if (levelOnes.Count <= declared) yield break;
+        yield return new RequirementDiagnostic(SeverityError, ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE, null, Invariant(
+            $"{levelOnes.Count} functional requirements at level {REQUIREMENT_LEVEL_SOLUTION}, and this project declares ") +
+            Invariant($"{declared} (verify.requirements.levelOne): {string.Join(", ", levelOnes)}. ") +
+            "Move what belongs under another one to level 2, " +
+            "or raise the number if the application has more.");
+    }
+
     // -- the gate ---------------------------------------------------------------------------
+
+    /// <summary>One finding as <c>verify</c> and <c>gen</c> both print it, with no command prefix:
+    /// <c>  &lt;code&gt; [&lt;path&gt;]: &lt;message&gt;</c>.</summary>
+    public static string Format(RequirementDiagnostic d) =>
+        $"  {d.Code}{(d.Path is null ? "" : $" [{d.Path}]")}: {d.Message}";
 
     /// <summary>
     /// Check the requirement tree against the loaded model. No requirements: at most the absent-ledger advisory.
@@ -585,8 +723,13 @@ public static class RequirementCheck
                     "feature, or set \"verify\": { \"requirements\": { \"missing\": \"off\" } } in .metaobjects/config.json."));
             }
         }
+        // Before the early return: a listed package that is not in the ledger is refused, and never
+        // read as "nothing to answer", above all when no requirement loaded at all.
+        output.AddRange(LedgerErrors(scan));
         if (scan.Addressed.Count == 0) return output; // opt-in by declaration
 
+        var placed = scan.Settings.RequirementsLevels == RulesSettings.RequirementsLevelsRequired;
+        var answered = scan.Settings.RequirementsAnswered;
         var formerNameHint = Renames.RenamedFrom.FormerNameHints(root);
         foreach (var (req, reqPath) in scan.Addressed)
         {
@@ -605,7 +748,7 @@ public static class RequirementCheck
                 {
                     output.Add(Error(ERR_REQUIREMENT_BAD_LEVEL, reqPath, Invariant(
                         $"level must be an integer {REQUIREMENT_MIN_LEVEL}-{REQUIREMENT_MAX_LEVEL} (got {Show(level)}). ") +
-                        "L1 solution, L2 segment (app/library), L3 service, L4 object, L5 member." +
+                        "L1 solution, L2 segment (app/library), L3 service, L4 what it does, L5 how it does it." +
                         (architectural
                             ? " On an architectural requirement the level is optional — omit it for a flat policy."
                             : "")));
@@ -623,12 +766,24 @@ public static class RequirementCheck
                 }
             }
 
+            // -- a place in the tree (verify.requirements.levels: required) -----------------
+            if (placed && scan.ProjectOwned.Contains(req)) output.AddRange(PlaceErrors(req, reqPath));
+
+            // -- an answer to every default (verify.requirements.answered) ------------------
+            if (architectural
+                && (level is null || level >= REQUIREMENT_LEVEL_SERVICE)
+                && answered.Contains(EffectivePackage(req), StringComparer.Ordinal)
+                && UnansweredMessage(req, scan.EstateLinks) is { } unanswered)
+            {
+                output.Add(Error(ERR_REQUIREMENT_UNANSWERED, reqPath, unanswered));
+            }
+
             // -- the link boundary ----------------------------------------------------------
             if (refs.Count > 0 && !req.MayReferenceModel())
             {
                 output.Add(Error(ERR_REQUIREMENT_LINK_ABOVE_FLOOR, reqPath,
-                    $"'implementedBy' is legal at L{REQUIREMENT_LINK_FLOOR_LEVEL} (object) and " +
-                    $"L{REQUIREMENT_MAX_LEVEL} (member) only. L1-L3 are organisational and never reference " +
+                    $"'implementedBy' is legal at L{REQUIREMENT_LINK_FLOOR_LEVEL} and " +
+                    $"L{REQUIREMENT_MAX_LEVEL} only. L1-L3 are organisational and never reference " +
                     $"the model — move the links to a nested L{REQUIREMENT_LINK_FLOOR_LEVEL} child."));
                 continue;
             }
@@ -639,26 +794,6 @@ public static class RequirementCheck
                 var split = RequirementClaims.SplitMemberRef(reference);
                 var node = RequirementClaims.ResolveClaimTarget(root, split.Owner, referrerPkg);
                 var isObjectRef = split.Path.Count == 0;
-
-                // GRAIN stays functional-only DELIBERATELY. On a functional requirement L4 and
-                // L5 MEAN "an object" and "a member". On a levelled architectural one the upper
-                // tiers are a quality taxonomy and L4/L5 retain only their link-floor meaning,
-                // so a policy whose claim set legitimately mixes grains must not be forced to
-                // split by grain to say so.
-                if (!architectural && level == REQUIREMENT_LINK_FLOOR_LEVEL && !isObjectRef)
-                {
-                    output.Add(Error(ERR_REQUIREMENT_L4_NOT_OBJECT, reqPath,
-                        $"L{REQUIREMENT_LINK_FLOOR_LEVEL} references an object; '{reference}' names a member. " +
-                        $"Move it to a nested L{REQUIREMENT_LEVEL_MEMBER} child, or reference the object itself."));
-                    continue;
-                }
-                if (!architectural && level == REQUIREMENT_LEVEL_MEMBER && isObjectRef)
-                {
-                    output.Add(Error(ERR_REQUIREMENT_L5_NOT_MEMBER, reqPath,
-                        $"L{REQUIREMENT_LEVEL_MEMBER} references a member (field, view or identity); " +
-                        $"'{reference}' names an object. Move it to its L{REQUIREMENT_LINK_FLOOR_LEVEL} parent."));
-                    continue;
-                }
 
                 var resolved = node is not null
                     && (isObjectRef || RequirementClaims.ResolveMember(node, split.Path) is not null);
@@ -700,10 +835,12 @@ public static class RequirementCheck
             // exemptions, both structural: `planned` is SUPPOSED to be applied to nothing yet,
             // and an ORGANISATIONAL node of a levelled architectural tree names nothing, exactly
             // as an L1 functional node does (MayReferenceModel encodes "is this tier allowed to
-            // name the model at all").
+            // name the model at all"). And in a package `verify.requirements.answered` lists, the
+            // answer decides.
             var status = req.Status;
             var live = req.RequiresLiveNodes();
-            if (architectural && live && refs.Count == 0 && req.MayReferenceModel())
+            if (architectural && live && refs.Count == 0 && req.MayReferenceModel()
+                && !answered.Contains(EffectivePackage(req), StringComparer.Ordinal))
             {
                 output.Add(Error(ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS, reqPath,
                     $"architectural requirement is '{Show(status)}' but nothing implements it. " +

@@ -35,8 +35,8 @@ class MetaRequirement(MetaData):
         return self.sub_type == REQUIREMENT_SUBTYPE_ARCHITECTURAL
 
     def level(self) -> int | None:
-        """ADR-0039: resolving. 1 solution · 2 segment · 3 service · 4 object ·
-        5 member. REQUIRED on functional; OPTIONAL on architectural, where absent
+        """ADR-0039: resolving. 1 solution · 2 segment · 3 service · 4 what it
+        does · 5 how it does it. REQUIRED on functional; OPTIONAL on architectural, where absent
         means a flat object-independent policy and present opts the node into a
         levelled tree (e.g. a quality taxonomy over the non-functional set)."""
         v = self.get_meta_attr(REQUIREMENT_ATTR_LEVEL)

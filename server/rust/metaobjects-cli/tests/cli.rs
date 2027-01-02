@@ -1326,6 +1326,166 @@ fn verify_advises_an_absent_requirement_ledger_and_a_setting_turns_it_off() {
     assert_ne!(p.run(&["meta", "verify"]).status.code(), Some(0));
 }
 
+/// The default model, with one more field name to change what is generated, and one
+/// requirement at `level` when there is one.
+fn levelled_model(level: Option<u8>, field: &str) -> String {
+    let requirement = level.map_or(String::new(), |l| {
+        format!(
+            r#", {{ "requirement.functional": {{ "name": "Shop", "@level": {l}, "@status": "planned",
+                 "@statement": "Customers buy from the shop.",
+                 "@counterexample": "A customer cannot place an order." }} }}"#
+        )
+    });
+    format!(
+        r#"{{ "metadata.root": {{ "package": "shop", "children": [
+          {{ "object.entity": {{ "name": "Order", "children": [
+            {{ "source.rdb": {{ "@table": "orders" }} }},
+            {{ "field.long": {{ "name": "id" }} }},
+            {{ "identity.primary": {{ "name": "pk", "@fields": ["id"] }} }},
+            {{ "field.string": {{ "name": "{field}" }} }}
+          ] }} }},
+          {{ "object.entity": {{ "name": "Customer", "children": [
+            {{ "source.rdb": {{ "@table": "customers" }} }},
+            {{ "field.long": {{ "name": "id" }} }},
+            {{ "identity.primary": {{ "name": "pk", "@fields": ["id"] }} }}
+          ] }} }}{requirement}
+        ] }} }}"#
+    )
+}
+
+fn requirement_settings(p: &Project, requirements: &str) {
+    p.write(
+        ".metaobjects/config.json",
+        &format!(r#"{{ "schema_version": 1, "verify": {{ "requirements": {requirements} }} }}"#),
+    );
+}
+
+/// Every file of the project with its time and bytes.
+fn snapshot(p: &Project) -> std::collections::BTreeMap<PathBuf, (std::time::SystemTime, Vec<u8>)> {
+    let mut out = std::collections::BTreeMap::new();
+    let mut dirs = vec![p.0.clone()];
+    while let Some(dir) = dirs.pop() {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let path = e.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                let time = path.metadata().unwrap().modified().unwrap();
+                let bytes = std::fs::read(&path).unwrap();
+                out.insert(path, (time, bytes));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_requirement_setting_stops_gen_and_every_file_stays_as_it_was() {
+    let p = Project::new("requirement-settings");
+    requirement_settings(&p, r#"{ "levels": "required" }"#);
+    p.write(
+        "metaobjects/meta.shop.json",
+        &levelled_model(Some(1), "title"),
+    );
+    ok(&p.run(&["meta", "gen"]));
+
+    p.write(
+        "metaobjects/meta.shop.json",
+        &levelled_model(Some(2), "reference"),
+    );
+    let before = snapshot(&p);
+    for args in [
+        &["meta", "gen"][..],
+        &["meta", "gen", "Customer"],
+        &["meta", "gen", "--force"],
+    ] {
+        let r = p.run(args);
+        let err = text(&r.stderr);
+        assert_eq!(r.status.code(), Some(1), "{args:?}: {err}");
+        assert!(
+            err.contains("  ERR_REQUIREMENT_NO_LEVEL_ONE [Shop]: is level 2 and has no parent."),
+            "{err}"
+        );
+        assert!(
+            err.contains("cargo meta gen — requirements: 1 error(s), no file was written."),
+            "{err}"
+        );
+        assert_eq!(before, snapshot(&p), "{args:?}");
+    }
+
+    // Nothing is stuck: the repaired model generates, the changed entity included.
+    p.write(
+        "metaobjects/meta.shop.json",
+        &levelled_model(Some(1), "reference"),
+    );
+    ok(&p.run(&["meta", "gen"]));
+    assert!(p.generated().values().any(|t| t.contains("reference")));
+}
+
+#[test]
+fn gen_asks_about_requirements_only_when_one_of_its_settings_is_on() {
+    let p = Project::new("requirement-settings-off");
+    p.write(
+        "metaobjects/meta.shop.json",
+        &levelled_model(Some(2), "title"),
+    );
+    for off in [
+        r#"{}"#,
+        r#"{ "levels": "optional" }"#,
+        r#"{ "answered": [] }"#,
+    ] {
+        requirement_settings(&p, off);
+        let r = p.run(&["meta", "gen", "--force"]);
+        ok(&r);
+        assert!(!text(&r.stderr).contains("ERR_REQUIREMENT"), "{off}");
+    }
+    // No test can have run on code that is not generated yet.
+    p.write(
+        "metaobjects/meta.shop.json",
+        &levelled_model(Some(1), "title"),
+    );
+    requirement_settings(&p, r#"{ "levels": "required", "verified": "required" }"#);
+    ok(&p.run(&["meta", "gen", "--force"]));
+
+    for (key, value) in [
+        ("levels", r#""yes""#),
+        ("levelOne", "-1"),
+        ("answered", r#"[""]"#),
+    ] {
+        requirement_settings(&p, &format!(r#"{{ "{key}": {value} }}"#));
+        let r = p.run(&["meta", "gen"]);
+        assert_ne!(r.status.code(), Some(0), "{key}");
+        let err = text(&r.stderr);
+        assert!(err.contains(&format!("verify.requirements.{key}")), "{err}");
+    }
+}
+
+#[test]
+fn a_listed_package_fails_gen_and_verify_when_no_requirement_loaded_at_all() {
+    let p = Project::new("requirement-answered");
+    p.write("metaobjects/meta.shop.json", &levelled_model(None, "title"));
+    ok(&p.run(&["meta", "gen"]));
+    ok(&p.run(&["meta", "verify"]));
+
+    requirement_settings(&p, r#"{ "answered": ["acme::defaults"] }"#);
+    for args in [
+        &["meta", "gen"][..],
+        &["meta", "verify"],
+        &["meta", "verify", "--codegen"],
+        &["meta", "verify", "--templates"],
+    ] {
+        let r = p.run(args);
+        let err = text(&r.stderr);
+        assert_eq!(r.status.code(), Some(1), "{args:?}: {err}");
+        assert!(
+            err.contains(
+                "  ERR_REQUIREMENT_UNANSWERED: verify.requirements.answered lists package 'acme::defaults'"
+            ),
+            "{args:?}: {err}"
+        );
+    }
+}
+
 #[test]
 fn verify_requirement_results_and_generated_requirement_tests_run_with_cargo_test() {
     let p = Project::new("req-results");

@@ -21,7 +21,7 @@ public class MetaRequirement(TypeId typeId, string name) : MetaData(typeId, name
     public bool IsArchitectural() => SubType == REQUIREMENT_SUBTYPE_ARCHITECTURAL;
 
     /// <summary>
-    /// 1 solution · 2 segment · 3 service · 4 object · 5 member. Architectural
+    /// 1 solution · 2 segment · 3 service · 4 what it does · 5 how it does it. Architectural
     /// requirements carry it OPTIONALLY: absent means a flat, object-independent policy,
     /// present opts the node into a levelled tree (e.g. a quality taxonomy).
     /// ADR-0039: resolving — @level may be inherited via extends.

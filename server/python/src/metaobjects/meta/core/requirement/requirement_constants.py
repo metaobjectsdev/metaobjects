@@ -25,7 +25,7 @@ REQUIREMENT_SUBTYPES = (
 # ---------------------------------------------------------------------------
 # Attrs
 # ---------------------------------------------------------------------------
-#: 1 solution · 2 segment (app/library) · 3 service · 4 object · 5 member.
+#: 1 solution · 2 segment (app/library) · 3 service · 4 what it does · 5 how it does it.
 REQUIREMENT_ATTR_LEVEL = "level"
 REQUIREMENT_ATTR_STATUS = "status"
 # FR-039 -- the requirement that REPLACED a retired one. Resolving reference,

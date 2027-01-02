@@ -1,0 +1,37 @@
+{
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_L5_WITHOUT_L4",
+      "path": "Shop.Sales.Orders.ByReference",
+      "message": "says how something works, but no level 4 above it says what. Nest it under the level 4 it explains, or make it level 4 if it is a feature of its own."
+    },
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_NO_LEVEL_ONE",
+      "path": "Receipt",
+      "message": "is level 5 and has no parent. Nest it under the level 1 it belongs to."
+    },
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_L5_WITHOUT_L4",
+      "path": "Receipt",
+      "message": "says how something works, but no level 4 above it says what. Nest it under the level 4 it explains, or make it level 4 if it is a feature of its own."
+    }
+  ],
+  "summary": {
+    "total": 7,
+    "functional": 5,
+    "architectural": 2,
+    "byStatus": {
+      "planned": 7
+    },
+    "undecided": 3,
+    "deferredUntracked": 0,
+    "liveLinked": 0,
+    "verificationMeasured": false,
+    "untouchedStubs": 0,
+    "entitiesClaimed": 0,
+    "entitiesTotal": 0
+  }
+}

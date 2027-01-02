@@ -37,6 +37,12 @@ VERIFY_REQUIREMENTS_MISSING = ("warn", "off")
 #: (``warn``, default) or fail the build (``required``).
 VERIFY_REQUIREMENTS_VERIFIED = ("warn", "required")
 
+#: ``verify.requirements.levels``: whether every requirement of the project's own needs a place
+#: in the tree. ``optional`` (default) asks nothing new; ``required`` refuses a requirement with
+#: no level, a tree that does not start at level 1, and a functional level 5 with no level 4
+#: directly above it.
+VERIFY_REQUIREMENTS_LEVELS = ("optional", "required")
+
 
 @dataclass(frozen=True)
 class RulesSettings:
@@ -49,6 +55,13 @@ class RulesSettings:
     lifecycle_unreachable: str = "warn"
     requirements_missing: str = "warn"
     requirements_verified: str = "warn"
+    requirements_levels: str = "optional"
+    #: ``verify.requirements.levelOne``: how many functional level 1 requirements the project
+    #: has of its own. ``None`` (default) counts nothing.
+    requirements_level_one: int | None = None
+    #: ``verify.requirements.answered``: the packages whose non-functional requirements with no
+    #: level, or at level 3 or deeper, each need an answer. Empty (default) asks nothing.
+    requirements_answered: tuple[str, ...] = ()
 
 
 DEFAULT_RULES_SETTINGS = RulesSettings()

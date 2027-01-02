@@ -1,0 +1,9 @@
+{
+  "verify": {
+    "requirements": {
+      "answered": [
+        "shared::requirements"
+      ]
+    }
+  }
+}

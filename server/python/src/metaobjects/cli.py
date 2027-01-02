@@ -115,6 +115,8 @@ from metaobjects.requirement_check import (
     SEVERITY_ERROR,
     Diagnostic,
     check_requirements,
+    refuses_before_generating,
+    scan_settings_of,
     format_requirement_summary,
     scan_requirements,
     summarise_requirements,
@@ -2387,6 +2389,12 @@ def _cmd_gen_config_run(args: argparse.Namespace, state: _SkipState) -> int:
             print(imported_refusal, file=sys.stderr)
             return 2
 
+    # Before the skip (a run with nothing to render must not pass either) and with the stored
+    # key kept, so nothing on disk changes, records included.
+    if _refuse_requirement_errors(root, collection):
+        state.kept = True
+        return 1
+
     refused: list[str] = []
     targeted: set[str] = set()
     emitted: set[str] = set()
@@ -2487,6 +2495,33 @@ def _cmd_gen_config_run(args: argparse.Namespace, state: _SkipState) -> int:
             )
             state.stored = True
     return 0
+
+
+def _refuse_requirement_errors(root: MetaData, collection: Collection) -> bool:
+    """ADR-0057 Amendment 3 — with a requirement setting on (``verify.requirements.levels``,
+    ``levelOne`` or ``answered``), print every requirement error and say whether there was one.
+    The WHOLE model is checked, whatever entities were asked for. Whether a live requirement's
+    test has passed is ``verify``'s question: no test can have run on code that is not
+    generated yet."""
+    settings = rules_settings_of(root)
+    if not refuses_before_generating(settings):
+        return False
+    scan = scan_requirements(
+        root,
+        coverable=collection.in_scope,
+        in_ledger=collection.in_ledger,
+        imported=collection.imported,
+        **scan_settings_of(settings),
+    )
+    errors = [d for d in check_requirements(root, scan) if d.severity == SEVERITY_ERROR]
+    for d in errors:
+        print(_format_requirement_diagnostic(d), file=sys.stderr)
+    if errors:
+        print(
+            f"metaobjects gen — requirements: {len(errors)} error(s), no file was written.",
+            file=sys.stderr,
+        )
+    return bool(errors)
 
 
 def _sweep_orphans_after_gen(
@@ -3671,37 +3706,31 @@ def _verify_requirements(args: argparse.Namespace, model: "_VerifyModel | None")
         imported=collection.imported if collection is not None else None,
         require_implementers=bool(getattr(args, "require_implementers", False))
         or os.environ.get(REQUIRE_IMPLEMENTERS_ENV) == "1",
-        requirements_missing=rules_settings.requirements_missing,
+        **scan_settings_of(rules_settings),
         test_results=test_results,
         require_verified=require_verified,
     )
     summary = summarise_requirements(model.root, scan)
     limit = getattr(args, "_advisory_limit", DEFAULT_ADVISORY_LIMIT)
-    if summary is None:
-        # No requirement, so no summary line; the one finding about an ABSENT ledger
-        # (WARN_REQUIREMENT_LEDGER_EMPTY) is still reported, as a warning.
-        _print_capped_advisories(
-            [_format_requirement_diagnostic(d) for d in check_requirements(model.root, scan)],
-            limit,
-        )
-        return 0
-
-    dependency_count = len(collection.dependencies) if collection is not None else 0
-    print(
-        format_requirement_summary(
-            "metaobjects verify — requirements:",
-            summary,
-            model.loaded_files,
-            dependency_count,
-        ),
-        file=sys.stderr,
-    )
-    if summary.undecided > 0:
+    # No requirement, so no summary line; a finding about an ABSENT ledger is still reported,
+    # and an error among them (a listed package that is not loaded) still fails.
+    if summary is not None:
+        dependency_count = len(collection.dependencies) if collection is not None else 0
         print(
-            f"metaobjects verify — requirements: {summary.undecided} recorded gap(s) with no @disposition. "
-            "These are known problems nobody has ruled on — set 'accepted' or 'deferred' to close the question.",
+            format_requirement_summary(
+                "metaobjects verify — requirements:",
+                summary,
+                model.loaded_files,
+                dependency_count,
+            ),
             file=sys.stderr,
         )
+        if summary.undecided > 0:
+            print(
+                f"metaobjects verify — requirements: {summary.undecided} recorded gap(s) with no @disposition. "
+                "These are known problems nobody has ruled on — set 'accepted' or 'deferred' to close the question.",
+                file=sys.stderr,
+            )
 
     diagnostics = check_requirements(model.root, scan)
     errors = [d for d in diagnostics if d.severity == SEVERITY_ERROR]

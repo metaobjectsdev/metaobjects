@@ -35,6 +35,7 @@ from metaobjects.rules_settings import (
     RULES_LIFECYCLE_CREATE,
     RULES_PERMISSION_NAMES,
     VERIFY_LIFECYCLE_UNREACHABLE,
+    VERIFY_REQUIREMENTS_LEVELS,
     VERIFY_REQUIREMENTS_MISSING,
     VERIFY_REQUIREMENTS_VERIFIED,
     RulesSettings,
@@ -493,9 +494,38 @@ _RULES_BLOCKS: dict[str, dict[str, dict[str, tuple[str, ...]]]] = {
         "requirements": {
             "missing": VERIFY_REQUIREMENTS_MISSING,
             "verified": VERIFY_REQUIREMENTS_VERIFIED,
+            "levels": VERIFY_REQUIREMENTS_LEVELS,
         },
     },
 }
+
+#: The two `verify.requirements` keys that are not a choice of words (ADR-0057 Amendment 3).
+_REQUIREMENTS_KEY_LEVEL_ONE = "levelOne"
+_REQUIREMENTS_KEY_ANSWERED = "answered"
+
+
+def _level_one(value: object, path: Path) -> int:
+    """A whole number, 0 or more, however JSON spells it (1, 1.0), never a bool."""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ParseError(
+            f'{path}: "verify.requirements.{_REQUIREMENTS_KEY_LEVEL_ONE}" must be a whole number, 0 or more, '
+            f"got {json.dumps(value)}",
+            code=ErrorCode.ERR_BAD_ATTR_VALUE,
+        )
+    return value
+
+
+def _answered(value: object, path: Path) -> tuple[str, ...]:
+    """A list of package names, each a non-empty string."""
+    if not isinstance(value, list) or not all(isinstance(p, str) and p for p in value):
+        raise ParseError(
+            f'{path}: "verify.requirements.{_REQUIREMENTS_KEY_ANSWERED}" must be a list of package names, '
+            f"got {json.dumps(value)}",
+            code=ErrorCode.ERR_BAD_ATTR_VALUE,
+        )
+    return tuple(value)
 
 
 #: `verify.handEdits` and its values: read by the TypeScript `meta verify` only, validated by every port.
@@ -512,6 +542,8 @@ def _read_rules(raw: dict[str, object], path: Path) -> RulesSettings:
     key accepts, exactly as `naming` and `wire` do: a mistake must not silently fall back to the
     default and change what `verify` reports."""
     found: dict[tuple[str, str, str], str] = {}
+    level_one: int | None = None
+    answered: tuple[str, ...] = ()
     for block, subs in _RULES_BLOCKS.items():
         if block not in raw:
             continue
@@ -543,9 +575,21 @@ def _read_rules(raw: dict[str, object], path: Path) -> RulesSettings:
                     f'{path}: "{block}.{sub_name}" must be an object', code=ErrorCode.ERR_BAD_ATTR_VALUE
                 )
             keys = subs[sub_name]
+            in_requirements = (block, sub_name) == ("verify", "requirements")
             for key, key_value in sub_value.items():
+                if in_requirements and key == _REQUIREMENTS_KEY_LEVEL_ONE:
+                    level_one = _level_one(key_value, path)
+                    continue
+                if in_requirements and key == _REQUIREMENTS_KEY_ANSWERED:
+                    answered = _answered(key_value, path)
+                    continue
                 if key not in keys:
-                    expected = ", ".join(f'"{k}"' for k in keys)
+                    known = (
+                        (*keys, _REQUIREMENTS_KEY_LEVEL_ONE, _REQUIREMENTS_KEY_ANSWERED)
+                        if in_requirements
+                        else tuple(keys)
+                    )
+                    expected = ", ".join(f'"{k}"' for k in known)
                     raise ParseError(
                         f'{path}: "{block}.{sub_name}" has an unknown key "{key}" (expected {expected})',
                         code=ErrorCode.ERR_BAD_ATTR_VALUE,
@@ -566,6 +610,9 @@ def _read_rules(raw: dict[str, object], path: Path) -> RulesSettings:
         lifecycle_unreachable=found.get(("verify", "lifecycle", "unreachable"), defaults.lifecycle_unreachable),
         requirements_missing=found.get(("verify", "requirements", "missing"), defaults.requirements_missing),
         requirements_verified=found.get(("verify", "requirements", "verified"), defaults.requirements_verified),
+        requirements_levels=found.get(("verify", "requirements", "levels"), defaults.requirements_levels),
+        requirements_level_one=level_one,
+        requirements_answered=answered,
     )
 
 

@@ -147,7 +147,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <h3>requirement.functional</h3>
 <p>What the product does for a user, stated as one violable claim. Its check is EXISTENCE, run by <code>meta verify</code>: a live or partial claim with no implementing node anywhere in its subtree is a warning, and a named node that no longer exists is an error. Hierarchy is nesting — an L1 solution contains its L2 segments, which contain L3 services, and so on down to the levels that reference the model.</p>
 <p><strong>Owning provider:</strong> metaobjects-requirements</p>
-<p><strong>When to use:</strong> Something exists because someone asked for it. L1-L3 are levels of ABSTRACTION AND OWNERSHIP in the problem domain — whose need is this, and at what altitude — and are never a directory, package, deployable or module. Binding to technical constructs happens only at L4 (an object) and L5 (a member), which is the allocation step. Test every node: if a refactor that changes no behaviour would force it to move, its level is wrong.</p>
+<p><strong>When to use:</strong> Something exists because someone asked for it. L1-L3 are levels of ABSTRACTION AND OWNERSHIP in the problem domain — whose need is this, and at what altitude — and are never a directory, package, deployable or module. Binding to technical constructs happens only at L4 (what it does) and L5 (how it does it), which is the allocation step. Test every node: if a refactor that changes no behaviour would force it to move, its level is wrong.</p>
 <p><strong>Attributes</strong></p>
 <table>
 <thead>
@@ -186,7 +186,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-requirements</td>
-<td>FQN references to the model nodes realising this requirement. Legal on level 4 (an object) and level 5 (a field, view or identity) only; an organisational level carrying it is ERR_REQUIREMENT_LINK_ABOVE_FLOOR. Many-to-many by construction — several requirements may name the same node.</td>
+<td>FQN references to the model nodes realising this requirement. Legal on level 4 and level 5 only, and either may name any part of the model; an organisational level carrying it is ERR_REQUIREMENT_LINK_ABOVE_FLOOR. Many-to-many by construction — several requirements may name the same node.</td>
 </tr>
 <tr>
 <td><code>@level</code></td>
@@ -195,7 +195,7 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-requirements</td>
-<td>1 solution, 2 segment, 3 service, 4 object, 5 member. L1-L3 are levels of abstraction and ownership in the problem domain, NOT of code structure. Nesting depth must agree with it; skipping a level is legal, going back up is not.</td>
+<td>1 solution, 2 segment, 3 service, 4 minor feature (what it does), 5 solution detail (how it does it). L1-L3 are levels of abstraction and ownership in the problem domain, NOT of code structure. Nesting depth must agree with it; skipping a level is legal, going back up is not.</td>
 </tr>
 <tr>
 <td><code>@statement</code></td>

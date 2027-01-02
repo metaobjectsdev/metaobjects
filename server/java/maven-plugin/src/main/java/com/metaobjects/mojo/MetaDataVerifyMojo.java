@@ -577,9 +577,8 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
                 || "1".equals(getEnv(ENV_REQUIRE_VERIFIED))
                 || settings.requirementsVerified() == RulesSettings.RequirementsVerified.REQUIRED;
         RequirementCheck.Scan scan = RequirementCheck.scan(loader.getRoot(),
-                new RequirementCheck.Options(null,
+                RequirementCheck.Options.of(settings,
                         requireImplementers || "1".equals(getEnv(ENV_REQUIRE_IMPLEMENTERS)),
-                        settings.requirementsMissing(),
                         testResults,
                         effectiveRequireVerified));
         RequirementCheck.Summary summary = RequirementCheck.summarise(loader.getRoot(), scan);

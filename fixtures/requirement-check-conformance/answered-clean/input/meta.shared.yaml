@@ -1,0 +1,53 @@
+metadata:
+  package: shared::requirements
+  children:
+    - requirement.architectural:
+        name: Usable
+        level: 1
+        status: planned
+        statement: Everybody can use the application.
+        counterexample: Somebody who cannot.
+        children:
+          - requirement.architectural:
+              name: Reach
+              level: 2
+              status: planned
+              statement: The application fits the person and the screen.
+              counterexample: A screen that cuts the text off.
+              children:
+                - requirement.architectural:
+                    name: SmallScreens
+                    level: 3
+                    status: planned
+                    statement: Every page works on a small screen.
+                    counterexample: A button outside the screen.
+                    disposition: accepted
+                    notes: The shop runs on one screen behind the counter.
+                - requirement.architectural:
+                    name: Languages
+                    level: 3
+                    status: planned
+                    statement: Every text can be translated.
+                    counterexample: A text in the code.
+                    disposition: deferred
+                    trackedBy: ["#12"]
+                - requirement.architectural:
+                    name: KeptRecords
+                    level: 3
+                    status: live
+                    statement: What was sold stays known.
+                    counterexample: A sale with no record.
+                    children:
+                      - requirement.architectural:
+                          name: Orders
+                          level: 4
+                          status: live
+                          statement: Every order is kept.
+                          counterexample: An order that was deleted.
+                          implementedBy: [acme::shop::Order]
+                - requirement.architectural:
+                    name: Print
+                    level: 3
+                    status: retired
+                    statement: Every page can be printed.
+                    counterexample: A page cut in half.

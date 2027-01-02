@@ -30,10 +30,13 @@ from metaobjects.requirement_check import (
     RequirementSummary,
     check_requirements,
     scan_requirements,
+    scan_settings_of,
     summarise_requirements,
 )
 from metaobjects.requirement_results import read_junit_results
+from metaobjects.rules_settings import RulesSettings
 from metaobjects.shared.base_types import TYPE_METADATA, TYPE_REQUIREMENT
+from metaobjects.shared.separators import PACKAGE_SEP
 from tests.proof import prove_case
 
 
@@ -137,12 +140,13 @@ FIXTURES = sorted(p.name for p in CORPUS.iterdir() if p.is_dir())
 #: type, is refused rather than ignored: a misspelt ``requireImplementers``, or one
 #: written as the string "true", would otherwise run the case without the strict
 #: switch and pin the wrong severity.
-OPTION_KEYS = {"libraries", "providers", "results", "requireImplementers", "requireVerified", "verify"}
+OPTION_KEYS = {"libraries", "providers", "results", "imported", "requireImplementers", "requireVerified", "verify"}
 
 #: A case whose ``input/`` must be, file for file and byte for byte, another case's.
 SAME_INPUT_AS = {
     "require-implementers": "nothing-implements-subtree",
     "ledger-empty-off": "ledger-empty-writable-entities",
+    "level-one-exact": "level-one-too-many",
     "results-require-verified": "results-failed-skipped-missing",
     "results-verified-config-required": "results-failed-skipped-missing",
 }
@@ -156,7 +160,7 @@ def _read_options(case_dir: Path) -> dict[str, Any]:
     unknown = sorted(set(options) - OPTION_KEYS)
     if unknown:
         raise AssertionError(f"{file}: unknown option(s) {', '.join(unknown)}")
-    for key in ("libraries", "providers", "results"):
+    for key in ("libraries", "providers", "results", "imported"):
         val = options.get(key)
         if val is not None and not (isinstance(val, list) and all(isinstance(x, str) for x in val)):
             raise AssertionError(f"{file}: '{key}' must be an array of strings")
@@ -170,18 +174,18 @@ def _read_options(case_dir: Path) -> dict[str, Any]:
     return options
 
 
-def _rules_settings(options: dict[str, Any], scratch: Path) -> tuple[str, str]:
-    """``verify.requirements.{missing,verified}`` read through the port's own config reader."""
+def _rules_settings(options: dict[str, Any], scratch: Path) -> RulesSettings:
+    """``verify.requirements`` read through the port's own config reader."""
     verify = options.get("verify")
     if verify is None:
-        return ("warn", "warn")
+        return RulesSettings()
     (scratch / ".metaobjects").mkdir()
     (scratch / ".metaobjects" / "config.json").write_text(
         json.dumps({"schema_version": 1, "verify": verify}), encoding="utf-8"
     )
     cfg = read_neutral_config(scratch)
     assert cfg is not None
-    return (cfg.rules.requirements_missing, cfg.rules.requirements_verified)
+    return cfg.rules
 
 
 def _summary_dict(summary: RequirementSummary | None) -> dict[str, Any] | None:
@@ -255,17 +259,19 @@ def test_fixture(name: str, tmp_path: Path) -> None:
     )
     assert [str(e) for e in result.errors] == []
 
-    missing_setting, verified_setting = _rules_settings(options, tmp_path)
+    settings = _rules_settings(options, tmp_path)
     result_files = options.get("results")
+    imported = options.get("imported") or []
     test_results = read_junit_results(result_files, case_dir) if result_files is not None else None
 
     # No scope predicate and no forced coverage answer: both are the port's defaults.
     scan = scan_requirements(
         result.root,
         require_implementers=options.get("requireImplementers", False),
-        requirements_missing=missing_setting,
+        **scan_settings_of(settings),
+        imported=(lambda fqn: fqn.rpartition(PACKAGE_SEP)[0] in imported) if imported else None,
         test_results=test_results,
-        require_verified=options.get("requireVerified", False) or verified_setting == "required",
+        require_verified=options.get("requireVerified", False) or settings.requirements_verified == "required",
     )
 
     actual = sorted(

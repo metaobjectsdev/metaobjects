@@ -44,6 +44,54 @@ public sealed class NeutralConfigRulesTests
         Assert.Equal(new RulesSettings("require", "any", "none", "error", "off"), settings);
     }
 
+    [Fact]
+    public void TheRequirementRules_AreOffWhenAbsent()
+    {
+        var settings = Read("");
+        Assert.Equal("optional", settings.RequirementsLevels);
+        Assert.Null(settings.RequirementsLevelOne);
+        Assert.Empty(settings.RequirementsAnswered);
+        Assert.False(settings.RefusesBeforeGenerating);
+        Assert.False(Read("""
+            "verify": { "requirements": { "levels": "optional", "answered": [] } }
+            """).RefusesBeforeGenerating);
+    }
+
+    [Theory]
+    [InlineData("1", 1)]
+    [InlineData("1.0", 1)]
+    [InlineData("0", 0)]
+    public void TheRequirementRules_AreRead(string levelOne, long expected)
+    {
+        var settings = Read($$"""
+            "verify": { "requirements": { "levels": "required", "levelOne": {{levelOne}}, "answered": ["acme::defaults", "metaobjects::iam"] } }
+            """);
+        Assert.Equal("required", settings.RequirementsLevels);
+        Assert.Equal(expected, settings.RequirementsLevelOne);
+        Assert.Equal(["acme::defaults", "metaobjects::iam"], settings.RequirementsAnswered);
+        Assert.True(settings.RefusesBeforeGenerating);
+    }
+
+    [Theory]
+    [InlineData("levels", "\"yes\"")]
+    [InlineData("levels", "true")]
+    [InlineData("levelOne", "-1")]
+    [InlineData("levelOne", "1.5")]
+    [InlineData("levelOne", "\"1\"")]
+    [InlineData("levelOne", "true")]
+    [InlineData("levelOne", "null")]
+    [InlineData("answered", "\"acme::defaults\"")]
+    [InlineData("answered", "[\"\"]")]
+    [InlineData("answered", "[1]")]
+    public void AWrongRequirementRule_IsRefusedNamingItsKey(string key, string value)
+    {
+        var ex = Assert.Throws<MetaModelException>(() => Read($$"""
+            "verify": { "requirements": { "{{key}}": {{value}} } }
+            """));
+        Assert.Equal(ErrorCode.ERR_BAD_ATTR_VALUE, ex.Code);
+        Assert.Contains($"\"verify.requirements.{key}\"", ex.Message);
+    }
+
     [Theory]
     [InlineData("""
         "rules": { "permission": { "names": "advise" } }

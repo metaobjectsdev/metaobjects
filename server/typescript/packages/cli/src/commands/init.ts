@@ -197,8 +197,8 @@ export default defineConfig({
   //
   // Requirements are opt-in. To start, add a first level-1 requirement.functional to
   // metaobjects/meta.requirements.json (empty as scaffolded), nest one functional requirement
-  // per feature under it, and put the @implementedBy claims on level-4 (object) and level-5
-  // (member: a transition or an operation) requirements; see docs/features/requirements.md.
+  // per feature under it, and put the @implementedBy claims on level-4 (what it does) and
+  // level-5 (how it does it) requirements; see docs/features/requirements.md.
   // Those claims get one test stub each (skipped while planned, failing once live until it is
   // written) from
   //
@@ -764,8 +764,14 @@ async function writeCodegenTsconfig(opts: InitOptions, result: InitResult): Prom
 
 /** The `migrate` settings a new project starts with (absent in an existing one: no FK indexes). */
 export const NEW_PROJECT_MIGRATE_DEFAULTS = { foreignKeyIndexes: true } as const;
-/** The `verify` settings a new project starts with (absent in an existing one: hand edits are a notice). */
-export const NEW_PROJECT_VERIFY_DEFAULTS = { handEdits: "fail" } as const;
+/** The `verify` settings a new project starts with (absent in an existing one: hand edits are a
+ *  notice, and nothing asks where a requirement stands). `levelOne` is left out: a few level 1
+ *  requirements are normal for an application. `answered` is left out: no list of default
+ *  requirements ships with MetaObjects yet. */
+export const NEW_PROJECT_VERIFY_DEFAULTS = {
+  handEdits: "fail",
+  requirements: { levels: "required" },
+} as const;
 
 /**
  * .metaobjects/config.json — write fresh defaults, or preserve+merge an existing

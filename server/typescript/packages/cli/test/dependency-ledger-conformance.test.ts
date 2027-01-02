@@ -12,7 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { effectiveRequirementPackage } from "@metaobjectsdev/metadata";
 import { DEFAULT_METAOBJECTS_DIR, LOCK_FILE, loadMemory, resolveCollection } from "@metaobjectsdev/sdk";
 import { requirementRows, requirementTestIdentities } from "@metaobjectsdev/codegen-ts";
-import { scanRequirements } from "../src/lib/requirement-check.js";
+import { checkRequirements, scanRequirements } from "../src/lib/requirement-check.js";
 
 interface Case {
   readonly name: string;
@@ -87,4 +87,31 @@ describe("dependency conformance: the ledger arm", () => {
       proveCase(`dependency-conformance/cases#${c.name}`);
     });
   }
+});
+
+test("a dependency's requirements are never asked for a place in the tree", async () => {
+  // A REAL dependency, not the corpus's `imported` stand-in (fixtures/requirement-check-conformance):
+  // its inherited ledger starts at level 4 and holds a flat policy, and the project's own
+  // requirement is the one that is refused.
+  const c = ledgerCases.find((k) => k.name === "an-inherited-ledger-beside-an-own-requirement-measures-coverage")!;
+  const root = await materialize(c);
+  const collection = await resolveCollection(root, { explicitDir: root });
+  const loaded = await loadMemory(root, {
+    files: collection.files,
+    fileIds: collection.fileIds,
+    importedPackages: collection.importedPackages,
+    importedNodes: collection.importedNodes,
+  });
+  const check = (imported: ((fqn: string) => boolean) | undefined) => {
+    const scan = scanRequirements(loaded, {
+      coverable: collection.inCoverage,
+      inLedger: collection.inLedger,
+      ...(imported === undefined ? {} : { imported }),
+      levels: "required",
+    });
+    return checkRequirements(loaded, scan).filter((d) => d.severity === "error").map((d) => `${d.code} ${d.path}`).sort();
+  };
+  expect(check(collection.imported)).toEqual(["ERR_REQUIREMENT_NO_LEVEL_ONE OrdersTaken"]);
+  // What the answer is worth: without it the dependency's own entries are refused as well.
+  expect(check(undefined).length).toBeGreaterThan(1);
 });

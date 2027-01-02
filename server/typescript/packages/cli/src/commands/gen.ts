@@ -46,6 +46,9 @@ import { buildAgentSchemaInput } from "../lib/agent-schema.js";
 import { schemaBuildOptions, schemaBuildOptionsOrWarn, type SchemaBuildOptions } from "../lib/schema-build-options.js";
 import { isUnknownSchemaConventionsError } from "@metaobjectsdev/migrate-ts/offline";
 import { requirementPayload } from "../lib/requirement-payload.js";
+import {
+  checkRequirements, formatDiagnostic, refusesBeforeGenerating, scanOptionsOf, scanRequirements,
+} from "../lib/requirement-check.js";
 import { existsSync } from "node:fs";
 import { genMaySkip, reportGenSkip } from "../lib/gen-skip.js";
 import {
@@ -265,6 +268,26 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
   // the skip, so a skipped run still says it (as `dotnet meta gen` does): the finding is about the
   // model, and a warning that stops appearing once nothing changes is one the user never fixes.
   warnings.push(...warnWidenedExtenders(metadata, (line) => log.warn(line)));
+
+  // ADR-0057 Amendment 3 — with a requirement setting on, a requirement error stops the run
+  // here: before the skip (a run with nothing to render must not pass either) and before the
+  // stored key is cleared, so nothing on disk changes, records included. The WHOLE model is
+  // checked, whatever entities were asked for. Whether a live requirement's test has passed is
+  // `meta verify`'s question: no test can have run on code that is not generated yet.
+  if (refusesBeforeGenerating(genCollection.rulesSettings)) {
+    const scan = scanRequirements(metadata, {
+      coverable: genCollection.inCoverage,
+      inLedger: genCollection.inLedger,
+      imported: genCollection.imported,
+      ...scanOptionsOf(genCollection.rulesSettings),
+    });
+    const errors = checkRequirements(metadata, scan).filter((d) => d.severity === "error");
+    if (errors.length > 0) {
+      for (const d of errors) log.error(formatDiagnostic(d));
+      log.error(`meta gen — requirements: ${errors.length} error(s), no file was written.`);
+      return 1;
+    }
+  }
 
   // ADR-0064 — skip rendering when the loaded model and every generator input match the last
   // successful run and every file it recorded exists. Nothing renders and nothing is written,

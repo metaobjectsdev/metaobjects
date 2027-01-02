@@ -1,0 +1,26 @@
+{
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_UNANSWERED",
+      "path": "Usable.Reach.SmallScreens",
+      "message": "is live, and nothing says what makes it true. Nest the claim that makes it true under it, with its implementedBy, or name the tool or the person that checks it in notes."
+    }
+  ],
+  "summary": {
+    "total": 3,
+    "functional": 0,
+    "architectural": 3,
+    "byStatus": {
+      "planned": 2,
+      "live": 1
+    },
+    "undecided": 1,
+    "deferredUntracked": 0,
+    "liveLinked": 0,
+    "verificationMeasured": false,
+    "untouchedStubs": 0,
+    "entitiesClaimed": 0,
+    "entitiesTotal": 0
+  }
+}

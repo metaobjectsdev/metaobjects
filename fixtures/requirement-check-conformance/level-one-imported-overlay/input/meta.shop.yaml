@@ -1,0 +1,38 @@
+metadata:
+  package: acme::shop
+  children:
+    - object.entity:
+        name: Order
+        children:
+          - field.uuid: { name: id }
+          - field.string: { name: reference }
+          - identity.primary: { name: pk, fields: [id] }
+
+    - requirement.functional:
+        name: Shop
+        level: 1
+        status: live
+        statement: Customers buy from the shop.
+        counterexample: A customer cannot place an order.
+        children:
+          - requirement.functional:
+              name: Sales
+              level: 2
+              status: live
+              statement: The shop takes orders and keeps them.
+              counterexample: An order is lost after it is placed.
+              children:
+                - requirement.functional:
+                    name: Orders
+                    level: 3
+                    status: live
+                    statement: Every order can be found again.
+                    counterexample: An order cannot be looked up.
+                    children:
+                      - requirement.functional:
+                          name: Recorded
+                          level: 4
+                          status: live
+                          statement: An order is recorded when it is placed.
+                          counterexample: A placed order has no row.
+                          implementedBy: [Order]

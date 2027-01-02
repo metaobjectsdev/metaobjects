@@ -1,0 +1,10 @@
+metadata:
+  package: acme::shop
+  children:
+    # This package is not listed: a live policy that nothing implements is refused as always.
+    - requirement.architectural:
+        name: Audited
+        status: live
+        statement: Every change can be traced to a person.
+        counterexample: A change with no name on it.
+        notes: The support team reads the log.

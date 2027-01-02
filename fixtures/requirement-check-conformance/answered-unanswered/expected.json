@@ -1,0 +1,38 @@
+{
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_UNANSWERED",
+      "path": "Usable.Reach.SmallScreens",
+      "message": "nobody has answered this default. Set status live with the claim that makes it true, or disposition deferred with a ticket, or, when it does not apply, disposition accepted with the reason in notes."
+    },
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_UNANSWERED",
+      "path": "Usable.Reach.SmallScreens.Tables",
+      "message": "nobody has answered this default. Set status live with the claim that makes it true, or disposition deferred with a ticket, or, when it does not apply, disposition accepted with the reason in notes."
+    },
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_UNANSWERED",
+      "path": "Usable.Reach.Languages",
+      "message": "nobody has answered this default. Set status live with the claim that makes it true, or disposition deferred with a ticket, or, when it does not apply, disposition accepted with the reason in notes."
+    }
+  ],
+  "summary": {
+    "total": 6,
+    "functional": 0,
+    "architectural": 6,
+    "byStatus": {
+      "planned": 5,
+      "partial": 1
+    },
+    "undecided": 3,
+    "deferredUntracked": 0,
+    "liveLinked": 0,
+    "verificationMeasured": false,
+    "untouchedStubs": 0,
+    "entitiesClaimed": 0,
+    "entitiesTotal": 0
+  }
+}

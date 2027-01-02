@@ -7,14 +7,16 @@
 // `--require-implementers`, the authoring lint on. Fixed defaults rather than the caller's
 // flags, so the generated site depends on the model alone and `verify --codegen` can hold it.
 
-import type { MetaData, RulesSettings } from "@metaobjectsdev/metadata";
+import type { MetaData } from "@metaobjectsdev/metadata";
 import { REQUIREMENT_STATUSES } from "@metaobjectsdev/metadata";
 import type { AdvisoryDiagnosticRow } from "./advisory.js";
 import {
   checkRequirements,
+  scanOptionsOf,
   scanRequirements,
   summariseRequirements,
   type Diagnostic,
+  type RequirementSettings,
   type RequirementSummary,
 } from "./requirement-check.js";
 import { lintRequirements } from "./requirement-lint.js";
@@ -111,7 +113,7 @@ export function requirementPayload(
     inCoverage: (fqn: string) => boolean;
     inLedger?: (fqn: string) => boolean;
     imported?: (fqn: string) => boolean;
-    rulesSettings?: Pick<RulesSettings, "requirementsMissing">;
+    rulesSettings?: RequirementSettings;
     files: readonly string[];
   },
 ): RequirementPayload | undefined {
@@ -120,9 +122,7 @@ export function requirementPayload(
     requireImplementers: false,
     ...(collection.inLedger !== undefined ? { inLedger: collection.inLedger } : {}),
     ...(collection.imported !== undefined ? { imported: collection.imported } : {}),
-    ...(collection.rulesSettings !== undefined
-      ? { requirementsMissing: collection.rulesSettings.requirementsMissing }
-      : {}),
+    ...(collection.rulesSettings !== undefined ? scanOptionsOf(collection.rulesSettings) : {}),
   });
   const s = summariseRequirements(root, scan);
   if (s === undefined) return undefined;

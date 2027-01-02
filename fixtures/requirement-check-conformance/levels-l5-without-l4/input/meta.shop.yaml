@@ -1,0 +1,53 @@
+metadata:
+  package: acme::shop
+  children:
+    # Level 5 directly under level 3. An architectural level 5 there is fine.
+    - requirement.functional:
+        name: Shop
+        level: 1
+        status: planned
+        statement: Customers buy from the shop.
+        counterexample: A customer cannot place an order.
+        children:
+          - requirement.functional:
+              name: Sales
+              level: 2
+              status: planned
+              statement: The shop takes orders and keeps them.
+              counterexample: An order is lost after it is placed.
+              children:
+                - requirement.functional:
+                    name: Orders
+                    level: 3
+                    status: planned
+                    statement: Every order can be found again.
+                    counterexample: An order cannot be looked up.
+                    children:
+                      - requirement.functional:
+                          name: ByReference
+                          level: 5
+                          status: planned
+                          statement: The reference is unique.
+                          counterexample: Two orders with one reference.
+
+    - requirement.architectural:
+        name: Security
+        level: 1
+        status: planned
+        statement: The shop protects the data it holds.
+        counterexample: A record read by someone with no claim to it.
+        children:
+          - requirement.architectural:
+              name: Passwords
+              level: 5
+              status: planned
+              statement: No password is stored as text.
+              counterexample: A password that can be read back.
+
+    # Level 5 at the root breaks two rules, and each is reported.
+    - requirement.functional:
+        name: Receipt
+        level: 5
+        status: planned
+        statement: The receipt is numbered.
+        counterexample: A receipt with no number.

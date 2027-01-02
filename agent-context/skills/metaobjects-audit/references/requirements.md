@@ -36,9 +36,6 @@ diagnostics on the stable `code`, never the message text.
 - Hierarchy is nesting: there is no `id` or `parent` attribute. A child must sit strictly below its
   parent (`level > parent level`). Levels MAY be skipped (L1 to L2 to L4 is legal); equal or
   re-ascending is `ERR_REQUIREMENT_LEVEL_NESTING`.
-- L4 and L5 grain checks (`ERR_REQUIREMENT_L4_NOT_OBJECT`, `ERR_REQUIREMENT_L5_NOT_MEMBER`) apply
-  to functional requirements only. The fix is usually to move the entry to the other level, not
-  to rewrite the ref.
 
 ### Behaviour targets
 
@@ -91,8 +88,11 @@ reviewer's check: behaviour that lands with no status change beside it is a find
 | `ERR_REQUIREMENT_BAD_LEVEL` | verify | `@level` is not an integer 1-5, or a functional requirement has none | error |
 | `ERR_REQUIREMENT_LEVEL_NESTING` | verify | a levelled child's level is at or above its parent's | error |
 | `ERR_REQUIREMENT_LINK_ABOVE_FLOOR` | verify | `@implementedBy` on a levelled node at L1-L3 (checks after it are skipped for that node) | error |
-| `ERR_REQUIREMENT_L4_NOT_OBJECT` | verify | a functional L4 names a member | error |
-| `ERR_REQUIREMENT_L5_NOT_MEMBER` | verify | a functional L5 names an object | error |
+| `ERR_REQUIREMENT_NO_LEVEL` | verify | `levels` is `required` and an architectural requirement of the project's own has no level | error |
+| `ERR_REQUIREMENT_NO_LEVEL_ONE` | verify | `levels` is `required` and a requirement of the project's own at L2-L5 is nested under no other | error |
+| `ERR_REQUIREMENT_L5_WITHOUT_L4` | verify | `levels` is `required` and a functional L5 of the project's own is not directly under an L4 | error |
+| `ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE` | verify | more functional level 1 requirements of the project's own than `levelOne` | error |
+| `ERR_REQUIREMENT_UNANSWERED` | verify | an architectural requirement at L3-L5, or with no level, in an `answered` package has no answer, or the ledger holds no requirement of a listed package | error |
 | `ERR_REQUIREMENT_DANGLING_REF` | verify | an `@implementedBy` ref does not resolve, on `live`/`partial`; or `@supersededBy` names no requirement in the ledger | error |
 | `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` | verify | a `live`/`partial` architectural requirement that may name the model names nothing | error |
 | `ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS` | loader | `@status: retired` with `@implementedBy` | error (load fails) |

@@ -1,0 +1,10 @@
+metadata:
+  package: shared::requirements::extra
+  children:
+    # Another package: only the exact name is asked.
+    - requirement.architectural:
+        name: Colour
+        level: 3
+        status: planned
+        statement: Nothing is told by colour alone.
+        counterexample: A red and a green dot.

@@ -84,8 +84,13 @@ public final class DependencySet {
 
     /** Construct a dependency set marking the named packages as imported (primarily for tests). */
     public static DependencySet ofImportedPackages(Set<String> importedPackages) {
+        return ofImportedPackages(importedPackages, List.of());
+    }
+
+    /** {@link #ofImportedPackages(Set)}, with the {@code requirements.inherit} patterns of the project. */
+    public static DependencySet ofImportedPackages(Set<String> importedPackages, List<String> requirementsInherit) {
         if (importedPackages == null || importedPackages.isEmpty()) return EMPTY;
-        return new DependencySet(List.of(), List.of(), List.of(), null, List.of(), importedPackages);
+        return new DependencySet(List.of(), List.of(), List.of(), null, requirementsInherit, importedPackages);
     }
 
     /**

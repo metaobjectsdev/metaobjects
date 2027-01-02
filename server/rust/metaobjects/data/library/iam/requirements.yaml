@@ -15,11 +15,11 @@
 #   The functional tree roots at L2, not L1. L1 is the adopter's SOLUTION, and a library
 #   is by definition a segment of someone else's. Architectural claims ship flat.
 #
-# HIERARCHY IS NESTING, and the L4/L5 split is grain. The concerns are CHILDREN of the L2
-# rather than its siblings, and an L4 names the OBJECT it is about while the field that
-# carries it hangs off it as an L5 child. Written flat, the L2 claims nothing in its whole
-# subtree; written at L4, a field reference is ERR_REQUIREMENT_L4_NOT_OBJECT. Both shipped
-# here until the standalone verify gate existed (`cli/test/shipped-library-verify.test.ts`).
+# HIERARCHY IS NESTING. The concerns are CHILDREN of the L2 rather than its siblings: written
+# flat, the L2 claims nothing in its whole subtree, which the standalone verify gate reports
+# (`cli/test/shipped-library-verify.test.ts`). An L4 says WHAT the library does, and an L5
+# under it says HOW. Here the L4 names the object and the L5 the field that carries it; that is
+# this file's own choice, not a rule.
 metadata:
   package: metaobjects::iam
   children:

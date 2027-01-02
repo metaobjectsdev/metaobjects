@@ -2,6 +2,8 @@ package com.metaobjects.mojo;
 
 import com.metaobjects.MetaDataException;
 import com.metaobjects.config.Dependencies;
+import com.metaobjects.config.NeutralConfig;
+import com.metaobjects.config.RulesSettings;
 import com.metaobjects.generator.Generator;
 import com.metaobjects.generator.GeneratorBase;
 import com.metaobjects.generator.GeneratorSuite;
@@ -9,7 +11,9 @@ import com.metaobjects.generator.util.GeneratedFileWriter;
 import com.metaobjects.generator.util.HashManifest;
 import com.metaobjects.generator.util.OrphanSweep;
 import com.metaobjects.loader.MetaDataLoader;
+import com.metaobjects.requirement.RequirementCheck;
 import org.apache.maven.model.Resource;
+import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
@@ -83,6 +87,32 @@ public class MetaDataGeneratorMojo extends AbstractMetaDataMojo
 
     /** How this goal is named in a message telling the adopter what to run. */
     static final String OWNER = "mvn metaobjects:generate";
+
+    /**
+     * ADR-0057 Amendment 3: with a requirement setting on ({@code verify.requirements.levels},
+     * {@code levelOne} or {@code answered}), fail the goal on any requirement error, before
+     * anything is rendered or written. The WHOLE model is checked, whatever {@link #entities}
+     * names. Whether a live requirement's test has passed is {@code verify}'s question: no test
+     * can have run on code that is not generated yet.
+     */
+    @Override
+    protected void refuseBeforeGenerating( MetaDataLoader loader ) throws MojoFailureException {
+        RulesSettings settings = resolveProjectConfig( getSourceDir() ).map( NeutralConfig::getRulesSettings )
+                .orElse( RulesSettings.DEFAULT );
+        if ( !settings.refusesBeforeGenerating() ) return;
+        RequirementCheck.Scan scan = RequirementCheck.scan( loader.getRoot(),
+                RequirementCheck.Options.of( settings, false, null, false ) );
+        int errors = 0;
+        for ( RequirementCheck.Diagnostic d : RequirementCheck.check( loader.getRoot(), scan ) ) {
+            if ( d.severity() != RequirementCheck.Severity.ERROR ) continue;
+            errors++;
+            getLog().error( RequirementCheck.formatDiagnostic( d ) );
+        }
+        if ( errors > 0 ) {
+            throw new MojoFailureException( "metaobjects:generate — requirements: " + errors
+                    + " error(s), no file was written." );
+        }
+    }
 
     @Override
     protected void executeGenerators(MetaDataLoader loader, List<Generator> generatorImpls) {

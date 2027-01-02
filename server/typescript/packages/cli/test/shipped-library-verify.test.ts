@@ -3,7 +3,7 @@
 // This is the gate the library's own ledger is held to, and it is separate from the
 // load test in `metadata/test/library-load.test.ts` for one reason: loading clean and
 // VERIFYING clean are different claims. A library whose requirements load fine can
-// still ship `ERR_REQUIREMENT_L4_NOT_OBJECT` — and it did, in both libraries, until
+// still ship an error of the requirement gate — and both libraries did, until
 // this test existed. Every adopter who opts in runs `meta verify` over metadata they
 // did not write and cannot fix, so a finding here is a finding in every adopter's
 // build.

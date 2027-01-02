@@ -1,24 +1,11 @@
 {
-  "diagnostics": [
-    {
-      "severity": "error",
-      "code": "ERR_REQUIREMENT_L5_NOT_MEMBER",
-      "path": "Recorded",
-      "message": "L5 references a member (field, view or identity); 'Order' names an object. Move it to its L4 parent."
-    },
-    {
-      "severity": "error",
-      "code": "ERR_REQUIREMENT_L5_NOT_MEMBER",
-      "path": "Refunded",
-      "message": "L5 references a member (field, view or identity); 'Refund' names an object. Move it to its L4 parent."
-    }
-  ],
+  "diagnostics": [],
   "summary": {
-    "total": 2,
-    "functional": 2,
+    "total": 1,
+    "functional": 1,
     "architectural": 0,
     "byStatus": {
-      "live": 2
+      "live": 1
     },
     "undecided": 0,
     "deferredUntracked": 0,

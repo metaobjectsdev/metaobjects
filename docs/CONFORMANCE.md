@@ -69,7 +69,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/field-lint-conformance/`](../fixtures/field-lint-conformance/) (the `verify` field authoring lint; the unlinked-copy rules are TypeScript-only and tested in `cli/test/verify-field-lint.test.ts`) | 15 |
 | [`fixtures/model-lint-conformance/`](../fixtures/model-lint-conformance/) (the `verify` overlay, node-name and deprecated-reference authoring lints) | 17 |
 | [`fixtures/hidden-field-writable-conformance/`](../fixtures/hidden-field-writable-conformance/) (the `verify` `WARN_HIDDEN_FIELD_WRITABLE` advisory for `view.hidden` fields accepted on write) | 5 cases |
-| [`fixtures/requirement-check-conformance/`](../fixtures/requirement-check-conformance/) (the `verify` requirement gate, ADR-0057) | 67 cases |
+| [`fixtures/requirement-check-conformance/`](../fixtures/requirement-check-conformance/) (the `verify` requirement gate, ADR-0057) | 84 cases |
 | [`fixtures/requirement-test-identity-conformance/`](../fixtures/requirement-test-identity-conformance/) (the identity, skip state and digest of each generated requirement test, and the filter seam, ADR-0057) | 27 cases |
 | [`fixtures/security-tests-conformance/`](../fixtures/security-tests-conformance/) (the generated HTTP security test plan: routes, derived/declared permissions, 401/403/granted cases, `limit_too_large` ceiling and route inventory, ADR-0066 Amendment 1) | 5 cases |
 | [`fixtures/rules-check-conformance/`](../fixtures/rules-check-conformance/) (the `verify` business-rules gate, ADR-0066) | 17 cases |
@@ -143,7 +143,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `registry-conformance/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `renamed-from-check-conformance/` | all 13 | all 13 | all 13 | all 13 | all 13 | all 13 |
 | `render-conformance/` | all 48 | all 48 | all 48 | 45 of 48 | all 48 | 45 of 48 |
-| `requirement-check-conformance/` | all 67 | all 67 | all 67 | all 67 | all 67 | all 67 |
+| `requirement-check-conformance/` | all 84 | all 84 | all 84 | all 84 | all 84 | all 84 |
 | `requirement-test-identity-conformance/` | all 27 | all 27 | all 27 | all 27 | all 27 | all 27 |
 | `response-verify-conformance/` | all 7 | all 7 | all 7 | all 7 | all 7 | all 7 |
 | `rules-check-conformance/` | all 17 | all 17 | all 17 | all 17 | all 17 | all 17 |
@@ -977,11 +977,11 @@ own those two functions),
 `server/python/tests/unit/test_fr016_source_name_and_kind_aliases.py` (same split), and
 `server/rust/metaobjects/tests/naming_conformance.rs`.
 
-### `fixtures/requirement-check-conformance/` (67 cases)
+### `fixtures/requirement-check-conformance/` (84 cases)
 
-All 67 cases → [features/requirements.md](features/requirements.md) ("The gate in every
+All 84 cases → [features/requirements.md](features/requirements.md) ("The gate in every
 port"). Each case is a directory: `input/` metadata, an optional `options.json`
-(`libraries`, `providers`, `requireImplementers`, `requireVerified`, `results`, `verify`) and an
+(`libraries`, `providers`, `requireImplementers`, `requireVerified`, `results`, `imported`, `verify`) and an
 `expected.json` holding the gate's diagnostics
 (severity, code, requirement path, message text) and the ledger summary, or `null` for a
 model with no requirement. The expectations are written from the TypeScript reference and

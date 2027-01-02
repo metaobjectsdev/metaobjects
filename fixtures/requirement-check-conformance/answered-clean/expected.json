@@ -1,0 +1,20 @@
+{
+  "diagnostics": [],
+  "summary": {
+    "total": 7,
+    "functional": 0,
+    "architectural": 7,
+    "byStatus": {
+      "planned": 4,
+      "live": 2,
+      "retired": 1
+    },
+    "undecided": 0,
+    "deferredUntracked": 0,
+    "liveLinked": 1,
+    "verificationMeasured": false,
+    "untouchedStubs": 0,
+    "entitiesClaimed": 1,
+    "entitiesTotal": 1
+  }
+}

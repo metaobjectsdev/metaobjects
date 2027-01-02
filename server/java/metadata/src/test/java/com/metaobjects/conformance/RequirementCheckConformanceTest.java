@@ -8,6 +8,7 @@ import com.metaobjects.MetaData;
 import com.metaobjects.MetaRoot;
 import com.metaobjects.attr.IntAttribute;
 import com.metaobjects.attr.StringAttribute;
+import com.metaobjects.config.DependencySet;
 import com.metaobjects.config.NeutralConfig;
 import com.metaobjects.config.RulesSettings;
 import com.metaobjects.library.LibrarySources;
@@ -38,6 +39,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -64,13 +66,14 @@ public class RequirementCheckConformanceTest {
 
     /** The whole of {@code options.json}: a key outside this list is refused, not ignored. */
     private static final List<String> OPTION_KEYS = List.of(
-        "libraries", "providers", "requireImplementers", "results", "requireVerified", "verify");
+        "libraries", "providers", "requireImplementers", "results", "requireVerified", "verify", "imported");
 
     /** A case whose {@code input/} must be, file for file, another case's. */
     private static final Map<String, String> SAME_INPUT_AS = Map.of(
         "require-implementers", "nothing-implements-subtree",
         "results-require-verified", "results-failed-skipped-missing",
-        "results-verified-config-required", "results-failed-skipped-missing");
+        "results-verified-config-required", "results-failed-skipped-missing",
+        "level-one-exact", "level-one-too-many");
 
     public static final class EstateNode extends MetaData {
         public EstateNode(String type, String subType, String name) {
@@ -161,6 +164,7 @@ public class RequirementCheckConformanceTest {
         List<String> libraries = new ArrayList<>();
         List<String> providerIds = new ArrayList<>();
         List<String> resultFiles = new ArrayList<>();
+        List<String> imported = new ArrayList<>();
         boolean requireImplementers = false;
         boolean requireVerified = false;
         RulesSettings settings = RulesSettings.DEFAULT;
@@ -178,6 +182,9 @@ public class RequirementCheckConformanceTest {
             }
             if (options.has("results")) {
                 for (JsonElement r : options.getAsJsonArray("results")) resultFiles.add(r.getAsString());
+            }
+            if (options.has("imported")) {
+                for (JsonElement p : options.getAsJsonArray("imported")) imported.add(p.getAsString());
             }
             if (options.has("requireImplementers")) {
                 assertTrue(optionsFile + ": 'requireImplementers' must be a boolean",
@@ -222,13 +229,18 @@ public class RequirementCheckConformanceTest {
 
         // Step 2: no scope predicate, no forced coverage answer.
         MetaRoot root = loader.getRoot();
+        // `imported` packages are a dependency's, and the project inherits their requirements.
+        if (!imported.isEmpty()) {
+            root.setDependencySet(DependencySet.ofImportedPackages(Set.copyOf(imported),
+                imported.stream().map(p -> p + "::**").toList()));
+        }
         Map<String, RequirementResults.Outcome> testResults = resultFiles.isEmpty()
             ? null
             : RequirementResults.readJUnitResults(resultFiles, dir);
         boolean effectiveRequireVerified = requireVerified
             || settings.requirementsVerified() == RulesSettings.RequirementsVerified.REQUIRED;
-        RequirementCheck.Scan scan = RequirementCheck.scan(root, new RequirementCheck.Options(
-            null, requireImplementers, settings.requirementsMissing(), testResults, effectiveRequireVerified));
+        RequirementCheck.Scan scan = RequirementCheck.scan(root, RequirementCheck.Options.of(
+            settings, requireImplementers, testResults, effectiveRequireVerified));
 
         // Step 3: compare.
         assertEquals(name, multiset(expected.getAsJsonArray("diagnostics")), actualRows(RequirementCheck.check(root, scan)));

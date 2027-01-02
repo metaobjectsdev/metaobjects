@@ -34,7 +34,7 @@ export class MetaRequirement extends MetaData {
     return this.subType === REQUIREMENT_SUBTYPE_ARCHITECTURAL;
   }
 
-  /** 1 solution · 2 segment · 3 service · 4 object · 5 member. Required on a
+  /** 1 solution · 2 segment · 3 service · 4 what it does · 5 how it does it. Required on a
    *  functional requirement. OPTIONAL on an architectural one, where absent
    *  means the original flat, object-independent form and present means it
    *  sits in a levelled tree (a quality taxonomy over non-functional claims). */

@@ -1,0 +1,45 @@
+metadata:
+  package: shared::requirements
+  children:
+    # No level and no answer: refused.
+    - requirement.architectural:
+        name: Backups
+        status: planned
+        statement: Every stored record can be brought back.
+        counterexample: A record lost with a broken disk.
+    # Answered: the notes name who checks it, so nothing has to implement it.
+    - requirement.architectural:
+        name: Contrast
+        status: live
+        statement: Every text can be told from its background.
+        counterexample: Grey text on grey.
+        notes: The layout test measures every page.
+    # An answer, and a link that names nothing is still an error.
+    - requirement.architectural:
+        name: Timestamps
+        status: live
+        statement: Every record says when it changed.
+        counterexample: A record nobody can date.
+        implementedBy: [Ghost]
+    # Levels 1 and 2 are headings and are not asked.
+    - requirement.architectural:
+        name: Usable
+        level: 1
+        status: planned
+        statement: Everybody can use the application.
+        counterexample: Somebody who cannot.
+        children:
+          - requirement.architectural:
+              name: Reach
+              level: 2
+              status: planned
+              statement: The application fits the person and the screen.
+              counterexample: A screen that cuts the text off.
+              children:
+                - requirement.architectural:
+                    name: Tables
+                    level: 4
+                    status: live
+                    statement: Every table can be read on a small screen.
+                    counterexample: A column nobody can reach.
+                    notes: The layout test opens every table at 360 pixels.

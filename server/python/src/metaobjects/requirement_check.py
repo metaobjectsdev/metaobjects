@@ -24,20 +24,25 @@ conditions, their order and their message text. The shared corpus is
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable, cast
+from typing import TYPE_CHECKING, Any, Callable, cast
 
+from metaobjects.documentation import DOC_ATTR_NOTES
 from metaobjects.library import library_packages
 from metaobjects.meta.core.renames.renamed_from import former_name_hints
 from metaobjects.meta.core.requirement.meta_requirement import MetaRequirement
 from metaobjects.meta.core.requirement.requirement_constants import (
+    REQUIREMENT_DISPOSITION_ACCEPTED,
     REQUIREMENT_DISPOSITION_DEFERRED,
     REQUIREMENT_LEVEL_MEMBER,
+    REQUIREMENT_LEVEL_SERVICE,
+    REQUIREMENT_LEVEL_SOLUTION,
     REQUIREMENT_LINK_FLOOR_LEVEL,
     REQUIREMENT_MAX_LEVEL,
     REQUIREMENT_MIN_LEVEL,
     REQUIREMENT_STATUSES,
     REQUIREMENT_STATUSES_REQUIRING_LIVE_NODES,
     REQUIREMENT_STATUS_LIVE,
+    REQUIREMENT_STATUS_RETIRED,
     REQUIREMENT_SUBTYPE_ARCHITECTURAL,
     REQUIREMENT_SUBTYPE_FUNCTIONAL,
 )
@@ -61,6 +66,7 @@ from metaobjects.shared.separators import PACKAGE_SEP
 
 if TYPE_CHECKING:
     from metaobjects.codegen.requirement_walk import RequirementTestIdentity
+    from metaobjects.rules_settings import RulesSettings
 
 SEVERITY_ERROR = "error"
 SEVERITY_WARN = "warn"
@@ -69,8 +75,11 @@ ERR_REQUIREMENT_LINK_ABOVE_FLOOR = "ERR_REQUIREMENT_LINK_ABOVE_FLOOR"
 ERR_REQUIREMENT_DANGLING_REF = "ERR_REQUIREMENT_DANGLING_REF"
 ERR_REQUIREMENT_BAD_LEVEL = "ERR_REQUIREMENT_BAD_LEVEL"
 ERR_REQUIREMENT_LEVEL_NESTING = "ERR_REQUIREMENT_LEVEL_NESTING"
-ERR_REQUIREMENT_L4_NOT_OBJECT = "ERR_REQUIREMENT_L4_NOT_OBJECT"
-ERR_REQUIREMENT_L5_NOT_MEMBER = "ERR_REQUIREMENT_L5_NOT_MEMBER"
+ERR_REQUIREMENT_NO_LEVEL = "ERR_REQUIREMENT_NO_LEVEL"
+ERR_REQUIREMENT_NO_LEVEL_ONE = "ERR_REQUIREMENT_NO_LEVEL_ONE"
+ERR_REQUIREMENT_L5_WITHOUT_L4 = "ERR_REQUIREMENT_L5_WITHOUT_L4"
+ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE = "ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE"
+ERR_REQUIREMENT_UNANSWERED = "ERR_REQUIREMENT_UNANSWERED"
 ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS = "ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS"
 WARN_REQUIREMENT_OBJECT_UNCLAIMED = "WARN_REQUIREMENT_OBJECT_UNCLAIMED"
 WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE = "WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE"
@@ -170,6 +179,18 @@ class RequirementScan:
     require_verified: bool = False
     #: Per-requirement verification state, keyed by ``id(req)``.
     verification_by_req: dict[int, RequirementVerificationState] = field(default_factory=dict)
+    #: ``verify.requirements.levels``: ``required`` refuses a requirement of the project's own
+    #: that has no place in the tree.
+    levels: str = "optional"
+    #: ``verify.requirements.levelOne``: how many functional level 1s the project has of its
+    #: own. ``None`` counts nothing.
+    level_one: int | None = None
+    #: ``verify.requirements.answered``: the packages whose non-functional requirements with no
+    #: level, or at level 3 or deeper, each need an answer.
+    answered: tuple[str, ...] = ()
+    #: The requirements that are the PROJECT's (``id(req)``): not a shipped library's and not
+    #: a dependency's. The level settings look at these only.
+    project_owned: frozenset[int] = frozenset()
 
 
 def effective_package(req: MetaRequirement) -> str:
@@ -331,6 +352,118 @@ def _subtree_has_typed_link(req: MetaRequirement, estate_links: dict[int, int]) 
     return False
 
 
+def _place_errors(req: MetaRequirement) -> list[tuple[str, str]]:
+    """What ``verify.requirements.levels: required`` refuses about one requirement, as
+    ``(code, message)``. A requirement with no level has nothing to place, so it gets that one
+    error; a functional one already has ``ERR_REQUIREMENT_BAD_LEVEL`` for it, as has a level
+    outside 1 to 5. Nesting is checked on every run, so only the top entry is asked for the
+    level 1 above it."""
+    level = req.level()
+    if level is None:
+        if req.sub_type == REQUIREMENT_SUBTYPE_FUNCTIONAL:
+            return []
+        return [(
+            ERR_REQUIREMENT_NO_LEVEL,
+            'has no level. This project sets verify.requirements.levels to "required": nest it under '
+            "the quality it belongs to and give it a level below its parent.",
+        )]
+    if level < REQUIREMENT_MIN_LEVEL or level > REQUIREMENT_MAX_LEVEL:
+        return []
+
+    out: list[tuple[str, str]] = []
+    parent = req.parent if req.parent is not None and req.parent.type == TYPE_REQUIREMENT else None
+    if parent is None and level > REQUIREMENT_LEVEL_SOLUTION:
+        out.append((
+            ERR_REQUIREMENT_NO_LEVEL_ONE,
+            f"is level {level} and has no parent. Nest it under the level "
+            f"{REQUIREMENT_LEVEL_SOLUTION} it belongs to.",
+        ))
+    if (
+        req.sub_type == REQUIREMENT_SUBTYPE_FUNCTIONAL
+        and level == REQUIREMENT_LEVEL_MEMBER
+        and (parent is None or cast(MetaRequirement, parent).level() != REQUIREMENT_LINK_FLOOR_LEVEL)
+    ):
+        out.append((
+            ERR_REQUIREMENT_L5_WITHOUT_L4,
+            "says how something works, but no level 4 above it says what. Nest it under the level 4 it "
+            "explains, or make it level 4 if it is a feature of its own.",
+        ))
+    return out
+
+
+def _unanswered_message(req: MetaRequirement, estate_links: dict[int, int]) -> str | None:
+    """Why a default from a package in ``verify.requirements.answered`` has no answer yet, or
+    ``None`` when it has one. It reads THAT there is an answer, never whether the answer is
+    true. ``deferred`` is an answer (an untracked one keeps its own warning), and so is
+    ``retired``."""
+    # ADR-0039: resolving — a requirement may take its notes through `extends`.
+    notes = req.get_meta_attr(DOC_ATTR_NOTES)
+    has_notes = isinstance(notes, str) and notes.strip() != ""
+    if req.has_outstanding_work():
+        disposition = req.disposition()
+        if disposition is None:
+            return (
+                "nobody has answered this default. Set status live with the claim that makes it true, or "
+                "disposition deferred with a ticket, or, when it does not apply, disposition accepted with the "
+                "reason in notes."
+            )
+        if disposition == REQUIREMENT_DISPOSITION_ACCEPTED and not has_notes:
+            return (
+                "is accepted without a reason. Say in notes why this default does not apply here, or why the "
+                "gap stays open."
+            )
+        return None
+    if (
+        req.status() == REQUIREMENT_STATUS_LIVE
+        and not has_notes
+        and not _subtree_has_typed_link(req, estate_links)
+    ):
+        return (
+            "is live, and nothing says what makes it true. Nest the claim that makes it true under it, with "
+            "its implementedBy, or name the tool or the person that checks it in notes."
+        )
+    return None
+
+
+def _ledger_errors(scan: RequirementScan) -> list[Diagnostic]:
+    """The two findings about the ledger as a whole, which name no one requirement."""
+    out: list[Diagnostic] = []
+    packages = {effective_package(a.node) for a in scan.addressed}
+    for pkg in dict.fromkeys(scan.answered):
+        if pkg in packages:
+            continue
+        out.append(
+            Diagnostic(
+                SEVERITY_ERROR,
+                ERR_REQUIREMENT_UNANSWERED,
+                f"verify.requirements.answered lists package '{pkg}', and this project's ledger holds no "
+                "requirement of it. Check the name and that the package is loaded; a dependency's package "
+                "must also be named in requirements.inherit.",
+            )
+        )
+    if scan.level_one is not None:
+        level_ones = sorted(
+            a.path
+            for a in scan.addressed
+            if id(a.node) in scan.project_owned
+            and a.node.sub_type == REQUIREMENT_SUBTYPE_FUNCTIONAL
+            and a.node.level() == REQUIREMENT_LEVEL_SOLUTION
+            and a.node.status() != REQUIREMENT_STATUS_RETIRED
+        )
+        if len(level_ones) > scan.level_one:
+            out.append(
+                Diagnostic(
+                    SEVERITY_ERROR,
+                    ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE,
+                    f"{len(level_ones)} functional requirements at level {REQUIREMENT_LEVEL_SOLUTION}, and this "
+                    f"project declares {scan.level_one} (verify.requirements.levelOne): {', '.join(level_ones)}. "
+                    "Move what belongs under another one to level 2, "
+                    "or raise the number if the application has more.",
+                )
+            )
+    return out
+
+
 def _is_cleanly_linked(root: MetaData, req: MetaRequirement, estate_links: dict[int, int]) -> bool:
     refs = req.implemented_by()
     if not refs and estate_links.get(id(req), 0) == 0:
@@ -470,25 +603,21 @@ def _verification_states(
     }
 
 
-def _project_authored_requirements(
-    addressed: list[AddressedRequirement], imported: Callable[[str], bool] | None = None
+def _is_project_owned(
+    item: AddressedRequirement, lib_pkgs: frozenset[str], imported: Callable[[str], bool] | None
 ) -> bool:
-    """Did the ADOPTER author any of these requirements? (FR-043 §5.4.)
+    """Did the ADOPTER author this requirement? (FR-043 §5.4.) Object coverage is measured
+    when any requirement is the adopter's, and the level settings look at the adopter's only.
 
     Provenance is the library's declared PACKAGE, a manifest fact; a node's source id
     differs between a checkout and an installed wheel. An adopter OVERLAYING a library
     requirement stays in the library's package and is deliberately not authoring one.
     FR-023: a dependency's requirement, inherited or not, is the publisher's design for
     the same reason, and cannot switch coverage on either."""
-    lib_pkgs = library_packages()
-    for item in addressed:
-        pkg = effective_package(item.node)
-        if pkg in lib_pkgs:
-            continue
-        if imported is not None and imported(requirement_fqn(pkg, item.path)):
-            continue
-        return True
-    return False
+    pkg = effective_package(item.node)
+    return pkg not in lib_pkgs and not (
+        imported is not None and imported(requirement_fqn(pkg, item.path))
+    )
 
 
 def requirement_fqn(pkg: str, path: str) -> str:
@@ -532,6 +661,9 @@ def scan_requirements(
     require_verified: bool = False,
     in_ledger: Callable[[str], bool] | None = None,
     imported: Callable[[str], bool] | None = None,
+    levels: str = "optional",
+    level_one: int | None = None,
+    answered: tuple[str, ...] = (),
 ) -> RequirementScan:
     """Compute, once, what the gate and the summary both read.
 
@@ -549,6 +681,10 @@ def scan_requirements(
         for a in collect_addressed_requirements(root)
         if in_ledger is None or in_ledger(requirement_fqn(effective_package(a.node), a.path))
     ]
+    lib_pkgs = library_packages()
+    project_owned = frozenset(
+        id(a.node) for a in addressed if _is_project_owned(a, lib_pkgs, imported)
+    )
     estate_links = _collect_estate_typed_link_counts(root)
     verification_by_req = (
         {} if test_results is None else _verification_states(root, addressed, test_results)
@@ -559,7 +695,7 @@ def scan_requirements(
         measure_coverage=(
             measure_coverage
             if measure_coverage is not None
-            else _project_authored_requirements(addressed, imported)
+            else bool(project_owned)
         ),
         require_implementers=require_implementers,
         coverable=coverable,
@@ -568,6 +704,32 @@ def scan_requirements(
         test_results=test_results,
         require_verified=require_verified,
         verification_by_req=verification_by_req,
+        levels=levels,
+        level_one=level_one,
+        answered=answered,
+        project_owned=project_owned,
+    )
+
+
+def scan_settings_of(settings: RulesSettings) -> dict[str, Any]:
+    """The :func:`scan_requirements` arguments a project's settings decide, as ``verify`` and
+    ``gen`` both pass them on. One place, so a new setting reaches both."""
+    return {
+        "requirements_missing": settings.requirements_missing,
+        "levels": settings.requirements_levels,
+        "level_one": settings.requirements_level_one,
+        "answered": settings.requirements_answered,
+    }
+
+
+def refuses_before_generating(settings: RulesSettings) -> bool:
+    """Has the project switched on any of ``levels``, ``levelOne`` or ``answered``? Then code
+    generation writes nothing while the requirement gate reports an error (ADR-0057
+    Amendment 3)."""
+    return (
+        settings.requirements_levels == "required"
+        or settings.requirements_level_one is not None
+        or bool(settings.requirements_answered)
     )
 
 
@@ -635,6 +797,9 @@ def check_requirements(root: MetaData, scan: RequirementScan | None = None) -> l
                     '"verify": { "requirements": { "missing": "off" } } in .metaobjects/config.json.',
                 )
             )
+    # Before the early return: a listed package that is not in the ledger is refused, and never
+    # read as "nothing to answer", above all when no requirement loaded at all.
+    out.extend(_ledger_errors(scan))
     if not scan.addressed:
         return out  # opt-in by declaration — no requirements, nothing more to say
 
@@ -656,7 +821,7 @@ def check_requirements(root: MetaData, scan: RequirementScan | None = None) -> l
                         ERR_REQUIREMENT_BAD_LEVEL,
                         f"level must be an integer {REQUIREMENT_MIN_LEVEL}-{REQUIREMENT_MAX_LEVEL} "
                         f"(got {'undefined' if level is None else level}). "
-                        "L1 solution, L2 segment (app/library), L3 service, L4 object, L5 member."
+                        "L1 solution, L2 segment (app/library), L3 service, L4 what it does, L5 how it does it."
                         + (
                             " On an architectural requirement the level is optional — omit it for a flat policy."
                             if architectural
@@ -680,14 +845,31 @@ def check_requirements(root: MetaData, scan: RequirementScan | None = None) -> l
                         )
                     )
 
+        # -- a place in the tree (verify.requirements.levels: required)
+        if scan.levels == "required" and id(req) in scan.project_owned:
+            out.extend(
+                Diagnostic(SEVERITY_ERROR, code, message, req_path)
+                for code, message in _place_errors(req)
+            )
+
+        # -- an answer to every default (verify.requirements.answered)
+        if (
+            architectural
+            and (level is None or level >= REQUIREMENT_LEVEL_SERVICE)
+            and effective_package(req) in scan.answered
+        ):
+            unanswered = _unanswered_message(req, scan.estate_links)
+            if unanswered is not None:
+                out.append(Diagnostic(SEVERITY_ERROR, ERR_REQUIREMENT_UNANSWERED, unanswered, req_path))
+
         # -- the link boundary
         if refs and not req.may_reference_model():
             out.append(
                 Diagnostic(
                     SEVERITY_ERROR,
                     ERR_REQUIREMENT_LINK_ABOVE_FLOOR,
-                    f"'implementedBy' is legal at L{REQUIREMENT_LINK_FLOOR_LEVEL} (object) and "
-                    f"L{REQUIREMENT_MAX_LEVEL} (member) only. L1-L3 are organisational and never reference "
+                    f"'implementedBy' is legal at L{REQUIREMENT_LINK_FLOOR_LEVEL} and "
+                    f"L{REQUIREMENT_MAX_LEVEL} only. L1-L3 are organisational and never reference "
                     f"the model — move the links to a nested L{REQUIREMENT_LINK_FLOOR_LEVEL} child.",
                     req_path,
                 )
@@ -699,32 +881,6 @@ def check_requirements(root: MetaData, scan: RequirementScan | None = None) -> l
             referrer_pkg = effective_package(req)
             node = resolve_claim_target(root, owner, referrer_pkg)
             is_object_ref = not path
-
-            # GRAIN stays functional-only DELIBERATELY: on a levelled architectural
-            # requirement the upper tiers are a quality taxonomy, and a policy whose claim
-            # set legitimately mixes grains must not be forced to split by grain.
-            if not architectural and level == REQUIREMENT_LINK_FLOOR_LEVEL and not is_object_ref:
-                out.append(
-                    Diagnostic(
-                        SEVERITY_ERROR,
-                        ERR_REQUIREMENT_L4_NOT_OBJECT,
-                        f"L{REQUIREMENT_LINK_FLOOR_LEVEL} references an object; '{ref}' names a member. "
-                        f"Move it to a nested L{REQUIREMENT_LEVEL_MEMBER} child, or reference the object itself.",
-                        req_path,
-                    )
-                )
-                continue
-            if not architectural and level == REQUIREMENT_LEVEL_MEMBER and is_object_ref:
-                out.append(
-                    Diagnostic(
-                        SEVERITY_ERROR,
-                        ERR_REQUIREMENT_L5_NOT_MEMBER,
-                        f"L{REQUIREMENT_LEVEL_MEMBER} references a member (field, view or identity); "
-                        f"'{ref}' names an object. Move it to its L{REQUIREMENT_LINK_FLOOR_LEVEL} parent.",
-                        req_path,
-                    )
-                )
-                continue
 
             resolved = node is not None and (is_object_ref or resolve_member(node, path) is not None)
             if not resolved and req.requires_live_nodes():
@@ -763,9 +919,16 @@ def check_requirements(root: MetaData, scan: RequirementScan | None = None) -> l
         # -- architectural universality, v1: claim-set arithmetic. Two structural
         # exemptions: `planned` (supposed to be applied to nothing), and an
         # ORGANISATIONAL node of a levelled tree (may_reference_model() is false there).
+        # And in a package `verify.requirements.answered` lists, the answer decides.
         status = req.status()
         live = status is not None and status in REQUIREMENT_STATUSES_REQUIRING_LIVE_NODES
-        if architectural and live and not req.implemented_by() and req.may_reference_model():
+        if (
+            architectural
+            and live
+            and not req.implemented_by()
+            and req.may_reference_model()
+            and effective_package(req) not in scan.answered
+        ):
             out.append(
                 Diagnostic(
                     SEVERITY_ERROR,

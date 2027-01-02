@@ -30,6 +30,7 @@ const OPTION_KEYS: &[&str] = &[
     "requireImplementers",
     "results",
     "requireVerified",
+    "imported",
     "verify",
 ];
 
@@ -40,6 +41,7 @@ const SAME_INPUT_AS: &[(&str, &str)] = &[
         "results-verified-config-required",
         "results-failed-skipped-missing",
     ),
+    ("level-one-exact", "level-one-too-many"),
 ];
 
 fn corpus() -> PathBuf {
@@ -289,6 +291,17 @@ fn all_requirement_check_conformance_cases_match() {
             .and_then(Value::as_array)
             .map(|a| a.iter().map(|v| v.as_str().unwrap().to_string()).collect())
             .unwrap_or_default();
+        let imported_packages: Vec<String> = opts_obj
+            .get("imported")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().map(|v| v.as_str().unwrap().to_string()).collect())
+            .unwrap_or_default();
+        let imported = |fqn: &str| {
+            imported_packages.iter().any(|p| {
+                fqn.strip_prefix(p.as_str())
+                    .is_some_and(|r| r.starts_with("::"))
+            })
+        };
         let require_implementers = opts_obj
             .get("requireImplementers")
             .map(|v| v.as_bool().expect("requireImplementers must be bool"))
@@ -346,13 +359,11 @@ fn all_requirement_check_conformance_cases_match() {
             &loaded.tree,
             loaded.root,
             &RequirementScanOptions {
-                measure_coverage: None,
                 require_implementers,
-                requirements_missing: settings.requirements_missing,
                 test_results: test_results.as_ref(),
                 require_verified,
-                in_ledger: None,
-                imported: None,
+                imported: Some(&imported),
+                ..RequirementScanOptions::of(&settings)
             },
         );
         let actual_diags: Vec<Value> = check_requirements(&loaded.tree, loaded.root, &scan, None)

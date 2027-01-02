@@ -582,6 +582,17 @@ fn cmd_gen(
             }
             Ok(0)
         }
+        Err(RunError::Requirements(errors)) => {
+            for d in &errors {
+                let _ = writeln!(err, "{d}");
+            }
+            let _ = writeln!(
+                err,
+                "{TOOL} gen — requirements: {} error(s), no file was written.",
+                errors.len()
+            );
+            Ok(1)
+        }
         Err(e) => {
             let _ = writeln!(err, "{TOOL} gen failed:\n{e}");
             if matches!(e, RunError::Load(_)) {
@@ -727,25 +738,28 @@ fn model_rules_lines(r: &VerifyReport) -> Vec<String> {
     lines
 }
 
-/// Whether `.metaobjects/config.json` sets `verify.requirements.verified: "required"`.
+/// Whether `.metaobjects/config.json` makes the requirement gate strict:
+/// `verify.requirements.verified: "required"`, `levels: "required"`, `levelOne` or `answered`.
 /// Unreadable configs return `false` here so the selected gate reports the config error once.
-fn config_requires_verified(root: &Path) -> bool {
+fn config_asks_for_requirements(root: &Path) -> bool {
     let meta_root = root.join(DEFAULT_METAOBJECTS_DIR);
     if !meta_root.join(CONFIG_FILE).is_file() {
         return false;
     }
     load_config(&meta_root, &NamingRegistry::builtin()).is_ok_and(|loaded| {
-        loaded.config.rules.requirements_verified == VerifyRequirementsVerified::Required
+        let rules = &loaded.config.rules;
+        rules.requirements_verified == VerifyRequirementsVerified::Required
+            || rules.refuses_before_generating()
     })
 }
 
-/// Requirement flags, strictness env vars, or `verify.requirements.verified: required` in
+/// Requirement flags, strictness env vars, or a strict `verify.requirements` setting in
 /// config run the requirement gate whichever other gates are named.
 fn asks_for_requirements(options: &RunOptions, root: &Path) -> bool {
     !options.requirement_results.is_empty()
         || options.require_verified
         || options.require_implementers
-        || config_requires_verified(root)
+        || config_asks_for_requirements(root)
 }
 
 fn requirement_lines(req: &RequirementCheckResult) -> Vec<String> {
@@ -770,10 +784,7 @@ fn requirement_lines(req: &RequirementCheckResult) -> Vec<String> {
     let errors = req.errors().count();
     for severity in [Severity::Error, Severity::Warn] {
         for d in req.diagnostics.iter().filter(|d| d.severity == severity) {
-            lines.push(match &d.path {
-                Some(path) => format!("  {} [{path}]: {}", d.code, d.message),
-                None => format!("  {}: {}", d.code, d.message),
-            });
+            lines.push(d.to_string());
         }
     }
     if errors > 0 {

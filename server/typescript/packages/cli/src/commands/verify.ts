@@ -91,8 +91,10 @@ import { sourceRootsOf } from "./gen.js";
 import { schemaAdvisoryLines } from "../lib/schema-advisories.js";
 import {
   checkRequirements,
+  formatDiagnostic,
   formatRequirementSummary,
   summariseRequirements,
+  scanOptionsOf,
   scanRequirements,
   type Diagnostic,
 } from "../lib/requirement-check.js";
@@ -954,7 +956,7 @@ export async function verifyCommand(
       inLedger: collection.inLedger,
       imported: collection.imported,
       requireImplementers: flags.requireImplementers || process.env.META_REQUIRE_IMPLEMENTERS === "1",
-      requirementsMissing: collection.rulesSettings.requirementsMissing,
+      ...scanOptionsOf(collection.rulesSettings),
       requireVerified,
       untouchedStubs,
       ...(testResults !== undefined ? { testResults } : {}),
@@ -2915,17 +2917,6 @@ export function notRunNote(
       "name each gate to run it"
     : "";
   return `meta verify — not run: ${named.join(", ")}${tail}`;
-}
-
-/**
- * Format one `Diagnostic` as a printed TEXT line. Named `formatDiagnostic`, not
- * `fmt`: `fmt` is this command's OUTPUT FORMAT parameter, and a shadow of it
- * anywhere near this code is how a structured run quietly reverts to text.
- * Shared by the requirement gate/lint AND the overlay lint — every advisory or
- * gate pass that speaks in `Diagnostic` prints it identically.
- */
-function formatDiagnostic(d: Diagnostic): string {
-  return `  ${d.code}${d.path !== undefined ? ` [${d.path}]` : ""}: ${d.message}`;
 }
 
 /** Project a requirement diagnostic into a payload row. */

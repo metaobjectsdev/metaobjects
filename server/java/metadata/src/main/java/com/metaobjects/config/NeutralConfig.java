@@ -755,6 +755,9 @@ public final class NeutralConfig {
         RulesSettings.LifecycleUnreachable unreachable = null;
         RulesSettings.RequirementsMissing missing = null;
         RulesSettings.RequirementsVerified verified = null;
+        RulesSettings.RequirementsLevels levels = null;
+        Long levelOne = null;
+        List<String> answered = null;
         if (rules != null) {
             if (!rules.isJsonObject()) throw bad(origin + ": \"rules\" must be an object");
             JsonObject rulesObj = rules.getAsJsonObject();
@@ -792,15 +795,34 @@ public final class NeutralConfig {
             unreachable = settingValue(life, "unreachable", "verify.lifecycle.unreachable",
                     RulesSettings.LifecycleUnreachable::of, "\"warn\", \"error\", \"off\"", origin);
             JsonObject reqs = settingsBlock(verifyObj, "requirements", "verify.requirements",
-                    List.of("missing", "verified"), origin);
+                    List.of("missing", "verified", "levels", "levelOne", "answered"), origin);
             missing = settingValue(reqs, "missing", "verify.requirements.missing",
                     RulesSettings.RequirementsMissing::of, "\"warn\", \"off\"", origin);
             verified = settingValue(reqs, "verified", "verify.requirements.verified",
                     RulesSettings.RequirementsVerified::of, "\"warn\", \"required\"", origin);
+            levels = settingValue(reqs, "levels", "verify.requirements.levels",
+                    RulesSettings.RequirementsLevels::of, "\"optional\", \"required\"", origin);
+            if (reqs != null && reqs.has("levelOne")) {
+                levelOne = wholeNumber(reqs.get("levelOne"), "verify.requirements.levelOne", origin);
+            }
+            if (reqs != null && reqs.has("answered")) {
+                answered = stringArray(reqs.get("answered"), "verify.requirements.answered", origin);
+            }
         }
         return new RulesSettings(names != null ? names : d.permissionNames(), create != null ? create : d.lifecycleCreate(),
                 commands != null ? commands : d.lifecycleCommands(), unreachable != null ? unreachable : d.lifecycleUnreachable(),
-                missing != null ? missing : d.requirementsMissing(), verified != null ? verified : d.requirementsVerified());
+                missing != null ? missing : d.requirementsMissing(), verified != null ? verified : d.requirementsVerified(),
+                levels != null ? levels : d.requirementsLevels(), levelOne != null ? levelOne : d.requirementsLevelOne(),
+                answered != null ? answered : d.requirementsAnswered());
+    }
+
+    /** A whole number, 0 or more, however JSON spells it ({@code 1}, {@code 1.0}); anything else is refused. */
+    private static Long wholeNumber(JsonElement el, String path, String origin) {
+        if (el.isJsonPrimitive() && el.getAsJsonPrimitive().isNumber()) {
+            double value = el.getAsDouble();
+            if (value >= 0 && !Double.isInfinite(value) && Math.floor(value) == value) return (long) value;
+        }
+        throw bad(origin + ": \"" + path + "\" must be a whole number, 0 or more");
     }
 
     /**

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from metaobjects.config.neutral_config import read_neutral_config
 from metaobjects.errors import ErrorCode, ParseError
+from metaobjects.rules_settings import RulesSettings
 
 
 def _write_config(root: Path, payload: object) -> None:
@@ -270,3 +271,33 @@ def test_verify_requirements_missing_defaults_to_warn_and_is_read(tmp_path: Path
     _write_config(tmp_path, {"schema_version": 1, "verify": {"requirements": {"missing": "off"}}})
     cfg = read_neutral_config(tmp_path)
     assert cfg is not None and cfg.rules.requirements_missing == "off"
+
+
+def _requirements(tmp_path: Path, requirements: object) -> RulesSettings:
+    _write_config(tmp_path, {"schema_version": 1, "verify": {"requirements": requirements}})
+    cfg = read_neutral_config(tmp_path)
+    assert cfg is not None
+    return cfg.rules
+
+
+def test_verify_requirements_levels_level_one_and_answered(tmp_path: Path) -> None:
+    def read(requirements: object) -> tuple[str, int | None, tuple[str, ...]]:
+        r = _requirements(tmp_path, requirements)
+        return (r.requirements_levels, r.requirements_level_one, r.requirements_answered)
+
+    assert read({}) == ("optional", None, ())
+    assert read({"levels": "required", "levelOne": 1, "answered": ["acme::defaults"]}) == (
+        "required", 1, ("acme::defaults",))
+    assert read({"levelOne": 0, "answered": []}) == ("optional", 0, ())
+    assert read({"levelOne": 2.0}) == ("optional", 2, ())
+
+
+@pytest.mark.parametrize(("key", "value"), [
+    ("levels", "yes"), ("levels", True),
+    ("levelOne", -1), ("levelOne", 1.5), ("levelOne", "1"), ("levelOne", True), ("levelOne", None),
+    ("answered", "acme::defaults"), ("answered", [""]), ("answered", [1]),
+])
+def test_a_wrong_verify_requirements_value_names_its_key(tmp_path: Path, key: str, value: object) -> None:
+    with pytest.raises(ParseError, match=f"verify.requirements.{key}") as exc:
+        _requirements(tmp_path, {key: value})
+    assert exc.value.code == ErrorCode.ERR_BAD_ATTR_VALUE

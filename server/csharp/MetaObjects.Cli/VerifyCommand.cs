@@ -360,21 +360,19 @@ public static class VerifyCommand
 
         var scan = RequirementCheck.Scan(
             load.Root,
+            opts.Rules,
             requireImplementers: requireImplementers || Environment.GetEnvironmentVariable(REQUIRE_IMPLEMENTERS_ENV) == "1",
-            requirementsMissing: opts.Rules.RequirementsMissing,
             testResults: testResults,
             requireVerified: effectiveRequireVerified);
         var summary = RequirementCheck.Summarise(load.Root, scan);
-        if (summary is null)
+        // No requirement: no summary line, but a finding about an ABSENT ledger is still reported, and
+        // an error among them (a listed package that is not loaded) still fails.
+        if (summary is not null)
         {
-            // No requirement: no summary line, but the absent-ledger advisory may still apply.
-            foreach (var d in RequirementCheck.Check(load.Root, scan)) output.WriteLine(FormatRequirementDiagnostic(d));
-            return 0;
+            var files = opts.MetadataFiles?.Count ?? new DirectorySource(opts.MetadataDir).Expand().Count();
+            output.WriteLine(RequirementPrefix + SummaryText(summary, files));
         }
-
-        var files = opts.MetadataFiles?.Count ?? new DirectorySource(opts.MetadataDir).Expand().Count();
-        output.WriteLine(RequirementPrefix + SummaryText(summary, files));
-        if (summary.Undecided > 0)
+        if (summary is { Undecided: > 0 })
         {
             output.WriteLine(RequirementPrefix + string.Create(CultureInfo.InvariantCulture,
                 $"{summary.Undecided} recorded gap(s) with no @disposition. These are known problems nobody has ") +
@@ -384,8 +382,8 @@ public static class VerifyCommand
         var diagnostics = RequirementCheck.Check(load.Root, scan);
         var errors = diagnostics.Where(d => d.Severity == RequirementCheck.SeverityError).ToList();
         var warnings = diagnostics.Where(d => d.Severity != RequirementCheck.SeverityError).ToList();
-        foreach (var d in errors) output.WriteLine(FormatRequirementDiagnostic(d));
-        foreach (var d in warnings) output.WriteLine(FormatRequirementDiagnostic(d));
+        foreach (var d in errors) output.WriteLine(RequirementCheck.Format(d));
+        foreach (var d in warnings) output.WriteLine(RequirementCheck.Format(d));
         if (errors.Count == 0) return 0;
 
         output.WriteLine(RequirementPrefix + string.Create(CultureInfo.InvariantCulture, $"{errors.Count} error(s)."));
@@ -518,10 +516,6 @@ public static class VerifyCommand
                    $"{summary.Total} entries ({summary.Functional} functional, {summary.Architectural} architectural) — ") +
                $"{statuses}; {coverage}";
     }
-
-    /// <summary>A diagnostic line, with no command prefix: <c>  &lt;code&gt; [&lt;path&gt;]: &lt;message&gt;</c>.</summary>
-    private static string FormatRequirementDiagnostic(RequirementDiagnostic d) =>
-        $"  {d.Code}{(d.Path is null ? "" : $" [{d.Path}]")}: {d.Message}";
 
     /// <summary>
     /// Run the codegen-drift gate: load metadata, resolve the generator suite (default

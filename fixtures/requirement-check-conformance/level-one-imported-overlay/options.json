@@ -1,0 +1,11 @@
+{
+  "imported": [
+    "acme::parts"
+  ],
+  "verify": {
+    "requirements": {
+      "levels": "required",
+      "levelOne": 1
+    }
+  }
+}

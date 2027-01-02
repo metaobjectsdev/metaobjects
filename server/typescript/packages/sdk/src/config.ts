@@ -29,6 +29,7 @@ import {
   VERIFY_LIFECYCLE_UNREACHABLE,
   VERIFY_REQUIREMENTS_MISSING,
   VERIFY_REQUIREMENTS_VERIFIED,
+  VERIFY_REQUIREMENTS_LEVELS,
   rulesSettingsOf,
   type RulesSettings,
   API_KEY_PAGINATION,
@@ -289,7 +290,14 @@ export const ConfigSchema = z.strictObject({
    * such states — `warn` (default), `error` or `off` (ADR-0066); read by every port's config reader.
    * `requirements.missing`: `warn` (default) lets the requirement gate advise a project that
    * declares writable entities and no requirement of its own; `off` silences it. Never fails a
-   * build; read by every port's config reader.
+   * build; read by every port's config reader. `requirements.levels`: `required` refuses a
+   * requirement of the project's own that has no place in the tree (`optional`, the default,
+   * does not). `requirements.levelOne`: how many functional level 1 requirements the project has
+   * of its own; more is an error, and absent counts nothing. `requirements.answered`: the
+   * packages whose non-functional requirements with no level, or at level 3 or deeper, each need
+   * an answer. With
+   * any of the three on, every port's code generation writes nothing while the requirement gate
+   * reports an error (ADR-0057 Amendment 3).
    * `tenancy.globalKeys`: the `identity.secondary` keys of a tenant's objects that are unique
    * across all tenants on purpose, as `acme::User.byEmail` (ADR-0072). Each silences one advisory,
    * and an entry that names no key is reported. Only the TypeScript `meta verify` acts on it.
@@ -305,6 +313,9 @@ export const ConfigSchema = z.strictObject({
       requirements: z.strictObject({
         missing: z.enum(VERIFY_REQUIREMENTS_MISSING).optional(),
         verified: z.enum(VERIFY_REQUIREMENTS_VERIFIED).optional(),
+        levels: z.enum(VERIFY_REQUIREMENTS_LEVELS).optional(),
+        levelOne: z.number().int().nonnegative().optional(),
+        answered: z.array(z.string().min(1)).optional(),
       }).optional(),
       tenancy: z.strictObject({
         globalKeys: z.array(z.string().min(1)).optional(),
