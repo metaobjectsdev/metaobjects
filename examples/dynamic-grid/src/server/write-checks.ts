@@ -36,6 +36,19 @@ export function valueObjectOf(field: MetaField): MetaObject | undefined {
   return target !== undefined && isMetaObject(target) && target.subType === OBJECT_SUBTYPE_VALUE ? target : undefined;
 }
 
+/** Format a member path (`["routes", "0", "stops", "1"]`) as a readable place (`routes[0].stops[1]`). */
+function formatLocation(segments: readonly string[]): string {
+  let out = "";
+  for (const segment of segments) {
+    if (/^\d+$/.test(segment)) {
+      out += `[${segment}]`;
+    } else {
+      out += out.length === 0 ? segment : `.${segment}`;
+    }
+  }
+  return out;
+}
+
 /** The issues with the values in `body`, a row of `object` (an entity or a value object). */
 export function declaredValueIssues(
   object: MetaObject,
@@ -44,17 +57,32 @@ export function declaredValueIssues(
 ): WriteIssue[] {
   const issues: WriteIssue[] = [];
   for (const [name, value] of Object.entries(body)) {
-    if (value === null || value === undefined) continue;
+    if (value === undefined) continue;
     const path = [...under, name];
     const field = object.findField(name);
     if (field === undefined) {
       // The top level was already checked against the entity; this is a value object's member.
-      issues.push({ path, code: CODE_UNKNOWN_MEMBER, message: `${object.name} has no member '${name}'.` });
+      const location = formatLocation(under);
+      const place = location.length > 0 ? ` at ${location}` : "";
+      issues.push({ path, code: CODE_UNKNOWN_MEMBER, message: `${object.name}${place} has no member '${name}'.` });
+      continue;
+    }
+    if (value === null) continue;
+    // runValidators covers the members a value object declares (required, type, enum,
+    // date); only an undeclared member is this file's to find, at every depth — inside
+    // single value objects and inside lists of value objects alike.
+    const valueObject = valueObjectOf(field);
+    if (valueObject === undefined) continue;
+    // ADR-0039: resolving — `isArray` may be inherited via extends.
+    if (field.resolvedIsArray()) {
+      if (!Array.isArray(value)) continue;
+      for (const [index, item] of value.entries()) {
+        if (isRecord(item)) {
+          issues.push(...declaredValueIssues(valueObject, item, [...path, String(index)]));
+        }
+      }
     } else if (isRecord(value)) {
-      // runValidators covers the members a value object declares (required, type, enum,
-      // date); only an undeclared member is this file's to find, at every depth.
-      const valueObject = valueObjectOf(field);
-      if (valueObject !== undefined) issues.push(...declaredValueIssues(valueObject, value, path));
+      issues.push(...declaredValueIssues(valueObject, value, path));
     }
   }
   return issues;

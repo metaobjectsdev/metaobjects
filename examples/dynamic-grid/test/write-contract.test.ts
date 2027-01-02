@@ -331,3 +331,98 @@ describe("fields no route reads or writes", () => {
     expect(stored).toMatchObject({ portalSecret: "s3cret-hash", apiToken: "tok-99", payrollCode: "P-17" });
   });
 });
+
+describe("undeclared members inside lists of value objects", () => {
+  let project: ProjectCopy;
+  let listed: Demo;
+  beforeAll(async () => {
+    project = copyProject();
+    project.editModel(
+      "    - object.entity:\n        name: Customer",
+      [
+        "    - object.value:",
+        "        name: Stop",
+        "        children:",
+        "          - field.string: { name: label, required: true, maxLength: 80 }",
+        "    - object.value:",
+        "        name: Route",
+        "        children:",
+        "          - field.string: { name: name, required: true, maxLength: 80 }",
+        "          - field.object: { name: stops, objectRef: Stop, isArray: true }",
+        "    - object.entity:",
+        "        name: Customer",
+      ].join("\n"),
+    );
+    project.editModel(
+      "- field.object: { name: billingAddress, objectRef: Address, storage: jsonb }",
+      [
+        "- field.object: { name: billingAddress, objectRef: Address, storage: jsonb }",
+        "          - field.object: { name: shippingAddresses, objectRef: Address, isArray: true, storage: jsonb }",
+        "          - field.object: { name: routes, objectRef: Route, isArray: true, storage: jsonb }",
+      ].join("\n"),
+    );
+    listed = await openDemo({ projectDir: project.dir });
+  });
+  afterAll(async () => {
+    await listed.close();
+    project.remove();
+  });
+
+  test("an undeclared member inside a list of value objects is refused, naming the member and its place", async () => {
+    const res = await listed.send("POST", "/api/customers", {
+      name: "List Co",
+      shippingAddresses: [
+        { street: "1 Main", city: "Town" },
+        { street: "2 Oak", city: "Ville", planet: "Mars" },
+      ],
+    });
+    expect(res.status).toBe(400);
+    const body = res.body as { error: string; issues: Array<{ path: string[]; code: string; message: string }> };
+    expect(body.error).toBe("validation");
+    expect(body.issues).toHaveLength(1);
+    expect(body.issues[0]).toMatchObject({ path: ["shippingAddresses", "1", "planet"], code: "unknown_member" });
+    expect(body.issues[0]?.message).toContain("planet");
+    expect(body.issues[0]?.message).toContain("shippingAddresses[1]");
+    const found = await listed.get("/api/customers?filter[name][eq]=List%20Co");
+    expect(found.body).toEqual([]);
+  });
+
+  test("an undeclared member inside a list inside a value object inside a list is refused too", async () => {
+    const res = await listed.send("POST", "/api/customers", {
+      name: "Nested List Co",
+      routes: [
+        { name: "North", stops: [{ label: "Depot" }, { label: "Harbor", dock: 9 }] },
+      ],
+    });
+    expect(res.status).toBe(400);
+    const body = res.body as { error: string; issues: Array<{ path: string[]; code: string; message: string }> };
+    expect(body.error).toBe("validation");
+    expect(body.issues).toHaveLength(1);
+    expect(body.issues[0]).toMatchObject({ path: ["routes", "0", "stops", "1", "dock"], code: "unknown_member" });
+    expect(body.issues[0]?.message).toContain("dock");
+    expect(body.issues[0]?.message).toContain("routes[0].stops[1]");
+  });
+
+  test("PATCH refuses an undeclared member inside a list and leaves the stored row untouched", async () => {
+    const created = await listed.send("POST", "/api/customers", {
+      name: "Patch List Co",
+      shippingAddresses: [{ street: "1 Main", city: "Town" }],
+      routes: [{ name: "East", stops: [{ label: "Gate" }] }],
+    });
+    expect(created.status).toBe(201);
+    const id = String((created.body as Record<string, unknown>)["id"]);
+
+    const bad = await listed.send("PATCH", `/api/customers/${id}`, {
+      shippingAddresses: [{ street: "1 Main", city: "Town", galaxy: "Milky Way" }],
+    });
+    expect(bad.status).toBe(400);
+    expect(bad.body).toMatchObject({
+      error: "validation",
+      issues: [{ path: ["shippingAddresses", "0", "galaxy"], code: "unknown_member" }],
+    });
+    expect((await listed.get(`/api/customers/${id}`)).body).toMatchObject({
+      shippingAddresses: [{ street: "1 Main", city: "Town" }],
+      routes: [{ name: "East", stops: [{ label: "Gate" }] }],
+    });
+  });
+});

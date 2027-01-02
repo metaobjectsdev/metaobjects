@@ -191,6 +191,14 @@ to `Player` make `Player.contracts` ambiguous, and the loader refuses it naming 
 (`ERR_AMBIGUOUS_PATH`); declare a relationship for the hop instead. Explicit `@via` resolves
 every kind; single-hop-unique inference stays relationship-only.
 
+**Inherited computed columns.** An entity that `extends` another gets the base's computed
+columns (`origin.*`) in its own view. A reference that targets the base (`Log.assetRef -> Asset`,
+with `Vehicle extends Asset`) is used for a join from `Vehicle` when both read the same table
+(a shared table or a single-table hierarchy). When the tables differ (the extending entity has its
+own `@table`, or an abstract base has several concrete tables), the join is refused by name,
+naming the entity, field and path (`view join to "<Entity>" refused`). To fix it, declare an
+`identity.reference` on the referencing entity that targets the extending entity itself.
+
 ## Filtering and computing over joined rows (rc.19)
 
 A projection view can read more than the columns it outputs. Each form below lowers to SQL in
