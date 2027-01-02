@@ -1,0 +1,4 @@
+{
+  "format": "text",
+  "note": "a missing subscript key raises the renderer's ERR_VAR_NOT_ON_PAYLOAD error rather than a bare KeyError"
+}

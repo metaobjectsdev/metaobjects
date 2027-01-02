@@ -1,0 +1,4 @@
+{
+  "format": "text",
+  "note": "a payload field sharing a name with a Jinja engine global prints its data"
+}
