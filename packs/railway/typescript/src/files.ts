@@ -1301,7 +1301,12 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
     `${sync ? 3 : 2}. \`${script(FILE_DEPLOY)} <environment>\`: shows the plan of \`${FILE_RAILWAY_TS}\` and applies it after`,
     "   confirmation. If the plan deletes anything, each deletion is listed by kind and name; at a terminal a",
     "   separate yes is asked, and without a terminal it stops and prints `--confirm-deletions=<hash>` for that exact list.",
-    ...(takesRedeploy(project) ? ["   Add `--redeploy` to deploy again now and wait for the health check."] : []),
+    ...(takesRedeploy(project)
+      ? [
+          "   Add `--redeploy` to deploy again now and wait for the health check.",
+          ...redeployExceptions(project).map((x) => `   ${x}`),
+        ]
+      : []),
     `${sync ? 4 : 3}. \`${script(FILE_DOCTOR)} <environment>\` again. Every line should be \`ok\`.`,
     "",
     ...(names.length === 0

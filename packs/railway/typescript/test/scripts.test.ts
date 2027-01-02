@@ -766,7 +766,7 @@ describe("deploy.sh", () => {
     expect(failed.status).not.toBe(0);
   }, 15_000);
 
-  test("--redeploy when all apps are uploaded is left out or refused with a reason, and ShellCheck is clean", () => {
+  test("--redeploy when all apps are uploaded is left out or refused with a reason, and ShellCheck is clean", async () => {
     // 1. All-uploaded project: usage omits --redeploy, passing --redeploy exits 2 with a reason before calling Railway, ShellCheck passes.
     const allUploadScript = readFileSync(join(dir, ALL_UPLOAD, "deploy.sh"), "utf8");
     expect(allUploadScript).not.toContain("REDEPLOY=");
@@ -780,11 +780,33 @@ describe("deploy.sh", () => {
       expect(sc.status).toBe(0);
     }
 
+    // No generated file in an upload-only project recommends --redeploy (only deploy.sh's refusal branch names it).
+    const allUploadRoot = join(dir, "all-upload");
+    const uploadYaml = TOLLBRIDGE_YAML.replace("                    context: gate\n", "                    context: gate\n                    watchInclude: [gate/**]\n");
+    const uploadSettings = JSON.parse(tollbridgeSettings()) as { environments: { Production: { apps: Record<string, Record<string, unknown>> } } };
+    uploadSettings.environments.Production.apps["tollbridge::Tolls.gate"] = { source: "upload" };
+    uploadSettings.environments.Production.apps["tollbridge::Tolls.ledger"] = { source: "upload" };
+    uploadSettings.environments.Production.apps["tollbridge::Tolls.kiosk"] = { source: "upload" };
+    const uploadFiles = railwayTree(await tollbridge(uploadYaml), await settingsFrom(JSON.stringify(uploadSettings)), "ab".repeat(32));
+    for (const f of uploadFiles) {
+      const nonRefusalLines = f.content
+        .split("\n")
+        .filter((line) => !line.includes("deploy: --redeploy does nothing here: every service is uploaded on every run"));
+      expect({ path: f.path, mentionsRedeploy: nonRefusalLines.some((line) => line.includes("--redeploy")) }).toEqual({
+        path: f.path,
+        mentionsRedeploy: false,
+      });
+    }
+    expect(readFileSync(join(allUploadRoot, "deploy/railway/tolls/provision.sh"), "utf8")).toContain("run `deploy.sh <environment>` next.");
+    expect(readFileSync(join(allUploadRoot, ".claude/skills/railway-tolls/SKILL.md"), "utf8")).toContain("then `deploy.sh <environment>`.");
+
     // 2. Mixed project: production accepts --redeploy; staging (upload-only) refuses --redeploy with a reason before calling Railway, while --first still works.
     const refusedMixed = run(MIXED_UPLOAD, "deploy.sh", ["staging", "--redeploy"]);
     expect({ status: refusedMixed.status, calls: refusedMixed.calls }).toEqual({ status: 2, calls: [] });
     expect(refusedMixed.output).toContain("--redeploy");
     expect(refusedMixed.output).toContain("uploaded");
+    expect(readFileSync(join(dir, MIXED_UPLOAD, "provision.sh"), "utf8")).toContain("Leave `--redeploy` off in `staging`: every service there is uploaded on every run.");
+    expect(readFileSync(join(dir, "mixed-upload/.claude/skills/railway-signals/SKILL.md"), "utf8")).toContain("Leave `--redeploy` off in `staging`: every service there is uploaded on every run.");
     const firstMixed = run(MIXED_UPLOAD, "deploy.sh", ["staging", "--first", "--yes"], {
       VARIABLES: JSON.stringify(Object.fromEntries(SIGNALS_VARS.map((n) => [n, SECRET]))),
     });
