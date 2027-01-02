@@ -199,9 +199,111 @@ test("sync-secrets.sh refuses a file others can read, and names a key the file l
   expect(open.output + lacks.output).not.toContain(VALUE);
 });
 
-test("with keys-axi every key has to be in the store", async () => {
-  const files = await tree(undefined, { reader: "keys-axi" });
-  expect(files.get(`${SIGNALS}/sync-secrets.sh`)).not.toContain("copy_if_set");
+test("missing required keys stop before the first copy with all missing names, and missing optional keys are skipped without loadKeys or with keys-axi", async () => {
+  // Both without loadKeys (default) and with keys-axi: optional keys are skipped by name,
+  // and missing required keys stop before the first railway variable set, listing every missing name.
+  const noLoadEnv = await tree(undefined, { loadKeys: false });
+  const noLoadAxi = await tree(undefined, { loadKeys: false, reader: "keys-axi" });
+  const loadAxi = await tree(undefined, { loadKeys: true, reader: "keys-axi" });
+
+  const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-railway-opt-"));
+  try {
+    mkdirSync(join(scratch, "bin"));
+    const log = join(scratch, "log");
+    const piped = join(scratch, "piped");
+    writeFileSync(
+      join(scratch, "bin/railway"),
+      `#!/usr/bin/env bash\nprintf 'railway %s\\n' "$*" >> "$LOG"\ncase "$1 $2" in "variable set") printf '%s=%s\\n' "$3" "$(cat)" >> "$PIPED" ;; esac\n`,
+      { mode: 0o755 },
+    );
+    writeFileSync(
+      join(scratch, "bin/keys-axi"),
+      `#!/usr/bin/env bash
+printf 'keys-axi %s\\n' "$*" >> "$LOG"
+if [ "$1" = ls ]; then printf '%s' "$VAULT"; exit 0; fi
+name=""
+while [ "$#" -gt 0 ] && [ "$1" != -- ]; do [ "$1" = --only ] && name=$2; shift; done
+shift
+export "$name=$SECRET"
+exec "$@"
+`,
+      { mode: 0o755 },
+    );
+    for (const [label, files] of [["noLoadEnv", noLoadEnv], ["noLoadAxi", noLoadAxi], ["loadAxi", loadAxi]] as const) {
+      for (const [path, content] of files) {
+        mkdirSync(dirname(join(scratch, label, path)), { recursive: true });
+        writeFileSync(join(scratch, label, path), content);
+      }
+    }
+    const exec = (label: "noLoadEnv" | "noLoadAxi" | "loadAxi", env: Readonly<Record<string, string>>) => {
+      for (const f of [log, piped]) rmSync(f, { force: true });
+      const r = spawnSync("bash", [join(scratch, label, SIGNALS, "sync-secrets.sh"), "production"], {
+        encoding: "utf8",
+        input: "",
+        env: { PATH: `${join(scratch, "bin")}:${process.env["PATH"]}`, HOME: scratch, LOG: log, PIPED: piped, SECRET: VALUE, ...env },
+      });
+      const read = (f: string): string => (existsSync(f) ? readFileSync(f, "utf8") : "");
+      return { status: r.status, output: r.stdout + r.stderr, calls: read(log), piped: read(piped) };
+    };
+
+    // 1. Environment reader, WITHOUT loadKeys: missing optional HORN_ECHO is named and skipped; all required keys are copied.
+    const envOptMissing = exec("noLoadEnv", KEYS);
+    expect(envOptMissing.status).toBe(0);
+    expect(envOptMissing.output).toContain("skipped HORN_ECHO");
+    expect(envOptMissing.piped).not.toContain("HORN_ECHO");
+    expect(envOptMissing.piped).toContain(`HORN_TONE=${VALUE}`);
+    expect(envOptMissing.output).not.toContain(VALUE);
+
+    // 2. Environment reader: two missing required keys stop BEFORE the first copy and name BOTH missing keys.
+    const envTwoMissing = exec("noLoadEnv", { ...KEYS, HORN_TONE: "", TIMETABLE_API_KEY: "" });
+    expect(envTwoMissing.status).toBe(1);
+    expect(envTwoMissing.output).toContain("HORN_TONE");
+    expect(envTwoMissing.output).toContain("TIMETABLE_API_KEY");
+    expect(envTwoMissing.calls).not.toContain("variable set");
+    expect(envTwoMissing.piped).toBe("");
+    expect(envTwoMissing.output).not.toContain(VALUE);
+
+    // 3. keys-axi reader (both with and without loadKeys): missing optional HORN_ECHO is named and skipped; present HORN_ECHO is copied.
+    const vaultRequiredOnly = JSON.stringify({ secrets: Object.keys(KEYS).map((name) => ({ name })) });
+    const vaultWithOpt = JSON.stringify({ secrets: [...Object.keys(KEYS), "HORN_ECHO"].map((name) => ({ name })) });
+    for (const label of ["noLoadAxi", "loadAxi"] as const) {
+      expect(filesFor(label).get(`${SIGNALS}/sync-secrets.sh`)).toContain("copy_if_set");
+      const optSkip = exec(label, { VAULT: vaultRequiredOnly });
+      expect(optSkip.status).toBe(0);
+      expect(optSkip.output).toContain("skipped HORN_ECHO");
+      expect(optSkip.piped).not.toContain("HORN_ECHO");
+      expect(optSkip.piped).toContain(`HORN_TONE=${VALUE}`);
+      expect(optSkip.output).not.toContain(VALUE);
+
+      const optPresent = exec(label, { VAULT: vaultWithOpt });
+      expect(optPresent.status).toBe(0);
+      expect(optPresent.piped).toContain(`HORN_ECHO=${VALUE}`);
+
+      // Two missing required keys stop BEFORE the first copy and name BOTH missing keys.
+      const vaultMissingTwo = JSON.stringify({
+        secrets: Object.keys(KEYS).filter((k) => k !== "HORN_TONE" && k !== "TIMETABLE_API_KEY").map((name) => ({ name })),
+      });
+      const axiTwoMissing = exec(label, { VAULT: vaultMissingTwo });
+      expect(axiTwoMissing.status).toBe(1);
+      expect(axiTwoMissing.output).toContain("HORN_TONE");
+      expect(axiTwoMissing.output).toContain("TIMETABLE_API_KEY");
+      expect(axiTwoMissing.calls).not.toContain("variable set");
+      expect(axiTwoMissing.piped).toBe("");
+      expect(axiTwoMissing.output).not.toContain(VALUE);
+    }
+
+    // ShellCheck on keys-axi sync-secrets.sh too.
+    if (Bun.which("shellcheck") !== null) {
+      const sc = spawnSync("shellcheck", ["--shell=bash", "--severity=style", join(scratch, "noLoadAxi", SIGNALS, "sync-secrets.sh")], { encoding: "utf8" });
+      expect(sc.stdout).toBe("");
+      expect(sc.status).toBe(0);
+    }
+    function filesFor(label: "noLoadAxi" | "loadAxi"): Map<string, string> {
+      return label === "noLoadAxi" ? noLoadAxi : loadAxi;
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 });
 
 test("the documents name the file, and ShellCheck finds nothing", () => {
