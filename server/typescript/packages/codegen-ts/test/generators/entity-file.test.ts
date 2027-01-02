@@ -256,3 +256,120 @@ describe("entityFile() — emitAbstractShapes knob", () => {
     expect(concreteFile!.content).toContain("sqliteTable");
   });
 });
+
+describe("entityFile({ allowlists: false }) — runtime target with TPH subtypes and sourceless entity", () => {
+  const MODEL = JSON.stringify({
+    "metadata.root": {
+      package: "acme::shelter",
+      children: [
+        {
+          "object.entity": {
+            name: "Animal",
+            "@discriminator": "kind",
+            children: [
+              { "source.rdb": { "@table": "animals" } },
+              { "field.long": { name: "id" } },
+              { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+              { "field.enum": { name: "kind", "@values": ["Dog", "Cat"], "@filterable": true } },
+              { "field.string": { name: "species", "@filterable": true, "@sortable": true } },
+            ],
+          },
+        },
+        {
+          "object.entity": {
+            name: "Dog",
+            extends: "Animal",
+            "@discriminatorValue": "Dog",
+            children: [
+              { "field.string": { name: "breed", "@filterable": true, "@sortable": true } },
+              { "field.boolean": { name: "goodBoy" } },
+            ],
+          },
+        },
+        {
+          "object.entity": {
+            name: "Cat",
+            extends: "Animal",
+            "@discriminatorValue": "Cat",
+            children: [
+              { "field.int": { name: "livesLeft", "@filterable": true, "@sortable": true } },
+            ],
+          },
+        },
+        {
+          "object.entity": {
+            name: "AuditNote",
+            children: [
+              { "field.long": { name: "id" } },
+              { "identity.primary": { name: "pk", "@fields": ["id"] } },
+              { "field.string": { name: "body", "@filterable": true, "@sortable": true } },
+            ],
+          },
+        },
+      ],
+    },
+  });
+
+  async function runModel(opts?: { allowlists?: boolean }) {
+    const { root, errors } = await new MetaDataLoader().load([new InMemoryStringSource(MODEL, { id: "meta.shelter.json" })]);
+    expect(errors.map((e) => e.message)).toEqual([]);
+    const entities = root.objects();
+    const renderContext = makeRenderContext({
+      outputLayout: "flat",
+      dialect: "postgres",
+      loadedRoot: root,
+      outDir: "/tmp",
+      dbImport: "~/db",
+      extStyle: "js",
+      pkMap: buildPkMap(root),
+      relationMap: buildRelationMap(root),
+    });
+    expect(renderContext.selfTarget.runtime).toBe(true);
+    const ctx: GenContext = {
+      entities,
+      loadedRoot: root,
+      matches: () => true,
+      config: { outputLayout: "flat", outDir: "/tmp", extStyle: "js", dbImport: "~/db", dialect: "postgres" },
+      renderContext,
+      warn: () => {},
+    };
+    const files = await entityFile(opts).generate(ctx);
+    return new Map(files.map((f) => [f.path, f.content]));
+  }
+
+  test("omits allowlists and @metaobjectsdev/runtime-ts from base, both subtypes, and sourceless entity while keeping client Filter types", async () => {
+    const files = await runModel({ allowlists: false });
+    for (const name of ["Animal", "Dog", "Cat", "AuditNote"]) {
+      const text = files.get(`${name}.ts`);
+      expect(text).toBeDefined();
+      expect(text).not.toContain("FilterAllowlist");
+      expect(text).not.toContain("SortAllowlist");
+      expect(text).not.toContain("@metaobjectsdev/runtime-ts");
+      expect(text).toContain(`export type ${name}Filter =`);
+    }
+    for (const sub of ["Dog", "Cat"]) {
+      const text = files.get(`${sub}.ts`)!;
+      expect(text).toContain(`export interface ${sub}`);
+      expect(text).toContain(`export const ${sub}Schema`);
+      expect(text).toContain(`export const ${sub}InsertSchema`);
+      expect(text).toContain(`export const ${sub}UpdateSchema`);
+      expect(text).toContain(`export const ${sub} =`);
+    }
+    const note = files.get("AuditNote.ts")!;
+    expect(note).toContain("export interface AuditNote");
+    expect(note).toContain("export const AuditNoteInsertSchema");
+    expect(note).toContain("export const AuditNoteUpdateSchema");
+  });
+
+  test("default (without allowlists: false) still emits allowlists and runtime-ts imports for base, subtypes, and sourceless entity", async () => {
+    const files = await runModel();
+    for (const name of ["Animal", "Dog", "Cat", "AuditNote"]) {
+      const text = files.get(`${name}.ts`);
+      expect(text).toBeDefined();
+      expect(text).toContain(`export const ${name}FilterAllowlist`);
+      expect(text).toContain(`export const ${name}SortAllowlist`);
+      expect(text).toContain("@metaobjectsdev/runtime-ts/drizzle-fastify");
+      expect(text).toContain(`export type ${name}Filter =`);
+    }
+  });
+});

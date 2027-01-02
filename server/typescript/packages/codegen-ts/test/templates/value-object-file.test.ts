@@ -5,9 +5,15 @@ import {
   FIELD_SUBTYPE_ENUM,
   FIELD_SUBTYPE_OBJECT,
   OBJECT_SUBTYPE_VALUE,
+  MetaDataLoader,
+  InMemoryStringSource,
 } from "@metaobjectsdev/metadata";
 import { metaObject, metaField } from "../_meta-build.js";
-import { renderValueObjectFile } from "../../src/templates/value-object-file.js";
+import { renderValueObjectFile, writeValueObjectFile } from "../../src/templates/value-object-file.js";
+import { TsWriter } from "../../src/writer/ts-writer.js";
+import { makeRenderContext } from "../../src/render-context.js";
+import { buildPkMap } from "../../src/pk-resolver.js";
+import { buildRelationMap } from "../../src/relation-resolver.js";
 
 describe("renderValueObjectFile", () => {
   test("emits interface + InsertSchema and NOTHING drizzle/filter-related", () => {
@@ -112,5 +118,78 @@ describe("renderValueObjectFile", () => {
     const out = renderValueObjectFile(vo);
     expect(out).toContain("export const Address = {");
     expect(out).toContain('maxLength: { value: 80, message: "Must be 80 characters or fewer" }');
+  });
+
+  test("writeValueObjectFile optional allowlists arg: omitting keeps allowlists, false omits them and runtime-ts while keeping Filter", async () => {
+    const model = JSON.stringify({
+      "metadata.root": {
+        package: "acme",
+        children: [
+          {
+            "object.entity": {
+              name: "Animal",
+              "@discriminator": "kind",
+              children: [
+                { "source.rdb": { "@table": "animals" } },
+                { "field.long": { name: "id" } },
+                { "identity.primary": { name: "pk", "@fields": ["id"] } },
+                { "field.enum": { name: "kind", "@values": ["Dog"], "@filterable": true } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              name: "Dog",
+              extends: "Animal",
+              "@discriminatorValue": "Dog",
+              children: [{ "field.string": { name: "breed", "@filterable": true, "@sortable": true } }],
+            },
+          },
+          {
+            "object.entity": {
+              name: "AuditNote",
+              children: [
+                { "field.long": { name: "id" } },
+                { "identity.primary": { name: "pk", "@fields": ["id"] } },
+                { "field.string": { name: "body", "@filterable": true, "@sortable": true } },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    const { root, errors } = await new MetaDataLoader().load([new InMemoryStringSource(model)]);
+    expect(errors).toEqual([]);
+    const ctx = makeRenderContext({
+      outputLayout: "flat",
+      dialect: "postgres",
+      loadedRoot: root,
+      outDir: "/tmp",
+      dbImport: "~/db",
+      pkMap: buildPkMap(root),
+      relationMap: buildRelationMap(root),
+    });
+
+    for (const name of ["Dog", "AuditNote"]) {
+      const obj = root.objects().find((o) => o.name === name)!;
+
+      // Calling with 3 args (owned template copy back-compat) keeps allowlists on a runtime target.
+      const wDefault = new TsWriter();
+      writeValueObjectFile(wDefault, obj, ctx);
+      const outDefault = wDefault.toString();
+      expect(outDefault).toContain(`export const ${name}FilterAllowlist`);
+      expect(outDefault).toContain(`export const ${name}SortAllowlist`);
+      expect(outDefault).toContain("@metaobjectsdev/runtime-ts/drizzle-fastify");
+      expect(outDefault).toContain(`export type ${name}Filter =`);
+
+      // Explicit { allowlists: false } omits allowlists and runtime-ts, keeping Filter.
+      const wOff = new TsWriter();
+      writeValueObjectFile(wOff, obj, ctx, { allowlists: false });
+      const outOff = wOff.toString();
+      expect(outOff).not.toContain("FilterAllowlist");
+      expect(outOff).not.toContain("SortAllowlist");
+      expect(outOff).not.toContain("@metaobjectsdev/runtime-ts");
+      expect(outOff).toContain(`export type ${name}Filter =`);
+    }
   });
 });

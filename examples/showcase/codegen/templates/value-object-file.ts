@@ -34,14 +34,24 @@ import { isAbstract } from "@metaobjectsdev/codegen-ts/engine";
 import { TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 
 /** `_apiPrefix` is unused: no section of a value-only module names a route. Kept for the signature. */
-export function renderValueObjectFile(obj: MetaObject, _apiPrefix = "", ctx?: RenderContext): string {
+export function renderValueObjectFile(
+  obj: MetaObject,
+  _apiPrefix = "",
+  ctx?: RenderContext,
+  opts?: { readonly allowlists?: boolean },
+): string {
   const w = new TsWriter();
-  writeValueObjectFile(w, obj, ctx);
+  writeValueObjectFile(w, obj, ctx, opts);
   return w.toString();
 }
 
 /** Write {@link renderValueObjectFile}'s module, header included, into `w`. */
-export function writeValueObjectFile(w: TsWriter, obj: MetaObject, ctx?: RenderContext): void {
+export function writeValueObjectFile(
+  w: TsWriter,
+  obj: MetaObject,
+  ctx?: RenderContext,
+  opts?: { readonly allowlists?: boolean },
+): void {
   // ADR-0044/#228 — the hand-edit sidecar name follows this value object's EMITTED
   // module name (== the generated filename), so the `.extra.ts` hint is correct
   // even for a collision-qualified value object. Byte-identical (bare) otherwise.
@@ -102,9 +112,9 @@ export function writeValueObjectFile(w: TsWriter, obj: MetaObject, ctx?: RenderC
     // the allowlist, so a typed `<Sub>Filter` can't express a filter the server would 400.
     // A sourceless entity gets the same allowlists and filter type with no excluded field.
     // Both allowlists import runtime-ts types, so a contract-only target (runtime: false)
-    // skips them while keeping the pure client `<Name>Filter` type.
+    // or `allowlists: false` skips them while keeping the pure client `<Name>Filter` type.
     const discField = tphSubtype ? tphDiscriminatorPin(obj)?.fieldName : undefined;
-    if (ctx?.selfTarget.runtime !== false) {
+    if (ctx?.selfTarget.runtime !== false && opts?.allowlists !== false) {
       writeFilterAllowlist(w, obj, discField, ctx);
       writeSortAllowlist(w, obj, discField, ctx);
     }
