@@ -12,6 +12,7 @@ here.**
 
 ### Fixed
 
+- **Database views of extending entities include their own and inherited computed columns.** An entity that extends another entity (whether an abstract base, a concrete base with its own table, or multiple levels of `extends`) now keeps both its own `origin.aggregate` columns over its own relationships and inherited `origin.first` / `origin.*` columns in the generated PostgreSQL and SQLite/D1 views, where before references targeting an ancestor in the base lineage were missed and those columns were silently omitted from the view.
 - **`meta verify --templates` reports a Jinja filter or test the engine does not know.** The check asks each port's render environment and raises `ERR_TEMPLATE_SYNTAX` naming the template, the line and the name, in TypeScript and Python alike — where before the template passed the check and failed only when it rendered.
 
 ## [1.4.1] — 2027-01-01

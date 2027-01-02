@@ -11,6 +11,7 @@ import type { MetaReferenceIdentity } from "../identity/meta-identity.js";
 import { refTarget } from "../../naming-refs.js";
 import { IDENTITY_REFERENCE_ATTR_REFERENCES } from "../identity/identity-constants.js";
 import { collectionNameOf } from "../../naming.js";
+import { entityLineage } from "../transition/lifecycle.js";
 
 export interface ReferenceLookup {
   /** The entity whose identity.reference points at `other`. */
@@ -23,9 +24,8 @@ export interface ReferenceLookup {
 
 /**
  * Every identity.reference on `a` or `b` whose @references targets the other
- * side, `a` walked first. Comparison is package-insensitive: `@references` may
- * be a bare entity name ("User") or a fully-qualified one ("pkg::User"); both
- * match `other.name`.
+ * side (or an ancestor in the other side's `extends` lineage), `a` walked first.
+ * Comparison binds by resolved target identity (ADR-0059 R7), never by short name.
  *
  * #368: an entity may legally declare more than one identity.reference onto
  * the same target (e.g. Match.homeTeamRef and Match.awayTeamRef both -> Team).
@@ -40,9 +40,13 @@ export function findReferencesBetween(
 ): ReferenceLookup[] {
   const found: ReferenceLookup[] = [];
   for (const [holder, other] of [[a, b], [b, a]] as const) {
+    // ADR-0039: an extending entity inherits its base's row identity, so a reference
+    // targeting an ancestor in `other`'s lineage joins to `other` too.
+    const lineage = entityLineage(other);
     for (const ref of holder.referenceIdentities()) {
       // ADR-0059 R7: compare the bound target, never a short name.
-      if (refTarget(ref, IDENTITY_REFERENCE_ATTR_REFERENCES) === other) {
+      const target = refTarget(ref, IDENTITY_REFERENCE_ATTR_REFERENCES);
+      if (target !== undefined && lineage.includes(target)) {
         found.push({ holder, other, referenceIdentity: ref });
       }
     }
