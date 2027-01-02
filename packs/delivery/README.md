@@ -271,7 +271,7 @@ environment:
 
 | Kind | Outputs |
 |---|---|
-| `rdb`, `document` | `HOST`, `PORT`, `NAME`, `USERNAME`, `PASSWORD` |
+| `rdb`, `document` | `HOST`, `PORT`, `NAME`, `USERNAME`, `PASSWORD` (for `rdb` with `product: "sqlite"`, `appVariables` keeps only `NAME`, dropping `HOST`, `PORT`, `USERNAME` and `PASSWORD`) |
 | `keyValue`, `search`, `stream` | `HOST`, `PORT`, `USERNAME`, `PASSWORD`; a consuming stream adds `GROUP` |
 | `objectStore` | `ENDPOINT`, `BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY` |
 | `queue` | `HOST`, `PORT`, `NAME`, `USERNAME`, `PASSWORD` |

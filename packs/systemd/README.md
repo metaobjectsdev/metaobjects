@@ -449,10 +449,10 @@ it again.
 **When an update changed a table.** A rollback changes code only: the database schema stays as the migration left it. So write each migration so that the
 version before it still runs: add a column or a table in one release, and rename or drop the old one only in a later
 release, once you will not go back past the one that stopped using it. When the app migrates,
-`deploy.sh` dumps each PostgreSQL database the host keeps for it first, as `before-<commit>`. If the older release
+`deploy.sh` backs up each database (PostgreSQL or SQLite) the host keeps for it first, as `before-<commit>`. If the older release
 cannot use the changed table, its health page may still answer 200 while other pages fail. Deploy a fixed newer
-release, or stop the app, put that dump back and go back: the generated READMEs have the commands. That loses what was
-written since the dump.
+release, or stop the app, put that backup back and go back: the generated READMEs have the commands. That loses what was
+written since the backup.
 
 ## Resources on the host
 
@@ -480,8 +480,11 @@ which may serve other apps' databases; the shared cluster is the case it is buil
 - **A SQLite file or a volume gets a directory and a backup timer.** `provision.sh` creates `data/`
   (owned by `user` on system units) and `backups/`, installs the timer and starts it. A SQLite file is
   backed up with SQLite's own `.backup`, safe while it is in use, and on system units as the account that
-  owns the file, so that what SQLite leaves beside it stays the app's; a volume as a tar archive. No variable
-  carries a SQLite file's path, so it is given to the app by hand, as `unexpressed.md` says.
+  owns the file, so that what SQLite leaves beside it stays the app's; a deployment of an app that
+  migrates it runs the same `backup.sh` before the migration (when `backupDays` is greater than 0, and
+  exiting 0 when the file does not exist yet on first deployment); a volume is backed up as a tar archive.
+  A SQLite database receives only its database name (no host, port, login, password or file path), so the
+  file's path is given to the app by hand, as `unexpressed.md` says.
 - **An app gets the volumes its role is granted** (`grant.volume`), in each of its processes and in its
   migration, and reads the path from `<VOLUME>_PATH`. A `build.command` runs on the host's own files, so the
   variable holds the directory itself. A `build.image` has the directory mounted at `mountPath`.

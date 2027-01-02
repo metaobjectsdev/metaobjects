@@ -4,6 +4,7 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [Unreleased]
 
+- **Fixed: a `resource.rdb` with `product: "sqlite"` drops server-only variables (`<RESOURCE>_HOST`, `<RESOURCE>_PORT`, `<RESOURCE>_USERNAME`, `<RESOURCE>_PASSWORD` and its generated password key)** in `appVariables`, `loadPlan`, `heldKeys`, and settings variable checks, keeping only `<RESOURCE>_NAME`. An app using a SQLite file no longer receives those four variables (which nothing read, because a SQLite file has no host, port, login, or password) and `loadKeys` no longer asks the secret store for a non-existent database password. `AppVariablesOptions` accepts an optional `target` so `resourceDefaults.<platform>.rdb.product` resolves alongside per-resource overrides; `names.json` stays model-only and unchanged.
 - **Fixed: provisioning SQL connect-restriction comment names the database** (`-- Only the roles below may connect to <db>.` / `-- No grant.rdb names <db>: only the administrator may connect to <db>.`) so it is explicit that `REVOKE ALL ON DATABASE` applies only to that database.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 

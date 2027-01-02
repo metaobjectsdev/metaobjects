@@ -129,7 +129,8 @@ Change these for your app:
 - **No database?** Leave out `resource.rdb` and the `grant.rdb`.
 
 **The app gets its database's address in five variables**, named after the resource: `MAIN_HOST`,
-`MAIN_PORT`, `MAIN_NAME`, `MAIN_USERNAME` and `MAIN_PASSWORD` for one called `main`. When your app reads
+`MAIN_PORT`, `MAIN_NAME`, `MAIN_USERNAME` and `MAIN_PASSWORD` for one called `main`. For a SQLite file
+(`"product": "sqlite"`), only `MAIN_NAME` is passed — a file has no host, port, login or password. When your app reads
 other names, or one address, set them in front of the `command`:
 
 ```yaml

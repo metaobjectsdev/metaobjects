@@ -4,6 +4,9 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [Unreleased]
 
+- **Fixed: `deploy.sh` backs up a SQLite database before every migration**, running the resource's own `backup.sh` before the migration unit just as it does for PostgreSQL. When the file does not exist yet on first deployment `backup.sh` exits 0; when the backup fails the deployment stops before migrating; `backupDays: 0` skips the backup. Both `system` and `user` scopes keep the file's owner unchanged.
+- **Fixed: an app with a SQLite database (`product: "sqlite"`) no longer receives `<RESOURCE>_HOST`, `<RESOURCE>_PORT`, `<RESOURCE>_USERNAME`, or `<RESOURCE>_PASSWORD`** (which nothing read, because a SQLite file has no server, port, login, or password), keeping only `<RESOURCE>_NAME`. Neither `app.env`, `load-keys.sh`, nor the generated README asks for those variables or a database password key; PostgreSQL output is unchanged.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - **Fixed: a `@healthCommand` wait with `loadKeys` loads keys once per wait** instead of logging in and fetching every key on each
   one-second check. Each check keeps its 5-second limit, receives the loaded keys in its environment, and writes no secret to a file,
   log or command line.

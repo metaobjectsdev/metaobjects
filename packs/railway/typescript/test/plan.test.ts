@@ -536,3 +536,16 @@ describe("volumes", () => {
     expect(ts).toContain("...Object.values(volumes),");
   });
 });
+
+test("a resource.rdb with product sqlite drops host, port, username and password on Railway and keeps only the database name", async () => {
+  const files = await tree(changed([["resourceDefaults", "railway", "rdb"], { product: "sqlite" }]));
+  const ts = files.get(RAILWAY_TS)!;
+  const notes = files.get("deploy/railway/unexpressed.md")!;
+  expect(ts).toContain('DB_NAME: "signals_db"');
+  expect(ts).not.toContain("DB_HOST");
+  expect(ts).not.toContain("DB_PORT");
+  expect(ts).not.toContain("DB_USERNAME");
+  expect(ts).not.toContain("DB_PASSWORD");
+  expect(notes).not.toContain("DB_PASSWORD");
+  expect(notes).not.toContain("SIGNALS_YARD_DB_PASSWORD");
+});

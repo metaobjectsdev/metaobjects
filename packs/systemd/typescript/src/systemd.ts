@@ -97,6 +97,7 @@ import {
   ERR_SYSTEMD_UNIT_CLASH,
   HOST_LOCAL,
   BACKUP_SCRIPT,
+  BACKUPS_DIR,
   BUILD_INFO_FILE,
   LOOPBACK,
   MIGRATE_ENV_FILE,
@@ -132,7 +133,7 @@ import { AFTER, APPLIED, BEFORE, KNOWN, listUnitName, migrateSteps, stepUnitName
 import { serviceSettings, type ServiceSettings } from "./service-settings.js";
 import { CONTROL_SH, DEPLOY_LAST, DEPLOY_MAIN, DEPLOY_SH, HOST_SH, ROLLBACK_SH } from "./scripts.js";
 import { assignment, execText, execWord, unitText } from "./unit.js";
-import { clusterOf, hostResources, resourceFacts, resourceFiles, type HostResource, type HostVolume } from "./resources.js";
+import { clusterOf, databaseOf, hostResources, resourceFacts, resourceFiles, type HostResource, type HostVolume } from "./resources.js";
 
 /** One file of the tree, its path relative to the generator's output directory. */
 export interface HostFile {
@@ -279,7 +280,7 @@ interface App {
   readonly buildEnv: readonly { readonly name: string; readonly value: string }[];
   /** What the settings add to its units. */
   readonly service: ServiceSettings;
-  /** The databases in the cluster on its host that a deployment backs up before it migrates, by their directories' names. */
+  /** The databases (PostgreSQL or SQLite) on its host that a deployment backs up before it migrates, by their directories' names. */
   readonly backups: readonly HostResource[];
 }
 
@@ -431,7 +432,7 @@ function apps(
         .filter((k) => k.environment === environment && k.target === host.target && k.provision !== undefined)
         .map((k) => [nodeAddress(k.resource), k.provision!.node.name] as const),
     );
-    const read = appVariables(settings, environment, node, variables.get(nodeAddress(node)) ?? [], { provisions });
+    const read = appVariables(settings, environment, node, variables.get(nodeAddress(node)) ?? [], { provisions, target: host.target });
     const mounts: Mount[] = [];
     const userSetting = (values.get(APP_SETTING_USER)?.path ?? ["environments", environment.name, "apps", nodeAddress(node), APP_SETTING_USER]).join(".");
     for (const m of volumeMounts({ app: node, environment, target: host.target, provisions }, settings)) {
@@ -490,9 +491,11 @@ function apps(
         continue;
       }
       const address = v.output === OUTPUT_ADDRESS ? addresses?.[v.of] : undefined;
-      // A database in the cluster on this host is reached on the loopback address, at the cluster's port.
+      // Any database kept on this host (PostgreSQL or SQLite) is backed up before each migration.
+      const db = databaseOf(resources, v.of, environment, host.target);
+      if (db !== undefined && db.backupDays > 0 && migrate !== undefined && !backups.includes(db)) backups.push(db);
+      // A database in the PostgreSQL cluster on this host is reached on the loopback address, at the cluster's port.
       const cluster = clusterOf(resources, v.of, environment, host.target);
-      if (cluster !== undefined && cluster.backupDays > 0 && migrate !== undefined && !backups.includes(cluster)) backups.push(cluster);
       const local = cluster === undefined ? undefined : v.output === OUTPUT_HOST ? LOOPBACK : v.output === OUTPUT_PORT ? String(cluster.port) : undefined;
       const value = v.secret === true ? undefined : (v.value ?? local ?? (typeof address === "string" ? address : undefined));
       if (value !== undefined) fixed.push({ name: v.name, value });
@@ -1371,7 +1374,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
     `Copies ${image === undefined ? "the built directory" : "the units and the release record"} to \`${dir}/releases/<commit>\`, a new directory. Nothing is ever copied into the running one.`,
     ...(a.migrate === undefined
       ? []
-      : [`Migrates: ${a.backups.length > 0 ? `first dumps ${a.backups.map((r) => `database \`${r.script!.database}\` (\`${installRoot}/${r.name}/${BACKUP_SCRIPT}\`)`).join(" and ")}, then ` : ""}${ordered(BEFORE).map((s) => `runs ${s}, then `).join("")}runs \`${a.migrate.replace(/\s*\n\s*/g, "; ")}\` in the new release${ordered(AFTER).map((s) => `, then runs ${s}`).join("")}. If it fails, the deployment stops and the running release is not touched.`]),
+      : [`Migrates: ${a.backups.length > 0 ? `first ${a.backups.every((r) => r.kind === "postgres") ? "dumps" : "backs up"} ${a.backups.map((r) => (r.kind === "postgres" ? `database \`${r.script!.database}\`` : `SQLite file \`${r.file!}\``) + ` (\`${installRoot}/${r.name}/${BACKUP_SCRIPT}\`)`).join(" and ")}, then ` : ""}${ordered(BEFORE).map((s) => `runs ${s}, then `).join("")}runs \`${a.migrate.replace(/\s*\n\s*/g, "; ")}\` in the new release${ordered(AFTER).map((s) => `, then runs ${s}`).join("")}. If it fails, the deployment stops and the running release is not touched.`]),
     `Points \`${dir}/current\` at the new release and ${
       service
         ? "restarts the service. The old process stops before the new one starts, so the port is closed in between"
@@ -1412,7 +1415,11 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
     "",
     "## Before the first deployment",
     "",
-    ...a.backups.map((r) => `- Run \`${posix.relative(a.dir, r.dir)}/provision.sh\`, which creates database \`${r.script!.database}\` in the cluster on the host and installs the script that dumps it.`),
+    ...a.backups.map((r) =>
+      r.kind === "postgres"
+        ? `- Run \`${posix.relative(a.dir, r.dir)}/provision.sh\`, which creates database \`${r.script!.database}\` in the cluster on the host and installs the script that dumps it.`
+        : `- Run \`${posix.relative(a.dir, r.dir)}/provision.sh\`, which creates the directory for SQLite file \`${r.file!}\` and installs the script that backs it up.`,
+    ),
     `- Create the directory \`${dir}\` on the host: \`${user ? "" : "sudo "}install -d ${dir}\`.`,
     ...(user ? [`- \`loginctl enable-linger <account>\` on the host, once, so the units run while the account is not logged in.`] : []),
     ...(a.user !== undefined ? [`- Create the account \`${a.user}\`, which the unit runs as.`] : []),
@@ -1552,7 +1559,9 @@ function rollbackText(a: App): string[] {
           ...(dumps.length > 0
             ? [
                 "",
-                `Each deployment that migrates dumps the database first. If the older release cannot use the changed table, either deploy a fixed newer release, or stop the app (\`bash control.sh stop\`), put the dump \`before-<commit>\` back as "Restore" in ${dumps.map((d) => `\`${d}/README.md\``).join(" and ")} says, and run \`bash rollback.sh <version>\`. That loses everything written since the dump.`,
+                a.backups.every((r) => r.kind === "postgres")
+                  ? `Each deployment that migrates dumps the database first. If the older release cannot use the changed table, either deploy a fixed newer release, or stop the app (\`bash control.sh stop\`), put the dump \`before-<commit>\` back as "Restore" in ${dumps.map((d) => `\`${d}/README.md\``).join(" and ")} says, and run \`bash rollback.sh <version>\`. That loses everything written since the dump.`
+                  : `Each deployment that migrates backs up the database first. If the older release cannot use the changed table, either deploy a fixed newer release, or stop the app (\`bash control.sh stop\`), restore the backup \`before-<commit>\` (${a.backups.map((r) => (r.kind === "postgres" ? `"Restore" in \`${posix.relative(a.dir, r.dir)}/README.md\`` : `\`${r.on.installRoot}/${r.name}/${BACKUPS_DIR}/\``)).join(" and ")}), and run \`bash rollback.sh <version>\`. That loses everything written since the backup.`,
                 "",
                 ROLLBACK_NEW_TABLES,
               ]

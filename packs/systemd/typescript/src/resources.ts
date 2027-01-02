@@ -309,7 +309,7 @@ export function resourceFacts(r: HostResource, settings: Settings, used: boolean
       );
     }
   } else if (r.kind === "sqlite") {
-    fact(r.group, `${what} is the SQLite file ${at}/${DATA_DIR}/${r.file}${r.backupDays > 0 ? ", backed up by a timer" : " (backups are off: `backupDays` is 0)"}. The variables the names contract gives a database (host, port, login, password) carry no file's path, so give the path to the app that uses it by hand.`);
+    fact(r.group, `${what} is the SQLite file ${at}/${DATA_DIR}/${r.file}${r.backupDays > 0 ? ", backed up by a timer and before each migration" : " (backups are off: `backupDays` is 0)"}. A SQLite database receives only its database name (no host, port, login, password or file path), so give the path to the app that uses it by hand.`);
   } else if (!used) {
     fact(r.group, `${what} is the directory ${at}/${DATA_DIR}${r.backupDays > 0 ? ", backed up by a timer" : " (backups are off: `backupDays` is 0)"}. No unit names it, since no app here runs as a role with a grant.volume on it.`);
   } else if (r.backupDays === 0) {
@@ -382,7 +382,11 @@ function backupSh(r: HostResource): string {
     "#!/usr/bin/env bash",
     ...header(r, BACKUP_SCRIPT),
     `# Kept on the host as ${r.on.installRoot}/${r.name}/${BACKUP_SCRIPT}: bash ${BACKUP_SCRIPT} [<label>]. It writes one backup to ${BACKUPS_DIR}/ and keeps backups for ${r.backupDays} ${r.backupDays === 1 ? "day" : "days"}.`,
-    r.kind === "postgres" ? "# Each deployment of an app that migrates this database runs it first." : `# ${r.name}-backup.timer runs it.`,
+    r.kind === "postgres"
+      ? "# Each deployment of an app that migrates this database runs it first."
+      : r.kind === "sqlite"
+        ? `# ${r.name}-backup.timer runs it, and each deployment of an app that migrates this database runs it first.`
+        : `# ${r.name}-backup.timer runs it.`,
     `NAME=${r.name}`,
     `SCOPE=${r.on.scope}`,
     `KIND=${r.kind}`,
@@ -475,7 +479,7 @@ function readme(r: HostResource): string {
       `1. Creates \`${at}/${DATA_DIR}\`${r.owner !== undefined ? `, owned by \`${r.owner}\`` : ""}${r.backupDays > 0 ? `, and \`${at}/${BACKUPS_DIR}\`, which only ${user ? "the account" : "root"} reads` : ""}.`,
       ...(r.backupDays > 0
         ? [
-            `2. Installs \`${at}/${BACKUP_SCRIPT}\` and starts \`${r.name}-backup.timer\`, which backs up ${what} at \`${r.schedule}\` in UTC${r.kind === "sqlite" ? " with SQLite's own `.backup`, safe while the file is in use" : " as a tar archive"}, and keeps backups for ${r.backupDays} ${r.backupDays === 1 ? "day" : "days"}.`,
+            `2. Installs \`${at}/${BACKUP_SCRIPT}\` and starts \`${r.name}-backup.timer\`, which backs up ${what} at \`${r.schedule}\` in UTC${r.kind === "sqlite" ? " with SQLite's own `.backup`, safe while the file is in use (and each deployment of an app that migrates it runs it first)" : " as a tar archive"}, and keeps backups for ${r.backupDays} ${r.backupDays === 1 ? "day" : "days"}.`,
             "",
             "The first command shows when the next backup is due, the second makes one now:",
             "",
@@ -508,4 +512,11 @@ export function resourceFiles(r: HostResource): { path: string; content: string 
 /** The resource a variable of an app's is about, when it is a database in the cluster on the app's own host. */
 export function clusterOf(resources: readonly HostResource[], of: string, environment: MetaData, target: string): HostResource | undefined {
   return resources.find((r) => r.kind === "postgres" && nodeAddress(r.node) === of && r.environment === environment && r.on.target === target);
+}
+
+/** The resource a variable of an app's is about, when it is a database (PostgreSQL or SQLite) kept on the app's own host. */
+export function databaseOf(resources: readonly HostResource[], of: string, environment: MetaData, target: string): HostResource | undefined {
+  return resources.find(
+    (r) => (r.kind === "postgres" || r.kind === "sqlite") && nodeAddress(r.node) === of && r.environment === environment && r.on.target === target,
+  );
 }
