@@ -18,10 +18,9 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 
 1. Builds: exports the commit to an empty directory and runs `sh app/build.sh` there. Uncommitted changes are not in it.
 2. Copies the built directory to `/opt/apps/beacon-production-tidy/releases/<commit>`, a new directory. Nothing is ever copied into the running one.
-3. Migrates nothing: the settings give no `migrate` command for this app.
-4. Points `/opt/apps/beacon-production-tidy/current` at the new release and restarts the timer. A run already started finishes in its own release.
-5. Rolls back when a step from the swap on fails: the previous release's units and directory are current again, and deploy.sh exits with an error.
-6. After a deployment that succeeds, keeps 5 releases (the running one, the one it replaced and the newest others) and removes the rest.
+3. Points `/opt/apps/beacon-production-tidy/current` at the new release and restarts the timer. A run already started finishes in its own release.
+4. Rolls back when a step from the swap on fails: the previous release's units and directory are current again, and deploy.sh exits with an error.
+5. After a deployment that succeeds, keeps 5 releases (the running one, the one it replaced and the newest others) and removes the rest.
 
 ## Go back a version
 
@@ -33,19 +32,9 @@ bash rollback.sh <version>
 bash rollback.sh --list
 ```
 
-It starts a release that is still on the host: nothing is built, copied or migrated.
+It starts a release that is still on the host: nothing is built or copied.
 With no name it starts the newest release that passed its health checks, does not run now and was not left by an earlier rollback. When there is none it says so and changes nothing.
-For one that is no longer kept, `bash deploy.sh <commit or tag>` builds it again; that runs its migration command too.
-
-### When the newer release changed a table
-
-**A rollback swaps code only: the database schema stays as the migration left it.** Nothing here runs a migration backwards.
-So write each migration so that the version before it still runs: add a column or a table in one release, and rename or drop the old one
-only in a later release, once you will not go back past the one that stopped using it.
-
-Back up the database before a migration that renames or drops something: nothing here does it for this app. If the older release cannot use the changed table, either deploy a fixed newer release, or stop the app (`bash control.sh stop`), put the backup back and run `bash rollback.sh <version>`. That loses everything written since the backup.
-
-A table that only the newer release created is not in the backup. Drop it before you put the backup back: otherwise it stays, the restore fails if it refers to an older table, and the newer release's migration fails on it the next time.
+For one that is no longer kept, `bash deploy.sh <commit or tag>` builds it again.
 
 ## Before the first deployment
 

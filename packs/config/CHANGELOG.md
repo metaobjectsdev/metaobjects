@@ -3,6 +3,14 @@
 This pack's own changelog (ADR-0069). Its versions are its own; they never move core's
 `metamodelVersion` or package versions.
 
+## [Unreleased]
+
+- **Fixed: `load-keys.sh` treats an Infisical 404 with `{"message": "Secret not found."}` (or without the period) as a missing key.**
+  `mo_json` appends a trailing `.` to preserve trailing newlines; `mo_infisical` now strips it from `message` before matching, so an app
+  with optional keys starts instead of failing with a wrong-project error while a wrong project, environment or folder and a missing
+  required key still refuse.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
 ## [0.2.0]
 
 - **The pack is `stable`** ([Stability labels](../../docs/features/stability-labels.md)). Nothing else changes: no vocabulary, no generated output.

@@ -294,8 +294,9 @@ mo_infisical() { # <the key, as an address has it> <the key> <the rest of the ad
     404)
       # A key that is not there names itself; a wrong project or environment does not, and is never taken for a missing key.
       mo_said=$(printf '%s' "$mo_answer" | mo_json message) || mo_said=
+      mo_said=\${mo_said%.}
       case $mo_said in
-        *"'$2'"* | 'Secret not found.') return 0 ;;
+        *"'$2'"* | 'Secret not found.' | 'Secret not found') return 0 ;;
         *) mo_cannot "store \\"$mo_store\\" has no such project or environment, or its login may not see it (HTTP 404), when asked for $mo_what" ;;
       esac
       ;;
