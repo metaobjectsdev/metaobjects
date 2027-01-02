@@ -227,10 +227,12 @@ fn usage_errors_exit_2_and_help_exits_0() {
 }
 
 fn expected_init_config(port: &str) -> serde_json::Value {
-    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/init-config.json");
-    let spec: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&fixture).expect("read fixtures/init-config.json"))
-            .expect("parse fixtures/init-config.json");
+    let fixture =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/init-config.json");
+    let spec: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(&fixture).expect("read fixtures/init-config.json"),
+    )
+    .expect("parse fixtures/init-config.json");
     let mut expected = spec["shared"]
         .as_object()
         .expect("fixtures/init-config.json must have object `shared`")
