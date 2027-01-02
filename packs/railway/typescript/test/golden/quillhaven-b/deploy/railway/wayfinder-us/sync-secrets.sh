@@ -3,9 +3,10 @@
 # Railway project wayfinder-us (platform railway), from the model and .metaobjects/settings.json.
 #
 # Copies every key the services read from this script's environment to their Railway variables, for
-# one environment. A value goes from its variable through a pipe into `railway variable set
-# --stdin`: it is never printed and never on a command line. It sets with --skip-deploys, so the
-# next deploy picks the values up.
+# one environment. Checks every required key name before the first copy, skips optional keys that
+# are unset, and pipes each value into `railway variable set --stdin`:
+# a value is never printed and never on a command line. It sets with --skip-deploys, so the next
+# deploy picks the values up.
 #
 # Needs: each key in the environment variable of its name and railway (logged in).
 #
@@ -26,6 +27,21 @@ done
 # link <environment>: points this directory at the Railway project and environment
 link() { railway link --project "$PROJECT" --environment "$1" >/dev/null; }
 
+# check_env <REQUIRED KEY>...: checks every required key name before copying anything; names only, never a value
+check_env() {
+  local k missing=()
+  for k in "$@"; do
+    if [ -z "${!k:-}" ]; then
+      echo "sync-secrets: $k is not set in the environment" >&2
+      missing+=("$k")
+    fi
+  done
+  if [ "${#missing[@]}" -gt 0 ]; then
+    echo "sync-secrets: stopping before copying any key; missing required key(s): ${missing[*]}" >&2
+    exit 1
+  fi
+}
+
 # copy <KEY> <service> <railway environment> <VARIABLE>
 copy() {
   if [ "$DRY_RUN" = 1 ]; then echo "would copy $1 from the environment to $4 on service $2 ($3)"; return; fi
@@ -36,6 +52,7 @@ copy() {
 
 case "$ENVIRONMENT" in
   production)
+    [ "$DRY_RUN" = 1 ] || check_env ROUTING_MAPS_API_KEY
     [ "$DRY_RUN" = 1 ] || link production
     copy ROUTING_MAPS_API_KEY wayfinder-nightly-solve production ROUTING_MAPS_API_KEY
     copy ROUTING_MAPS_API_KEY wayfinder-planner production ROUTING_MAPS_API_KEY

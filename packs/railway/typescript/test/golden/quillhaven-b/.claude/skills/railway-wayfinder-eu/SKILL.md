@@ -40,7 +40,8 @@ them. To change a deployment, change those and run `meta gen`, never the generat
 1. `bash deploy/railway/wayfinder-eu/doctor.sh <environment>` to see where things stand. It prints names, never values.
 2. `bash deploy/railway/wayfinder-eu/sync-secrets.sh <environment> --dry-run` to see which keys will be copied.
 3. `bash deploy/railway/wayfinder-eu/deploy.sh <environment>`: shows the plan of `.railway/railway.ts` and applies it after
-   confirmation. Read the plan before confirming: stop if it deletes a service, a database or a volume.
+   confirmation. If the plan deletes anything, each deletion is listed by kind and name; at a terminal a
+   separate yes is asked, and without a terminal it stops and prints `--confirm-deletions=<hash>` for that exact list.
    Add `--redeploy` to deploy again now and wait for the health check.
 4. `bash deploy/railway/wayfinder-eu/doctor.sh <environment>` again. Every line should be `ok`.
 
@@ -78,5 +79,5 @@ Rollback was run on Railway; the later changes were tested against stand-ins onl
 - To rotate a key, change it in its store, then run `sync-secrets.sh` and deploy with `--redeploy`.
 - To rotate a database password: `provision.sh <environment> --passwords`, then `deploy.sh <environment> --redeploy`. Between
   the two, a service that opens a new connection is refused.
-- Never pass `--confirm-destructive` without a person's explicit go-ahead for that plan.
+- Never pass `--confirm-deletions` or `--confirm-destructive` without a person's explicit go-ahead for that exact list.
 - What Railway's file cannot hold is in `deploy/railway/unexpressed.md`, each with what to do instead.

@@ -3,11 +3,12 @@
 # Railway project signals (platform railway), from the model and .metaobjects/settings.json.
 #
 # Copies every key the services read from its Infisical store to their Railway variables, for one
-# environment. A value goes from keys-axi's environment through a pipe into `railway variable set
-# --stdin`: it is never printed and never on a command line. It sets with --skip-deploys, so the
-# next deploy picks the values up.
+# environment. Checks every required key name before the first copy, skips optional keys that are
+# absent, and pipes each value from keys-axi's environment into `railway variable set --stdin`:
+# a value is never printed and never on a command line. It sets with --skip-deploys, so the next
+# deploy picks the values up.
 #
-# Needs: keys-axi (an identity that may read the keys) and railway (logged in).
+# Needs: keys-axi (an identity that may read the keys), jq and railway (logged in).
 #
 #   bash deploy/railway/signals/sync-secrets.sh <environment> [--dry-run]
 set -euo pipefail
@@ -26,6 +27,32 @@ done
 # link <environment>: points this directory at the Railway project and environment
 link() { railway link --project "$PROJECT" --environment "$1" >/dev/null; }
 
+missing_keys=()
+
+# load_vault <vault project> <vault environment> [<REQUIRED KEY>...]: lists the vault once and records missing required keys
+load_vault() {
+  local proj=$1 venv=$2 names k
+  shift 2
+  names="$(keys-axi ls --project "$proj" --env "$venv" --json | jq -r '.secrets[].name')" || {
+    echo "sync-secrets: cannot list the keys of $proj/$venv" >&2
+    exit 1
+  }
+  for k in "$@"; do
+    if ! grep -qxF "$k" <<<"$names"; then
+      echo "sync-secrets: $k is not in the vault ($proj/$venv)" >&2
+      missing_keys+=("$k")
+    fi
+  done
+}
+
+# require_checked: stops before the first copy when any required key is missing
+require_checked() {
+  if [ "${#missing_keys[@]}" -gt 0 ]; then
+    echo "sync-secrets: stopping before copying any key; missing required key(s): ${missing_keys[*]}" >&2
+    exit 1
+  fi
+}
+
 # copy <vault project> <vault environment> <KEY> <service> <railway environment> <VARIABLE>
 copy() {
   if [ "$DRY_RUN" = 1 ]; then echo "would copy $3 from $1/$2 to $6 on service $4 ($5)"; return; fi
@@ -39,6 +66,8 @@ copy() {
 
 case "$ENVIRONMENT" in
   production)
+    [ "$DRY_RUN" = 1 ] || load_vault signals prod CONSOLE_SESSION_SECRET SIGNALS_CONSOLE_DB_PASSWORD SIGNALS_CONSOLE_YARD_API_CREDENTIAL SIGNALS_YARD_DB_PASSWORD SIGNALS_YARD_MOVES_PASSWORD TIMETABLE_API_KEY
+    [ "$DRY_RUN" = 1 ] || require_checked
     [ "$DRY_RUN" = 1 ] || link production
     copy signals prod SIGNALS_CONSOLE_DB_PASSWORD console production DB_PASSWORD
     copy signals prod CONSOLE_SESSION_SECRET console production SESSION_SECRET
@@ -52,6 +81,8 @@ case "$ENVIRONMENT" in
     copy signals prod SIGNALS_YARD_MOVES_PASSWORD signals-yard production MOVES_PASSWORD
     ;;
   staging)
+    [ "$DRY_RUN" = 1 ] || load_vault signals staging CONSOLE_SESSION_SECRET SIGNALS_CONSOLE_DB_PASSWORD SIGNALS_CONSOLE_YARD_API_CREDENTIAL SIGNALS_YARD_DB_PASSWORD SIGNALS_YARD_MOVES_PASSWORD TIMETABLE_API_KEY
+    [ "$DRY_RUN" = 1 ] || require_checked
     [ "$DRY_RUN" = 1 ] || link staging
     copy signals staging SIGNALS_CONSOLE_DB_PASSWORD console staging DB_PASSWORD
     copy signals staging CONSOLE_SESSION_SECRET console staging SESSION_SECRET

@@ -4,34 +4,53 @@
 #
 # Deploys the project to one environment from the model:
 #   1. reads the release from the checkout (deploy/stamp.sh), which refuses production a checkout with uncommitted changes,
-#   2. plans and applies `.railway/railway.ts` (`railway config plan`, then `apply`),
+#   2. plans and applies `.railway/railway.ts` (`railway config plan --out`, then `apply --plan`),
 #   3. tells each service whose source is an upload its release, uploads it (`railway up`), and waits for its health path,
 #   4. with --redeploy, deploys each other service again and waits for its health path,
 #   5. runs doctor.sh.
 # --first is for an environment nothing has been deployed to yet: it applies the file, which creates
 # the services and databases, then sets up the databases (provision.sh --passwords) and deploys each service again.
 # A push to a service's GitHub branch also deploys it on Railway; this script is for settings and
-# keys, for a new image tag, and for a deploy that cannot wait for a push. --yes applies without the
-# prompt (never a destructive change, except moving a newly created empty database to its region on --first).
-# A service whose source is an upload is deployed by this script alone, at every run.
+# keys, for a new image tag, and for a deploy that cannot wait for a push. --yes applies non-destructive
+# changes without the prompt (never a deletion, except moving a newly created empty database to its region on --first).
+# When a plan deletes or destructively changes anything, each item is listed by kind and name; at a
+# terminal a separate yes is asked, and without a terminal the script stops and prints the
+# --confirm-deletions=<hash> option for that exact list. That option is refused if the list changes.
+# A service whose source is an upload is deployed by this script alone, at every run; a SKIPPED upload ends cleanly.
 #
 # Needs: railway (logged in), git, jq, npm, curl.
 #
-#   bash deploy/railway/tolls/deploy.sh <environment> [--first] [--yes] [--redeploy]
+#   bash deploy/railway/tolls/deploy.sh <environment> [--first] [--yes] [--confirm-deletions=<hash>] [--redeploy]
 set -euo pipefail
 cd "$(dirname "$0")" || exit 2
 
 PROJECT=tolls
 ENVIRONMENT="${1:-}"
 FIRST=0; YES=""; REDEPLOY=0
-for arg in "${@:2}"; do
-  case "$arg" in
-    --first) FIRST=1; REDEPLOY=1 ;;
-    --yes) YES=--yes ;;
-    --redeploy) REDEPLOY=1 ;;
-    *) echo 'usage: bash deploy/railway/tolls/deploy.sh <environment> [--first] [--yes] [--redeploy]' >&2; exit 2 ;;
-  esac
-done
+confirm_deletions=""
+if [ "$#" -gt 1 ]; then
+  shift
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --first) FIRST=1; REDEPLOY=1 ;;
+      --yes) YES=--yes ;;
+      --redeploy) REDEPLOY=1 ;;
+      --confirm-deletions=*)
+        confirm_deletions="${1#*=}"
+        [ -n "$confirm_deletions" ] || { echo "deploy: --confirm-deletions needs the fingerprint shown for the deletions" >&2; exit 2; }
+        ;;
+      --confirm-deletions)
+        shift
+        [ "$#" -gt 0 ] && [ -n "$1" ] || { echo "deploy: --confirm-deletions needs the fingerprint shown for the deletions" >&2; exit 2; }
+        confirm_deletions="$1"
+        ;;
+      *) echo 'usage: bash deploy/railway/tolls/deploy.sh <environment> [--first] [--yes] [--confirm-deletions=<hash>] [--redeploy]' >&2; exit 2 ;;
+    esac
+    shift
+  done
+fi
+plan_files=()
+trap '[ "${#plan_files[@]}" -eq 0 ] || rm -f "${plan_files[@]}"' EXIT
 # link <environment>: points this directory at the Railway project and environment
 link() { railway link --project "$PROJECT" --environment "$1" >/dev/null; }
 ensure_sdk() {
@@ -50,12 +69,115 @@ wait_healthy() {
 
 # upload <service> <environment> <directory>: sends the directory to Railway, which builds and deploys it
 upload() {
-  local pair
+  local pair before_id skipped_flag up_pid watcher_pid up_msg rc=0
   for pair in "RELEASE_COMMIT=$RELEASE_COMMIT" "RELEASE_VERSION=$RELEASE_VERSION" "RELEASE_CREATED=$RELEASE_CREATED" "RELEASE_REPOSITORY=$RELEASE_REPOSITORY" "RELEASE_MODEL=$RELEASE_MODEL"; do
     # A checkout with no origin has no repository to tell
     [ -z "${pair#*=}" ] || railway variable set "$pair" --service "$1" --environment "$2" --skip-deploys >/dev/null
   done
-  railway up "$3" --path-as-root --service "$1" --environment "$2" --ci --message "$RELEASE_VERSION, commit $RELEASE_COMMIT"
+  up_msg="$RELEASE_VERSION, commit $RELEASE_COMMIT"
+  before_id="$(railway deployment list --service "$1" --environment "$2" --limit 10 --json 2>/dev/null | jq -r 'if length == 0 then "__NONE__" else (sort_by(.createdAt? // "") | reverse | .[0].id // "") end' 2>/dev/null)" || before_id=""
+  skipped_flag="$(mktemp "${TMPDIR:-/tmp}/railway-up-skip.XXXXXX")"
+  plan_files+=("$skipped_flag")
+  rm -f "$skipped_flag"
+  railway up "$3" --path-as-root --service "$1" --environment "$2" --ci --message "$up_msg" &
+  up_pid=$!
+  (
+    while kill -0 "$up_pid" 2>/dev/null; do
+      sleep 5
+      kill -0 "$up_pid" 2>/dev/null || break
+      if railway deployment list --service "$1" --environment "$2" --limit 10 --json 2>/dev/null \
+        | jq -e --arg before "$before_id" --arg msg "$up_msg" '
+            sort_by(.createdAt? // "") | reverse
+            | if $before == "__NONE__" then .
+              elif $before != "" then
+                (map(.id) | index($before)) as $idx
+                | if $idx == null then [ .[] | select((.meta.cliMessage? // "") == $msg) ] else .[:$idx] end
+              else
+                [ .[] | select((.meta.cliMessage? // "") == $msg) ]
+              end
+            | any(.[]; .status == "SKIPPED")
+          ' >/dev/null 2>&1; then
+        printf '1\n' > "$skipped_flag"
+        kill "$up_pid" 2>/dev/null || true
+        break
+      fi
+    done
+  ) </dev/null >/dev/null 2>&1 &
+  watcher_pid=$!
+  wait "$up_pid" 2>/dev/null || rc=$?
+  kill "$watcher_pid" 2>/dev/null || true
+  wait "$watcher_pid" 2>/dev/null || true
+  if [ -e "$skipped_flag" ]; then
+    rm -f "$skipped_flag"
+    echo "deploy: upload for $1 ($2) was skipped by Railway (nothing to build)"
+    return 0
+  fi
+  return "$rc"
+}
+
+# hash_text <text>: short 12-character sha256 fingerprint of its input
+hash_text() {
+  local sum
+  if command -v sha256sum >/dev/null 2>&1; then
+    sum="$(printf '%s\n' "$1" | sha256sum)"
+  elif command -v shasum >/dev/null 2>&1; then
+    sum="$(printf '%s\n' "$1" | shasum -a 256)"
+  elif command -v openssl >/dev/null 2>&1; then
+    sum="$(printf '%s\n' "$1" | openssl dgst -sha256 | awk '{print $NF}')"
+  else
+    echo "deploy: need sha256sum, shasum, or openssl to fingerprint deletions" >&2
+    return 1
+  fi
+  sum="${sum%% *}"
+  printf '%s' "${sum:0:12}"
+}
+
+# read_deletions <plan_file>: validates the saved plan JSON and prints sorted kind-and-name lines for destructive changes
+read_deletions() {
+  [ -s "$1" ] || return 1
+  jq -er '
+    if (type == "object")
+      and (.changeSet | type == "object")
+      and (.changeSet.changes | type == "array")
+      and (.destructive == null or (.destructive | type == "boolean"))
+      and (.changeSet.changes | all(type == "object" and (.kind | type == "string") and (.severity | type == "string")))
+    then .
+    else error("unreadable plan")
+    end
+    | [
+        .changeSet.changes[]
+        | select(.severity == "destructive" or (.kind | test("delete|destroy"; "i")))
+        | if .kind == "resource.delete" then
+            ((.previous.type? // (.address // "" | split(".")[0])) as $k
+            | (.previous.name? // (.address // "" | sub("^[^.]+\\."; ""))) as $n
+            | if ($k | length) > 0 and ($n | length) > 0 then "\($k) \($n)" else error("unreadable deletion") end)
+          elif .kind == "variable.delete" then
+            ((if (.summary? // "") | startswith("Delete variable ") then
+                (.summary | sub("^Delete variable "; ""))
+              else
+                ((.address // "" | sub("^[^.]+\\."; "")) + "." + (.variable // ""))
+              end) as $n
+            | if ($n | length) > 0 and ($n | startswith(".") | not) and ($n | endswith(".") | not) then "variable \($n)" else error("unreadable variable deletion") end)
+          else
+            ((.address // "" | split(".")[0]) as $k
+            | (.address // "" | sub("^[^.]+\\."; "")) as $n
+            | (.summary? // "") as $s
+            | if ($k | length) > 0 and ($n | length) > 0 and ($s | length) > 0 then "\($k) \($n) (\($s))"
+              elif ($s | length) > 0 then "\(.kind) \($s)"
+              else error("unreadable destructive change") end)
+          end
+      ] as $items
+    | if ((.destructive // false) == true) and (($items | length) == 0) then
+        error("plan marked destructive with no destructive items")
+      else
+        ($items | sort | join("\n"))
+      end
+  ' "$1"
+}
+
+# plan_needs_apply <plan_file>: succeeds when the plan has changes or a partial ownership claim to apply
+plan_needs_apply() {
+  jq -e '((.changeSet.changes | length) > 0) or ((.claim // false) == true)' "$1" >/dev/null 2>&1
 }
 
 # apply_reason <environment>: Railway's own error from the newest failed environment patch, if any
@@ -68,42 +190,91 @@ apply_reason() {
   [ -z "$reason" ] || echo "deploy: Railway's reason: $reason" >&2
 }
 
-# empty_moves <plan1> <plan2>: succeeds when plan2 destroys nothing and only moves databases plan1 creates
+# empty_moves <plan1_file> <plan2_file>: succeeds when plan2 destroys nothing and only moves databases plan1 creates
 empty_moves() {
-  local created=$'\n' moved=0 line db
-  while IFS= read -r line; do
-    if [[ "$line" =~ ^[[:space:]]*\+[[:space:]]+Create[[:space:]]+database[[:space:]]+([^[:space:]]+)[[:space:]]*$ ]]; then
-      created+="${BASH_REMATCH[1]}"$'\n'
-    fi
-  done <<<"$1"
-  [ "$created" != $'\n' ] || return 1
-  grep -qE '^Plan:.*, 0 to destroy[[:space:]]*$' <<<"$2" || return 1
-  while IFS= read -r line; do
-    if [[ "$line" =~ ^[[:space:]]*~[[:space:]]+Move[[:space:]]+database[[:space:]]+([^[:space:]]+)[[:space:]]+to[[:space:]]+ ]]; then
-      db="${BASH_REMATCH[1]}"
-      [[ "$created" == *$'\n'"$db"$'\n'* ]] || return 1
-      moved=1
-    elif [[ "$line" =~ ^[[:space:]]*[~-][[:space:]] ]]; then
-      return 1
-    fi
-  done <<<"$2"
-  [ "$moved" = 1 ]
+  [ -s "$1" ] && [ -s "$2" ] || return 1
+  jq -e --slurpfile p2 "$2" '
+    ([ .changeSet.changes[]?
+       | select(.kind == "resource.create" and ((.resource.type? == "database") or ((.address // "") | startswith("database."))))
+       | (.resource.name? // ((.address // "") | sub("^database\\."; "")))
+       | select(length > 0)
+     ] | unique) as $created
+    | ($p2[0].changeSet.changes // []) as $c2
+    | ($created | length) > 0
+      and ($c2 | length) > 0
+      and ($c2 | all(
+        .kind == "resource.update"
+        and ((.summary // "") | test("^Move database [^[:space:]]+ to "))
+        and (((.summary // "") | capture("^Move database (?<db>[^[:space:]]+) to ").db) as $db | ($created | index($db)) != null)
+      ))
+  ' "$1" >/dev/null 2>&1
 }
 
 # settle <environment>: plans and applies the file
 settle() {
-  local plan1 plan2 rc=0
+  local plan_file plan2_file deletions fingerprint item answer apply_yes rc=0
   link "$1"
   ensure_sdk
-  plan1="$(railway config plan)"
-  [ -z "$plan1" ] || printf '%s\n' "$plan1"
+  plan_file="$(mktemp "${TMPDIR:-/tmp}/railway-plan.XXXXXX")"
+  plan_files+=("$plan_file")
+  if ! railway config plan --out "$plan_file"; then
+    echo "deploy: railway config plan failed ($1); nothing was applied" >&2
+    return 1
+  fi
+  if ! deletions="$(read_deletions "$plan_file" 2>/dev/null)"; then
+    echo "deploy: cannot read the plan output ($1); stopping rather than guessing whether it deletes anything" >&2
+    return 1
+  fi
+  if [ -n "$deletions" ]; then
+    fingerprint="$(hash_text "$(printf '%s\n%s' "$1" "$deletions")")" || return 1
+    echo "deploy: this plan deletes or destructively changes ($1):" >&2
+    while IFS= read -r item; do
+      [ -z "$item" ] || echo "  - $item" >&2
+    done <<<"$deletions"
+    if [ -n "$confirm_deletions" ]; then
+      if [ "$confirm_deletions" != "$fingerprint" ]; then
+        echo "deploy: --confirm-deletions=$confirm_deletions does not match this plan's deletions (they have changed since or differ)" >&2
+        echo "deploy: re-run with --confirm-deletions=$fingerprint to confirm this exact list" >&2
+        return 1
+      fi
+      apply_yes="--yes"
+    elif [ -t 0 ]; then
+      # Even with --yes, deletions require a separate confirmation at the terminal.
+      printf 'Confirm these exact deletions in %s? Type yes to continue: ' "$1" >&2
+      IFS= read -r answer || answer=""
+      if [ "$answer" != "yes" ]; then
+        echo "deploy: deletions were not confirmed; nothing was applied" >&2
+        return 1
+      fi
+      apply_yes="$YES"
+    else
+      echo "deploy: --yes alone never confirms deletions, and no terminal is attached" >&2
+      echo "deploy: re-run with --confirm-deletions=$fingerprint to confirm this exact list" >&2
+      return 1
+    fi
+    # shellcheck disable=SC2086 # apply_yes is empty or --yes
+    if railway config apply --plan "$plan_file" $apply_yes --confirm-destructive; then return 0; else rc=$?; fi
+    apply_reason "$1"
+    return "$rc"
+  fi
+  if [ -n "$confirm_deletions" ]; then
+    echo "deploy: --confirm-deletions=$confirm_deletions was passed, but this plan has no deletions; refusing rather than applying a changed plan" >&2
+    return 1
+  fi
+  if ! plan_needs_apply "$plan_file"; then
+    echo "deploy: .railway/railway.ts matches Railway ($1); nothing to apply"
+    return 0
+  fi
   # shellcheck disable=SC2086 # YES is empty or one word
-  if railway config apply $YES; then return 0; else rc=$?; fi
-  if [ "$FIRST" = 1 ] && plan2="$(railway config plan)" && empty_moves "$plan1" "$plan2"; then
-    printf '%s\n' "$plan2"
-    echo "deploy: moving newly created empty database to its region"
-    # shellcheck disable=SC2086 # YES is empty or one word
-    if railway config apply $YES --confirm-destructive; then return 0; else rc=$?; fi
+  if railway config apply --plan "$plan_file" $YES; then return 0; else rc=$?; fi
+  if [ "$FIRST" = 1 ]; then
+    plan2_file="$(mktemp "${TMPDIR:-/tmp}/railway-plan.XXXXXX")"
+    plan_files+=("$plan2_file")
+    if railway config plan --out "$plan2_file" && empty_moves "$plan_file" "$plan2_file"; then
+      echo "deploy: moving newly created empty database to its region"
+      # shellcheck disable=SC2086 # YES is empty or one word
+      if railway config apply --plan "$plan2_file" $YES --confirm-destructive; then return 0; else rc=$?; fi
+    fi
   fi
   apply_reason "$1"
   return "$rc"
@@ -126,5 +297,5 @@ case "$ENVIRONMENT" in
     fi
     bash doctor.sh production
     ;;
-  *) echo 'usage: bash deploy/railway/tolls/deploy.sh <environment> [--first] [--yes] [--redeploy] (environments: production)' >&2; exit 2 ;;
+  *) echo 'usage: bash deploy/railway/tolls/deploy.sh <environment> [--first] [--yes] [--confirm-deletions=<hash>] [--redeploy] (environments: production)' >&2; exit 2 ;;
 esac

@@ -9,15 +9,57 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { railwayTree } from "../src/index.js";
 import { GOLDEN } from "./golden.js";
-import { SETTINGS, settingsFrom, switchyard } from "./switchyard.js";
+import { SETTINGS, TOLLBRIDGE_YAML, settingsFrom, switchyard, tollbridge, tollbridgeSettings } from "./switchyard.js";
 
 const SIGNALS = "switchyard/deploy/railway/signals";
 const WAYFINDER = "quillhaven-b/deploy/railway/wayfinder-eu";
 const TOLLS = "tollbridge/deploy/railway/tolls";
 /** Signals again, from the same settings without `"reader": "keys-axi"`: its scripts read their environment. */
 const PLAIN = "plain/deploy/railway/signals";
+/** All services uploaded (two uploaded services, one with watchInclude). */
+const ALL_UPLOAD = "all-upload/deploy/railway/tolls";
+/** Mixed environments: production has repo/image services, trial has only uploaded services. */
+const MIXED_UPLOAD = "mixed-upload/deploy/railway/signals";
 /** What the stand-in key store holds under every name: it has what a shell or SQL would trip on. */
 const SECRET = `p'a"ss $word\\1`;
+
+const SIGNALS_KEYS = [
+  "SIGNALS_CONSOLE_DB_PASSWORD",
+  "CONSOLE_SESSION_SECRET",
+  "SIGNALS_CONSOLE_YARD_API_CREDENTIAL",
+  "SIGNALS_YARD_DB_PASSWORD",
+  "SIGNALS_YARD_MOVES_PASSWORD",
+  "SIGNALS_REPORTS_DB_PASSWORD",
+  "TIMETABLE_API_KEY",
+] as const;
+
+const SIGNALS_VARS = [
+  "DB_PASSWORD",
+  "SESSION_SECRET",
+  "TIMES_API_CREDENTIAL",
+  "YARD_API_CREDENTIAL",
+  "MOVES_HOST",
+  "MOVES_PASSWORD",
+  "MOVES_PORT",
+] as const;
+
+const savedPlan = (changes: readonly Record<string, unknown>[], extra: Record<string, unknown> = {}): string =>
+  JSON.stringify({
+    kind: "railway.config.plan",
+    version: 1,
+    cliVersion: "5.91.2",
+    sourceTree: "sha256:abc",
+    environmentId: "env-prod",
+    configEtag: "etag-1",
+    changeSetHash: "sha256:def",
+    changeSet: { version: 1, changes, diagnostics: [] },
+    destructive: changes.some((c) => c["severity"] === "destructive"),
+    ...extra,
+  });
+
+const DEFAULT_PLAN_JSON = savedPlan([
+  { kind: "variable.set", address: "service.console", variable: "LOG_LEVEL", summary: "Update variable console.LOG_LEVEL", severity: "safe" },
+]);
 
 const RAILWAY = `#!/usr/bin/env bash
 stdin=""
@@ -29,15 +71,77 @@ if [ -n "$stdin" ]; then printf '%s\\n' "$stdin" >> "$STDIN_LOG"; fi
 case "$1 $2" in
   "config plan")
     if [ "\${3:-}" = --detailed-exit-code ]; then exit "\${PLAN_EXIT:-0}"; fi
+    if [ -n "\${PLAN_FAIL:-}" ]; then echo "Error: plan failed" >&2; exit 1; fi
     n=0; [ ! -e "$STATE/plan_calls" ] || n=$(cat "$STATE/plan_calls")
     n=$((n + 1)); printf '%s' "$n" > "$STATE/plan_calls"
+    out_path=""
+    args=("$@")
+    for ((i=0; i<\${#args[@]}; i++)); do
+      if [ "\${args[$i]}" = --out ] && [ $((i + 1)) -lt \${#args[@]} ]; then out_path="\${args[$((i + 1))]}"; fi
+    done
+    if [ -n "$out_path" ]; then
+      if [ -n "\${PLAN_BAD+set}" ]; then
+        printf '%s' "$PLAN_BAD" > "$out_path"
+      elif [ "$n" = 1 ] && [ -n "\${PLAN_1_JSON:-}" ]; then
+        printf '%s' "$PLAN_1_JSON" > "$out_path"
+      elif [ "$n" -ge 2 ] && [ -n "\${PLAN_2_JSON:-}" ]; then
+        printf '%s' "$PLAN_2_JSON" > "$out_path"
+      else
+        printf '%s' "\${DEFAULT_PLAN_JSON:-}" > "$out_path"
+      fi
+    fi
     if [ "$n" = 1 ] && [ -n "\${PLAN_1:-}" ]; then printf '%s\\n' "$PLAN_1"
     elif [ "$n" -ge 2 ] && [ -n "\${PLAN_2:-}" ]; then printf '%s\\n' "$PLAN_2"
     fi ;;
   "config apply")
+    plan_arg=""
+    has_yes=0
+    has_confirm_destructive=0
+    args=("$@")
+    for ((i=0; i<\${#args[@]}; i++)); do
+      case "\${args[$i]}" in
+        --yes) has_yes=1 ;;
+        --confirm-destructive) has_confirm_destructive=1 ;;
+        --plan) if [ $((i + 1)) -lt \${#args[@]} ]; then plan_arg="\${args[$((i + 1))]}"; fi ;;
+      esac
+    done
+    if [ -n "$plan_arg" ]; then
+      if [ ! -s "$plan_arg" ]; then echo "Error: saved plan missing or empty: $plan_arg" >&2; exit 1; fi
+      cp "$plan_arg" "$STATE/applied_plan.json"
+      if jq -e '(.destructive // false) == true or any(.changeSet.changes[]?; .severity == "destructive")' "$plan_arg" >/dev/null 2>&1; then
+        if [ "$has_confirm_destructive" = 0 ]; then
+          echo "Error: Destructive changes require --confirm-destructive" >&2
+          exit 1
+        fi
+      fi
+    fi
+    if [ "$has_yes" = 0 ] && [ ! -t 0 ]; then
+      echo "Error: Non-interactive mode requires --yes" >&2
+      exit 1
+    fi
     if [ -n "\${APPLY_FAIL:-}" ]; then echo "Error Apply finished with status failed" >&2; exit 1; fi
     if [ -n "\${APPLY_FAIL_FIRST:-}" ]; then
       case " $* " in *" --confirm-destructive "*) ;; *) echo "Error Apply finished with status failed" >&2; exit 1 ;; esac
+    fi ;;
+  "up "*)
+    svc="" msg=""
+    args=("$@")
+    for ((i=0; i<\${#args[@]}; i++)); do
+      case "\${args[$i]}" in
+        --service) svc="\${args[$((i + 1))]}" ;;
+        --message) msg="\${args[$((i + 1))]}" ;;
+      esac
+    done
+    if [ -n "\${UP_FAIL_SERVICE:-}" ] && [ "$svc" = "$UP_FAIL_SERVICE" ]; then
+      echo "Build failed for $svc" >&2
+      exit 1
+    fi
+    if [ -n "\${UP_SKIP_SERVICE:-}" ] && [ "$svc" = "$UP_SKIP_SERVICE" ]; then
+      echo "no changes detected in watch paths, build will skip"
+      prev='[]'
+      [ ! -e "$STATE/$svc.json" ] || prev="$(cat "$STATE/$svc.json")"
+      jq --arg id "$svc-skip-new" --arg msg "$msg" '[{id: $id, status: "SKIPPED", createdAt: "2027-01-02T00:00:00Z", meta: {cliMessage: $msg}}] + .' <<<"$prev" > "$STATE/$svc.json"
+      exec /bin/sleep 30
     fi ;;
   "status --json")
     printf '{"id":"proj-1","name":"signals","environments":{"edges":[{"node":{"id":"env-prod","name":"production"}},{"node":{"id":"env-stag","name":"staging"}}]}}' ;;
@@ -121,8 +225,15 @@ case "$1 $2" in
 esac
 `;
 const KEYS_AXI = `#!/usr/bin/env bash
-printf 'keys-axi' >> "$LOG"; printf ' %s' "$@" | head -n 1 >> "$LOG"
-if [ "$1" = ls ]; then printf '%s' "$VAULT"; exit 0; fi
+printf 'keys-axi' >> "$LOG"; printf ' %s' "$@" | head -n 1 >> "$LOG"; printf '\\n' >> "$LOG"
+if [ "$1" = ls ]; then
+  if [ -n "\${VAULT+set}" ]; then
+    printf '%s' "$VAULT"
+  else
+    jq -n --arg missing "\${MISSING:-}" '{secrets: ["SIGNALS_CONSOLE_DB_PASSWORD","CONSOLE_SESSION_SECRET","SIGNALS_CONSOLE_YARD_API_CREDENTIAL","SIGNALS_YARD_DB_PASSWORD","SIGNALS_YARD_MOVES_PASSWORD","SIGNALS_REPORTS_DB_PASSWORD","TIMETABLE_API_KEY"] | map(select(. != $missing) | {name: .})}'
+  fi
+  exit 0
+fi
 while [ "$#" -gt 0 ] && [ "$1" != -- ]; do [ "$1" = --only ] && name=$2; shift; done
 shift
 [ "$name" = "\${MISSING:-}" ] || export "$name=$SECRET"
@@ -145,6 +256,29 @@ beforeAll(async () => {
   for (const { path, content } of railwayTree(await switchyard(), await settingsFrom(JSON.stringify(settings)), "ab".repeat(32))) {
     mkdirSync(dirname(join(dir, "plain", path)), { recursive: true });
     writeFileSync(join(dir, "plain", path), content);
+  }
+  // All-upload Tollbridge: every service uses source: upload, with watchInclude on gate.
+  const uploadYaml = TOLLBRIDGE_YAML.replace("                    context: gate\n", "                    context: gate\n                    watchInclude: [gate/**]\n");
+  const uploadSettings = JSON.parse(tollbridgeSettings()) as { environments: { Production: { apps: Record<string, Record<string, unknown>> } } };
+  uploadSettings.environments.Production.apps["tollbridge::Tolls.gate"] = { source: "upload" };
+  uploadSettings.environments.Production.apps["tollbridge::Tolls.ledger"] = { source: "upload" };
+  uploadSettings.environments.Production.apps["tollbridge::Tolls.kiosk"] = { source: "upload" };
+  for (const { path, content } of railwayTree(await tollbridge(uploadYaml), await settingsFrom(JSON.stringify(uploadSettings)), "ab".repeat(32))) {
+    mkdirSync(dirname(join(dir, "all-upload", path)), { recursive: true });
+    writeFileSync(join(dir, "all-upload", path), content);
+  }
+  // Mixed Signals: Production uses repo/image, Staging uses only uploads.
+  const mixedSettings = JSON.parse(SETTINGS) as { environments: { Staging: { apps: Record<string, Record<string, unknown>> } } };
+  for (const app of Object.keys(mixedSettings.environments.Staging.apps)) {
+    mixedSettings.environments.Staging.apps[app] = { source: "upload" };
+  }
+  for (const app of ["switchyard::Signals.lamps", "switchyard::Signals.yard", "switchyard::Signals.seed", "switchyard::Signals.tidy"]) {
+    // Only console is a non-image app in staging unless lamps stays image; keep staging with only uploaded console + yard + seed + tidy.
+    if (app !== "switchyard::Signals.lamps") mixedSettings.environments.Staging.apps[app] = { source: "upload" };
+  }
+  for (const { path, content } of railwayTree(await switchyard(), await settingsFrom(JSON.stringify(mixedSettings)), "ab".repeat(32))) {
+    mkdirSync(dirname(join(dir, "mixed-upload", path)), { recursive: true });
+    writeFileSync(join(dir, "mixed-upload", path), content);
   }
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -174,7 +308,67 @@ function run(project: string, script: string, args: readonly string[], env: Read
     encoding: "utf8",
     input: "",
     ...(timeout !== undefined ? { timeout } : {}),
-    env: { PATH: `${join(dir, "bin")}:${process.env["PATH"]}`, HOME: dir, LOG: log, STDIN_LOG: stdinLog, STATE: join(dir, "state"), SECRET, ...RELEASE, ...env },
+    env: { PATH: `${join(dir, "bin")}:${process.env["PATH"]}`, HOME: dir, LOG: log, STDIN_LOG: stdinLog, STATE: join(dir, "state"), SECRET, DEFAULT_PLAN_JSON, ...RELEASE, ...env },
+  });
+  const read = (f: string): string => (existsSync(f) ? readFileSync(f, "utf8") : "");
+  return { status: r.status, output: r.stdout + r.stderr, calls: read(log).split("\n").filter((l) => l !== ""), piped: read(stdinLog) };
+}
+
+/** Runs a script inside a real pseudo-terminal (`[ -t 0 ]` is true), sending `reply` when prompted. */
+function runPty(project: string, script: string, args: readonly string[], reply: string, env: Readonly<Record<string, string>> = {}): Run {
+  const log = join(dir, "log");
+  const stdinLog = join(dir, "stdin");
+  for (const f of [log, stdinLog]) rmSync(f, { force: true });
+  const py = `
+import os, pty, select, sys, time
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp("bash", ["bash"] + sys.argv[2:])
+reply = sys.argv[1].encode("utf-8")
+sent = False
+out = bytearray()
+deadline = time.time() + 10
+while time.time() < deadline:
+    r, _, _ = select.select([fd], [], [], 0.1)
+    if r:
+        try:
+            chunk = os.read(fd, 4096)
+        except OSError:
+            break
+        if not chunk:
+            break
+        out.extend(chunk)
+        if not sent and b"yes" in out.lower() and b"confirm" in out.lower():
+            os.write(fd, reply)
+            sent = True
+    done_pid, status = os.waitpid(pid, os.WNOHANG)
+    if done_pid == pid:
+        while True:
+            r2, _, _ = select.select([fd], [], [], 0.05)
+            if not r2:
+                break
+            try:
+                chunk = os.read(fd, 4096)
+                if not chunk:
+                    break
+                out.extend(chunk)
+            except OSError:
+                break
+        sys.stdout.buffer.write(out)
+        sys.stdout.buffer.flush()
+        sys.exit(os.waitstatus_to_exitcode(status))
+if time.time() < deadline:
+    _, status = os.waitpid(pid, 0)
+    sys.stdout.buffer.write(out)
+    sys.stdout.buffer.flush()
+    sys.exit(os.waitstatus_to_exitcode(status))
+sys.stdout.buffer.write(out)
+sys.exit(124)
+`;
+  const r = spawnSync("python3", ["-c", py, reply, join(dir, project, script), ...args], {
+    encoding: "utf8",
+    timeout: 15_000,
+    env: { PATH: `${join(dir, "bin")}:${process.env["PATH"]}`, HOME: dir, LOG: log, STDIN_LOG: stdinLog, STATE: join(dir, "state"), SECRET, DEFAULT_PLAN_JSON, ...RELEASE, ...env },
   });
   const read = (f: string): string => (existsSync(f) ? readFileSync(f, "utf8") : "");
   return { status: r.status, output: r.stdout + r.stderr, calls: read(log).split("\n").filter((l) => l !== ""), piped: read(stdinLog) };
@@ -200,10 +394,11 @@ describe("every script refuses what it does not know, before it reaches anything
 });
 
 describe("sync-secrets.sh", () => {
-  test("links the project first, then pipes each key to its variable", () => {
+  test("checks the vault, links the project, then pipes each key to its variable", () => {
     const r = run(SIGNALS, "sync-secrets.sh", ["production"]);
     expect(r.status).toBe(0);
-    expect(r.calls[0]).toBe("railway link --project signals --environment production");
+    expect(r.calls[0]).toBe("keys-axi ls --project signals --env prod --json");
+    expect(r.calls[1]).toBe("railway link --project signals --environment production");
     expect(r.calls).toContain("railway variable set SESSION_SECRET --stdin --service console --environment production --skip-deploys");
     expect(r.output).toContain("copied CONSOLE_SESSION_SECRET to SESSION_SECRET on service console (production)");
     expect(r.piped.split("\n")[0]).toBe(SECRET);
@@ -281,13 +476,13 @@ describe("deploy.sh", () => {
 
   test("a version a shell would act on reaches Railway as it is", () => {
     const version = `1.0$(touch "$HOME/pwned")'"\`id\`;x`;
-    const r = run(TOLLS, "deploy.sh", ["production"], { VARIABLES: JSON.stringify({ DB_PASSWORD: SECRET }), RELEASE_VERSION: version });
+    const r = run(TOLLS, "deploy.sh", ["production", "--yes"], { VARIABLES: JSON.stringify({ DB_PASSWORD: SECRET }), RELEASE_VERSION: version });
     expect(r.calls).toContain(`railway variable set RELEASE_VERSION=${version} --service tolls-kiosk --environment production --skip-deploys`);
     expect(existsSync(join(dir, "pwned"))).toBe(false);
   });
 
   test("copies the keys, plans, applies, then checks", () => {
-    const r = run(SIGNALS, "deploy.sh", ["staging"], { VAULT });
+    const r = run(SIGNALS, "deploy.sh", ["staging", "--yes"]);
     const at = (text: string): number => r.calls.findIndex((c) => c.startsWith(text));
     expect(at("railway variable set")).toBeGreaterThan(-1);
     expect(at("railway config plan")).toBeGreaterThan(at("railway variable set"));
@@ -298,9 +493,9 @@ describe("deploy.sh", () => {
   });
 
   test("--first applies before anything is set on a service, then provisions, copies and deploys again", () => {
-    const r = run(SIGNALS, "deploy.sh", ["production", "--first", "--yes"], { VAULT });
+    const r = run(SIGNALS, "deploy.sh", ["production", "--first", "--yes"]);
     const at = (text: string): number => r.calls.findIndex((c) => c.startsWith(text));
-    expect(r.calls).toContain("railway config apply --yes");
+    expect(r.calls.some((c) => c.startsWith("railway config apply") && c.includes("--yes"))).toBe(true);
     expect(at("railway ssh")).toBeGreaterThan(at("railway config apply"));
     expect(at("railway variable set")).toBeGreaterThan(at("railway ssh"));
     expect(at("railway redeploy")).toBeGreaterThan(at("railway variable set"));
@@ -312,12 +507,12 @@ describe("deploy.sh", () => {
   });
 
   test("--first leaves a service with no source to the upload that gives it one", () => {
-    const r = run(SIGNALS, "deploy.sh", ["staging", "--first"], { VAULT });
+    const r = run(SIGNALS, "deploy.sh", ["staging", "--first", "--yes"]);
     expect(r.calls.filter((c) => c.startsWith("railway redeploy"))).toEqual(["railway redeploy --service console --yes"]);
   });
 
   test("uploads a service whose source is an upload after the apply, from its folder of the repository, at every run", () => {
-    for (const args of [["production"], ["production", "--redeploy"]]) {
+    for (const args of [["production", "--yes"], ["production", "--yes", "--redeploy"]]) {
       const r = run(TOLLS, "deploy.sh", args, { VARIABLES: JSON.stringify({ DB_PASSWORD: SECRET }) });
       expect(r.status).toBe(0);
       const at = (text: string): number => r.calls.findIndex((c) => c.startsWith(text));
@@ -329,18 +524,16 @@ describe("deploy.sh", () => {
       expect(told[4]).toMatch(/^railway variable set RELEASE_MODEL=sha256:[0-9a-f]{64} --service tolls-kiosk /);
       expect(at("railway variable set RELEASE_COMMIT")).toBeGreaterThan(at("railway config apply"));
       expect(at("railway up")).toBeGreaterThan(at("railway variable set RELEASE_MODEL"));
-      expect(r.calls[at("railway up") + 1]).toBe("curl -fsS -o /dev/null --max-time 10 https://kiosk.tollbridge.example/ready");
+      expect(at("curl -fsS -o /dev/null --max-time 10 https://kiosk.tollbridge.example/ready")).toBeGreaterThan(at("railway up"));
       // The upload deployed it: --redeploy deploys the others again, and never it.
-      expect(r.calls.filter((c) => c.startsWith("railway redeploy"))).toEqual(args.length === 1 ? [] : ["railway redeploy --service tolls-gate --yes", "railway redeploy --service tolls-ledger --yes"]);
+      expect(r.calls.filter((c) => c.startsWith("railway redeploy"))).toEqual(args.includes("--redeploy") ? ["railway redeploy --service tolls-gate --yes", "railway redeploy --service tolls-ledger --yes"] : []);
     }
   });
 
   test("--first with a region moves a newly created empty database, never an existing one, and prints Railway's apply reason", () => {
     const resetPlan = (): void => rmSync(join(dir, "state", "plan_calls"), { force: true });
-    const fullVault = JSON.stringify({
-      secrets: ["SIGNALS_CONSOLE_DB_PASSWORD", "CONSOLE_SESSION_SECRET", "SIGNALS_CONSOLE_YARD_API_CREDENTIAL", "SIGNALS_YARD_DB_PASSWORD", "SIGNALS_YARD_MOVES_PASSWORD", "SIGNALS_REPORTS_DB_PASSWORD", "TIMETABLE_API_KEY"].map((name) => ({ name })),
-    });
-    const fullVars = JSON.stringify(Object.fromEntries(["DB_PASSWORD", "SESSION_SECRET", "TIMES_API_CREDENTIAL", "YARD_API_CREDENTIAL", "MOVES_HOST", "MOVES_PASSWORD", "MOVES_PORT"].map((n) => [n, SECRET])));
+    const fullVault = JSON.stringify({ secrets: SIGNALS_KEYS.map((name) => ({ name })) });
+    const fullVars = JSON.stringify(Object.fromEntries(SIGNALS_VARS.map((n) => [n, SECRET])));
     const reason = "Services with volumes cannot be deployed to multiple regions.";
     const createPlan = [
       "Plan: 2 to add, 1 to change, 0 to destroy",
@@ -348,12 +541,20 @@ describe("deploy.sh", () => {
       "  ~ Set signals-db source during creation",
       "  + Create service console",
     ].join("\n");
+    const createPlanJson = savedPlan([
+      { kind: "resource.create", address: "database.signals-db", resource: { type: "database", name: "signals-db" }, summary: "Create database signals-db", severity: "safe" },
+      { kind: "resource.update", address: "database.signals-db", summary: "Set signals-db source during creation", severity: "safe" },
+      { kind: "resource.create", address: "service.console", resource: { type: "service", name: "console" }, summary: "Create service console", severity: "safe" },
+    ]);
     const movePlan = [
       "Plan: 0 to add, 1 to change, 0 to destroy",
       "  ~ Move database signals-db to europe-west4-drams3a",
       "",
       "! 1 destructive change(s) will remove Railway resources or variables.",
     ].join("\n");
+    const movePlanJson = savedPlan([
+      { kind: "resource.update", address: "database.signals-db", field: "deploy", summary: "Move database signals-db to europe-west4-drams3a", severity: "destructive" },
+    ]);
 
     // 1. Brand-new database created by this --first run: moves empty DB and reaches a running app.
     resetPlan();
@@ -361,36 +562,45 @@ describe("deploy.sh", () => {
       VAULT: fullVault,
       VARIABLES: fullVars,
       PLAN_1: createPlan,
+      PLAN_1_JSON: createPlanJson,
       PLAN_2: movePlan,
+      PLAN_2_JSON: movePlanJson,
       APPLY_FAIL_FIRST: "1",
       PATCH_ERROR: reason,
     });
     expect(ok.status).toBe(0);
-    expect(ok.calls).toContain("railway config apply --yes --confirm-destructive");
-    expect(ok.calls.indexOf("railway config apply --yes --confirm-destructive")).toBeGreaterThan(ok.calls.indexOf("railway config apply --yes"));
+    const applyCalls = ok.calls.filter((c) => c.startsWith("railway config apply"));
+    expect(applyCalls.some((c) => c.includes("--confirm-destructive"))).toBe(true);
+    expect(applyCalls.findIndex((c) => c.includes("--confirm-destructive"))).toBeGreaterThan(applyCalls.findIndex((c) => !c.includes("--confirm-destructive")));
     expect(ok.calls).toContain("curl -fsS -o /dev/null --max-time 10 https://signals.switchyard.example/health");
 
-    // 2. Existing database (not created in plan 1): must never move or offer to move it, and must print Railway's reason.
+    // 2. Existing database (not created in plan 1): must never move or offer to move it without confirmation.
     for (const args of [["production", "--first", "--yes"], ["production", "--first"]]) {
       resetPlan();
       const existing = run(SIGNALS, "deploy.sh", args, {
-        VAULT,
+        VAULT: fullVault,
         PLAN_1: movePlan,
+        PLAN_1_JSON: movePlanJson,
         PLAN_2: movePlan,
+        PLAN_2_JSON: movePlanJson,
         APPLY_FAIL_FIRST: "1",
         PATCH_ERROR: reason,
       });
       expect(existing.status).toBe(1);
       expect(existing.calls.some((c) => c.includes("--confirm-destructive"))).toBe(false);
-      expect(existing.output).toContain(reason);
     }
 
     // 3. Mixed: one new database + one existing database to move -> must refuse to move.
     resetPlan();
     const mixed = run(SIGNALS, "deploy.sh", ["production", "--first", "--yes"], {
-      VAULT,
+      VAULT: fullVault,
       PLAN_1: "Plan: 1 to add, 0 to change, 0 to destroy\n  + Create database signals-cache",
+      PLAN_1_JSON: savedPlan([{ kind: "resource.create", address: "database.signals-cache", resource: { type: "database", name: "signals-cache" }, summary: "Create database signals-cache", severity: "safe" }]),
       PLAN_2: "Plan: 0 to add, 2 to change, 0 to destroy\n  ~ Move database signals-db to europe-west4-drams3a\n  ~ Move database signals-cache to europe-west4-drams3a",
+      PLAN_2_JSON: savedPlan([
+        { kind: "resource.update", address: "database.signals-db", field: "deploy", summary: "Move database signals-db to europe-west4-drams3a", severity: "destructive" },
+        { kind: "resource.update", address: "database.signals-cache", field: "deploy", summary: "Move database signals-cache to europe-west4-drams3a", severity: "destructive" },
+      ]),
       APPLY_FAIL_FIRST: "1",
       PATCH_ERROR: reason,
     });
@@ -401,12 +611,189 @@ describe("deploy.sh", () => {
     // 4. Normal deploy apply failure prints Railway's own reason.
     resetPlan();
     const failed = run(SIGNALS, "deploy.sh", ["production", "--yes"], {
-      VAULT,
+      VAULT: fullVault,
       APPLY_FAIL: "1",
       PATCH_ERROR: "Invalid service configuration.",
     });
     expect(failed.status).toBe(1);
     expect(failed.output).toContain("Invalid service configuration.");
+  });
+
+  test("deletions: lists kind and name, stops without terminal, never lets --yes confirm alone, pins the exact plan, and refuses when the list changes", () => {
+    const resetPlan = (): void => {
+      rmSync(join(dir, "state", "plan_calls"), { force: true });
+      rmSync(join(dir, "state", "applied_plan.json"), { force: true });
+    };
+    const fullVault = JSON.stringify({ secrets: SIGNALS_KEYS.map((name) => ({ name })) });
+    const fullVars = JSON.stringify(Object.fromEntries(SIGNALS_VARS.map((n) => [n, SECRET])));
+    const delPlanA = savedPlan([
+      { kind: "resource.delete", address: "service.legacy-api", previous: { type: "service", name: "legacy-api" }, summary: "Delete service legacy-api", severity: "destructive" },
+      { kind: "variable.delete", address: "service.console", variable: "LEGACY_KEY", previous: SECRET, summary: "Delete variable console.LEGACY_KEY", severity: "destructive" },
+    ]);
+    const delPlanB = savedPlan([
+      { kind: "resource.delete", address: "service.legacy-api", previous: { type: "service", name: "legacy-api" }, summary: "Delete service legacy-api", severity: "destructive" },
+      { kind: "variable.delete", address: "service.console", variable: "LEGACY_KEY", previous: SECRET, summary: "Delete variable console.LEGACY_KEY", severity: "destructive" },
+      { kind: "resource.delete", address: "database.old-db", previous: { type: "database", name: "old-db" }, summary: "Delete database old-db", severity: "destructive" },
+    ]);
+
+    // 1. Without a terminal, even with --yes: stops, lists each deletion by kind and name, prints one --confirm-deletions option, never calls apply.
+    resetPlan();
+    const blocked = run(SIGNALS, "deploy.sh", ["production", "--yes"], { VAULT: fullVault, VARIABLES: fullVars, PLAN_1_JSON: delPlanA });
+    expect(blocked.status).toBe(1);
+    expect(blocked.output).toContain("service legacy-api");
+    expect(blocked.output).toContain("variable console.LEGACY_KEY");
+    expect(blocked.calls.some((c) => c.startsWith("railway config apply"))).toBe(false);
+    keptSecret(blocked);
+    const match = /--confirm-deletions=([0-9a-f]{12})/.exec(blocked.output);
+    expect(match).not.toBeNull();
+    const fpA = match![1]!;
+
+    // 2. Re-running with that exact option applies THAT pinned plan (--plan <same file>) with --confirm-destructive and reaches doctor.sh.
+    for (const args of [["production", "--yes", `--confirm-deletions=${fpA}`], ["production", `--confirm-deletions=${fpA}`]]) {
+      resetPlan();
+      const confirmed = run(SIGNALS, "deploy.sh", args, { VAULT: fullVault, VARIABLES: fullVars, PLAN_1_JSON: delPlanA });
+      expect(confirmed.status).toBe(0);
+      const planCall = confirmed.calls.find((c) => c.startsWith("railway config plan --out "));
+      const applyCall = confirmed.calls.find((c) => c.startsWith("railway config apply "));
+      expect(planCall).toBeDefined();
+      expect(applyCall).toBeDefined();
+      const outPath = /--out (\S+)/.exec(planCall!)![1]!;
+      expect(applyCall).toContain(`--plan ${outPath}`);
+      expect(applyCall).toContain("--confirm-destructive");
+      expect(readFileSync(join(dir, "state", "applied_plan.json"), "utf8")).toBe(delPlanA);
+      expect(confirmed.calls).toContain("curl -fsS -o /dev/null --max-time 10 https://signals.switchyard.example/health");
+      keptSecret(confirmed);
+    }
+
+    // 3. When the deletion list changes (an extra deletion appears, or deletions disappear): old fingerprint is refused and apply is NEVER called.
+    resetPlan();
+    const changed = run(SIGNALS, "deploy.sh", ["production", "--yes", `--confirm-deletions=${fpA}`], { VAULT: fullVault, VARIABLES: fullVars, PLAN_1_JSON: delPlanB });
+    expect(changed.status).toBe(1);
+    expect(changed.output).toContain("database old-db");
+    expect(changed.calls.some((c) => c.startsWith("railway config apply"))).toBe(false);
+    const fpB = /re-run with --confirm-deletions=([0-9a-f]{12})/.exec(changed.output)?.[1];
+    expect(fpB).toBeDefined();
+    expect(fpB).not.toBe(fpA);
+
+    resetPlan();
+    const noMoreDeletions = run(SIGNALS, "deploy.sh", ["production", "--yes", `--confirm-deletions=${fpA}`], { VAULT: fullVault, VARIABLES: fullVars, PLAN_1_JSON: savedPlan([]) });
+    expect(noMoreDeletions.status).toBe(1);
+    expect(noMoreDeletions.calls.some((c) => c.startsWith("railway config apply"))).toBe(false);
+
+    // 4. Unreadable, empty, malformed, or inconsistent plan output stops and NEVER calls apply.
+    for (const bad of ["", "not-json", "{}", JSON.stringify({ changeSet: { changes: "nope" } }), JSON.stringify({ changeSet: { changes: [] }, destructive: true }), JSON.stringify({ changeSet: { changes: [{ kind: "resource.delete", severity: "destructive" }] }, destructive: true })]) {
+      resetPlan();
+      const unreadable = run(SIGNALS, "deploy.sh", ["production", "--yes"], { VAULT: fullVault, VARIABLES: fullVars, PLAN_BAD: bad });
+      expect(unreadable.status).toBe(1);
+      expect(unreadable.calls.some((c) => c.startsWith("railway config apply"))).toBe(false);
+    }
+    resetPlan();
+    const planFailed = run(SIGNALS, "deploy.sh", ["production", "--yes"], { VAULT: fullVault, VARIABLES: fullVars, PLAN_FAIL: "1" });
+    expect(planFailed.status).toBe(1);
+    expect(planFailed.calls.some((c) => c.startsWith("railway config apply"))).toBe(false);
+
+    // 5. At a real terminal: asks a separate confirmation question (even with --yes); "no" or "y" stops, "yes" applies the pinned plan.
+    for (const args of [["production"], ["production", "--yes"]]) {
+      for (const reply of ["no\n", "y\n"]) {
+        resetPlan();
+        const declined = runPty(SIGNALS, "deploy.sh", args, reply, { VAULT: fullVault, VARIABLES: fullVars, PLAN_1_JSON: delPlanA });
+        expect(declined.status).toBe(1);
+        expect(declined.output).toContain("service legacy-api");
+        expect(declined.output).toContain("variable console.LEGACY_KEY");
+        expect(declined.calls.some((c) => c.startsWith("railway config apply"))).toBe(false);
+      }
+
+      resetPlan();
+      const accepted = runPty(SIGNALS, "deploy.sh", args, "yes\n", { VAULT: fullVault, VARIABLES: fullVars, PLAN_1_JSON: delPlanA });
+      expect(accepted.status).toBe(0);
+      const planCall = accepted.calls.find((c) => c.startsWith("railway config plan --out "));
+      const applyCall = accepted.calls.find((c) => c.startsWith("railway config apply "));
+      expect(applyCall).toContain(`--plan ${/--out (\S+)/.exec(planCall!)![1]!}`);
+      expect(applyCall).toContain("--confirm-destructive");
+      expect(readFileSync(join(dir, "state", "applied_plan.json"), "utf8")).toBe(delPlanA);
+    }
+  });
+
+  test("without a terminal, without --yes, and with nothing to change: goes on to the health check instead of exit 1", () => {
+    const fullVault = JSON.stringify({ secrets: SIGNALS_KEYS.map((name) => ({ name })) });
+    const fullVars = JSON.stringify(Object.fromEntries(SIGNALS_VARS.map((n) => [n, SECRET])));
+    rmSync(join(dir, "state", "plan_calls"), { force: true });
+    const noop = run(SIGNALS, "deploy.sh", ["production"], { VAULT: fullVault, VARIABLES: fullVars, PLAN_1_JSON: savedPlan([]) });
+    expect(noop.status).toBe(0);
+    expect(noop.calls.some((c) => c.startsWith("railway config apply"))).toBe(false);
+    expect(noop.calls).toContain("curl -fsS -o /dev/null --max-time 10 https://signals.switchyard.example/health");
+
+    // Contrast: when there IS a safe change, no terminal and no --yes still refuses.
+    rmSync(join(dir, "state", "plan_calls"), { force: true });
+    const hasChange = run(SIGNALS, "deploy.sh", ["production"], { VAULT: fullVault, VARIABLES: fullVars });
+    expect(hasChange.status).toBe(1);
+    expect(hasChange.calls.some((c) => c.startsWith("railway config apply"))).toBe(true);
+  });
+
+  test("an upload Railway marks SKIPPED does not hang: remaining uploaded services and health checks still run", () => {
+    rmSync(join(dir, "state"), { recursive: true });
+    mkdirSync(join(dir, "state"));
+    const vars = JSON.stringify({ DB_PASSWORD: SECRET });
+    // tolls-gate is uploaded first and marked SKIPPED by Railway (which hangs railway up --ci);
+    // tolls-kiosk and tolls-ledger follow, then doctor.sh.
+    const r = run(
+      ALL_UPLOAD,
+      "deploy.sh",
+      ["production", "--yes"],
+      { VARIABLES: vars, UP_SKIP_SERVICE: "tolls-gate" },
+      8_000,
+    );
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("skipped by Railway");
+    expect(r.calls.some((c) => c.includes("railway up") && c.includes("--service tolls-gate"))).toBe(true);
+    expect(r.calls.some((c) => c.includes("railway up") && c.includes("--service tolls-kiosk"))).toBe(true);
+    expect(r.calls.some((c) => c.includes("railway up") && c.includes("--service tolls-ledger"))).toBe(true);
+    expect(r.calls).toContain("curl -fsS -o /dev/null --max-time 10 https://gate.tollbridge.example/health");
+    expect(r.calls).toContain("curl -fsS -o /dev/null --max-time 10 https://kiosk.tollbridge.example/ready");
+
+    // Negative check: an OLD SKIPPED deployment does not mask a real upload failure on this run.
+    writeFileSync(
+      join(dir, "state", "tolls-gate.json"),
+      JSON.stringify([{ id: "old-skip", status: "SKIPPED", createdAt: "2026-01-01T00:00:00Z", meta: {} }]),
+    );
+    const failed = run(
+      ALL_UPLOAD,
+      "deploy.sh",
+      ["production", "--yes"],
+      { VARIABLES: vars, UP_FAIL_SERVICE: "tolls-gate" },
+      8_000,
+    );
+    expect(failed.status).not.toBe(0);
+  }, 15_000);
+
+  test("--redeploy when all apps are uploaded is left out or refused with a reason, and ShellCheck is clean", () => {
+    // 1. All-uploaded project: usage omits --redeploy, passing --redeploy exits 2 with a reason before calling Railway, ShellCheck passes.
+    const allUploadScript = readFileSync(join(dir, ALL_UPLOAD, "deploy.sh"), "utf8");
+    expect(allUploadScript).not.toContain("REDEPLOY=");
+    const refusedAll = run(ALL_UPLOAD, "deploy.sh", ["production", "--redeploy"]);
+    expect({ status: refusedAll.status, calls: refusedAll.calls }).toEqual({ status: 2, calls: [] });
+    expect(refusedAll.output).toContain("--redeploy");
+    expect(refusedAll.output).toContain("uploaded");
+    if (Bun.which("shellcheck") !== null) {
+      const sc = spawnSync("shellcheck", ["--shell=bash", "--severity=style", join(dir, ALL_UPLOAD, "deploy.sh")], { encoding: "utf8" });
+      expect(sc.stdout).toBe("");
+      expect(sc.status).toBe(0);
+    }
+
+    // 2. Mixed project: production accepts --redeploy; staging (upload-only) refuses --redeploy with a reason before calling Railway, while --first still works.
+    const refusedMixed = run(MIXED_UPLOAD, "deploy.sh", ["staging", "--redeploy"]);
+    expect({ status: refusedMixed.status, calls: refusedMixed.calls }).toEqual({ status: 2, calls: [] });
+    expect(refusedMixed.output).toContain("--redeploy");
+    expect(refusedMixed.output).toContain("uploaded");
+    const firstMixed = run(MIXED_UPLOAD, "deploy.sh", ["staging", "--first", "--yes"], {
+      VARIABLES: JSON.stringify(Object.fromEntries(SIGNALS_VARS.map((n) => [n, SECRET]))),
+    });
+    expect(firstMixed.calls.some((c) => c.startsWith("railway up"))).toBe(true);
+    if (Bun.which("shellcheck") !== null) {
+      const sc = spawnSync("shellcheck", ["--shell=bash", "--severity=style", join(dir, MIXED_UPLOAD, "deploy.sh")], { encoding: "utf8" });
+      expect(sc.stdout).toBe("");
+      expect(sc.status).toBe(0);
+    }
   });
 });
 
@@ -705,14 +1092,14 @@ describe("a public service the settings give no host name has Railway's free add
   });
 
   test("deploy.sh asks for it once, after the apply, and checks the health there", () => {
-    const first = run(SIGNALS, "deploy.sh", ["staging", "--redeploy", "--yes"], { VAULT: JSON.stringify({ secrets: [] }) });
+    const first = run(SIGNALS, "deploy.sh", ["staging", "--redeploy", "--yes"]);
     const made = "railway domain --service console --environment staging --port 8080 --json";
     expect(first.calls).toContain(made);
-    expect(first.calls.indexOf(made)).toBeGreaterThan(first.calls.indexOf("railway config apply --yes"));
+    expect(first.calls.indexOf(made)).toBeGreaterThan(first.calls.findIndex((c) => c.startsWith("railway config apply") && c.includes("--yes")));
     expect(first.calls.indexOf(health)).toBeGreaterThan(first.calls.indexOf("railway redeploy --service console --yes"));
     expect(first.output).toContain("service console (staging) is public at https://console-staging.up.railway.app");
     expect(first.output).toContain("healthy: https://console-staging.up.railway.app/health");
-    const second = run(SIGNALS, "deploy.sh", ["staging"], { VAULT: JSON.stringify({ secrets: [] }) });
+    const second = run(SIGNALS, "deploy.sh", ["staging", "--yes"]);
     expect(second.calls).not.toContain(made);
   });
 
