@@ -238,7 +238,6 @@ case "$ENVIRONMENT" in
     bash doctor.sh production
     ;;
   staging)
-    if [ "$REDEPLOY" = 1 ] && [ "$FIRST" = 0 ]; then echo 'deploy: --redeploy does nothing in staging: every service here is uploaded on every run' >&2; exit 2; fi
     stamp=$(sh ../../stamp.sh --check staging)
     eval "$stamp"
     [ "$FIRST" = 1 ] || bash sync-secrets.sh staging

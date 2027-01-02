@@ -52,6 +52,13 @@ const copyPlaces = (e: RailwayEnvironment): SecretPlace[] => e.services.flatMap(
 const filled = (script: string, p: Project, places: (e: RailwayEnvironment) => SecretPlace[], when?: string): string[] => fileKeys(script, p.environments.map((e) => ({ name: e.name, places: places(e) })), when);
 const provisions = (p: Project): boolean => p.environments.some((e) => e.databases.some((d) => d.script !== undefined));
 const uploaded = (s: Service): s is Service & { readonly source: { readonly upload: string } } => s.source !== undefined && "upload" in s.source;
+const allUploaded = (xs: readonly Service[]): boolean => xs.length > 0 && xs.every(uploaded);
+const takesRedeploy = (p: Project): boolean => !allUploaded(services(p));
+/** The environments that refuse `--redeploy` in a project that otherwise takes it, for the instructions that name it. */
+const redeployExceptions = (p: Project): string[] => {
+  const off = takesRedeploy(p) ? p.environments.filter((e) => allUploaded(e.services)).map((e) => md(e.name)) : [];
+  return off.length === 0 ? [] : [`Leave \`--redeploy\` off in ${off.join(" and ")}: every service there is uploaded on every run.`];
+};
 /** The one script that says which release this is, from a project's directory (`deploy/<platform>/<slug>`). */
 const STAMP = `../../${posix.basename(STAMP_FILE)}`;
 const uploads = (p: Project): boolean => services(p).some(uploaded);
@@ -172,7 +179,8 @@ function provisionSh(project: Project, dir: string): string {
         "",
         "--passwords also sets each login's password: a new one, given to every service that runs as the",
         "login, where Railway is the store, and the store's own where a script can read it. Each service",
-        `keeps its old password until it is deployed again, so run \`${FILE_DEPLOY} <environment> --redeploy\` next.`,
+        `keeps its old password until it is deployed again, so run \`${FILE_DEPLOY} <environment>${takesRedeploy(project) ? " --redeploy" : ""}\` next.`,
+        ...redeployExceptions(project),
         "",
         `Needs: railway (logged in, with an SSH key registered: \`railway ssh keys\`)${reads ? ` and ${placesNeed(project.environments.flatMap(loginPlaces))}` : ""}.`,
       ],
@@ -563,7 +571,7 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
   const sync = copies(project);
   const provision = provisions(project);
   const upload = uploads(project);
-  const hasRedeployable = services(project).some((x) => !uploaded(x));
+  const hasRedeployable = takesRedeploy(project);
   const s: Script = {
     project,
     file: FILE_DEPLOY,
@@ -684,7 +692,6 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
           '  before_id="$(railway deployment list --service "$1" --environment "$2" --limit 10 --json 2>/dev/null | jq -r \'if length == 0 then "__NONE__" else (sort_by(.createdAt? // "") | reverse | .[0].id // "") end\' 2>/dev/null)" || before_id=""',
           '  skipped_flag="$(mktemp "${TMPDIR:-/tmp}/railway-up-skip.XXXXXX")"',
           '  plan_files+=("$skipped_flag")',
-          '  rm -f "$skipped_flag"',
           '  railway up "$3" --path-as-root --service "$1" --environment "$2" --ci --message "$up_msg" &',
           "  up_pid=$!",
           "  (",
@@ -713,7 +720,7 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
           '  wait "$up_pid" 2>/dev/null || rc=$?',
           '  kill "$watcher_pid" 2>/dev/null || true',
           '  wait "$watcher_pid" 2>/dev/null || true',
-          '  if [ -e "$skipped_flag" ]; then',
+          '  if [ -s "$skipped_flag" ]; then',
           '    rm -f "$skipped_flag"',
           '    echo "deploy: upload for $1 ($2) was skipped by Railway (nothing to build)"',
           "    return 0",
@@ -901,7 +908,7 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
       const at = sh(env.name);
       const again = env.services.filter((x) => !uploaded(x));
       const body = [
-        ...(hasRedeployable && again.length === 0
+        ...(hasRedeployable && allUploaded(env.services)
           ? [`if [ "$REDEPLOY" = 1 ] && [ "$FIRST" = 0 ]; then echo ${sh(`deploy: --redeploy does nothing in ${env.name}: every service here is uploaded on every run`)} >&2; exit 2; fi`]
           : []),
         `stamp=$(sh ${STAMP}${checks(env)})`,
@@ -1294,7 +1301,7 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
     `${sync ? 3 : 2}. \`${script(FILE_DEPLOY)} <environment>\`: shows the plan of \`${FILE_RAILWAY_TS}\` and applies it after`,
     "   confirmation. If the plan deletes anything, each deletion is listed by kind and name; at a terminal a",
     "   separate yes is asked, and without a terminal it stops and prints `--confirm-deletions=<hash>` for that exact list.",
-    ...(services(project).some((x) => !uploaded(x)) ? ["   Add `--redeploy` to deploy again now and wait for the health check."] : []),
+    ...(takesRedeploy(project) ? ["   Add `--redeploy` to deploy again now and wait for the health check."] : []),
     `${sync ? 4 : 3}. \`${script(FILE_DOCTOR)} <environment>\` again. Every line should be \`ok\`.`,
     "",
     ...(names.length === 0
@@ -1339,8 +1346,9 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
     "## Rules",
     "",
     "- Never print a secret value, put one on a command line, or paste one into a file.",
-    ...(sync ? [`- To rotate a key, change it in its store, then run \`${FILE_SYNC_SECRETS}\` and deploy with \`--redeploy\`.`] : []),
-    ...(provision ? [`- To rotate a database password: \`${FILE_PROVISION} <environment> --passwords\`, then \`${FILE_DEPLOY} <environment> --redeploy\`. Between`, "  the two, a service that opens a new connection is refused."] : []),
+    ...(sync ? [`- To rotate a key, change it in its store, then run \`${FILE_SYNC_SECRETS}\` and deploy${takesRedeploy(project) ? " with \`--redeploy\`" : ""}.`] : []),
+    ...(provision ? [`- To rotate a database password: \`${FILE_PROVISION} <environment> --passwords\`, then \`${FILE_DEPLOY} <environment>${takesRedeploy(project) ? " --redeploy" : ""}\`. Between`, "  the two, a service that opens a new connection is refused."] : []),
+    ...redeployExceptions(project).map((x) => `- ${x}`),
     "- Never pass `--confirm-deletions` or `--confirm-destructive` without a person's explicit go-ahead for that exact list.",
     `- What Railway's file cannot hold is in \`${dir.slice(0, dir.lastIndexOf("/"))}/${FILE_UNEXPRESSED}\`, each with what to do instead.`,
   ]);

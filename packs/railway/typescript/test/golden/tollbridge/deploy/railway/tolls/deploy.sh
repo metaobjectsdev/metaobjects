@@ -78,7 +78,6 @@ upload() {
   before_id="$(railway deployment list --service "$1" --environment "$2" --limit 10 --json 2>/dev/null | jq -r 'if length == 0 then "__NONE__" else (sort_by(.createdAt? // "") | reverse | .[0].id // "") end' 2>/dev/null)" || before_id=""
   skipped_flag="$(mktemp "${TMPDIR:-/tmp}/railway-up-skip.XXXXXX")"
   plan_files+=("$skipped_flag")
-  rm -f "$skipped_flag"
   railway up "$3" --path-as-root --service "$1" --environment "$2" --ci --message "$up_msg" &
   up_pid=$!
   (
@@ -107,7 +106,7 @@ upload() {
   wait "$up_pid" 2>/dev/null || rc=$?
   kill "$watcher_pid" 2>/dev/null || true
   wait "$watcher_pid" 2>/dev/null || true
-  if [ -e "$skipped_flag" ]; then
+  if [ -s "$skipped_flag" ]; then
     rm -f "$skipped_flag"
     echo "deploy: upload for $1 ($2) was skipped by Railway (nothing to build)"
     return 0
