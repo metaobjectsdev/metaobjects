@@ -806,7 +806,9 @@ describe("deploy.sh", () => {
     expect(refusedMixed.output).toContain("--redeploy");
     expect(refusedMixed.output).toContain("uploaded");
     expect(readFileSync(join(dir, MIXED_UPLOAD, "provision.sh"), "utf8")).toContain("Leave `--redeploy` off in `staging`: every service there is uploaded on every run.");
-    expect(readFileSync(join(dir, "mixed-upload/.claude/skills/railway-signals/SKILL.md"), "utf8")).toContain("Leave `--redeploy` off in `staging`: every service there is uploaded on every run.");
+    const mixedSkill = readFileSync(join(dir, "mixed-upload/.claude/skills/railway-signals/SKILL.md"), "utf8");
+    expect(mixedSkill).toContain("   Add `--redeploy` to deploy again now and wait for the health check.\n   Leave `--redeploy` off in `staging`: every service there is uploaded on every run.");
+    expect(mixedSkill).toContain("- Leave `--redeploy` off in `staging`: every service there is uploaded on every run.");
     const firstMixed = run(MIXED_UPLOAD, "deploy.sh", ["staging", "--first", "--yes"], {
       VARIABLES: JSON.stringify(Object.fromEntries(SIGNALS_VARS.map((n) => [n, SECRET]))),
     });
