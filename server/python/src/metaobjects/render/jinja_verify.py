@@ -67,6 +67,13 @@ _ATTRIBUTE_ARG_INDEX = {
     "sort": 2,
 }
 _ATTRIBUTE_KWARG = "attribute"
+_NAME_ARG = {
+    "map": ("filter", 0),
+    "select": ("test", 0),
+    "reject": ("test", 0),
+    "selectattr": ("test", 1),
+    "rejectattr": ("test", 1),
+}
 
 
 def jinja2_module() -> Any:
@@ -153,7 +160,9 @@ def verify_jinja(
     def report(code: str, path: str) -> None:
         errors.append(VerifyError(code, path))
 
-    def report_unknown_name(scope: _Scope, kind: str, name: str, lineno: int | None) -> None:
+    def check_name(scope: _Scope, kind: str, name: str, lineno: int | None) -> None:
+        if name in (known_filters if kind == "filter" else known_tests):
+            return
         # Jinja itself calls an unknown filter or test a template error, so it carries
         # ERR_TEMPLATE_SYNTAX. The message names the template (when the name is in an
         # included one, as the parser's own messages do), the line and the name.
@@ -284,8 +293,12 @@ def verify_jinja(
                 eval_expr(extra, scope)
 
     def eval_filter(node: Any, scope: _Scope) -> Any:
-        if node.name not in known_filters:
-            report_unknown_name(scope, "filter", node.name, node.lineno)
+        check_name(scope, "filter", node.name, node.lineno)
+        if node.name in _NAME_ARG:
+            kind, index = _NAME_ARG[node.name]
+            for a in node.args[index : index + 1]:
+                if isinstance(a, nodes.Const) and isinstance(a.value, str):
+                    check_name(scope, kind, a.value, node.lineno)
         receiver = _OPAQUE if node.node is None else eval_expr(node.node, scope)
         for i, a in enumerate(node.args):
             if i == _ATTRIBUTE_ARG_INDEX.get(node.name):
@@ -389,8 +402,7 @@ def verify_jinja(
         if isinstance(node, nodes.Test):
             # `x is defined` / `x is divisibleby(3)`: the subject is checked, and the
             # test's existence is checked against the render environment's tests.
-            if node.name not in known_tests:
-                report_unknown_name(scope, "test", node.name, node.lineno)
+            check_name(scope, "test", node.name, node.lineno)
             eval_expr(node.node, scope)
             for a in node.args:
                 eval_expr(a, scope)

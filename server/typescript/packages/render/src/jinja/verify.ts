@@ -80,8 +80,9 @@ const ATTRIBUTE_ARG_INDEX: ReadonlyMap<string, number> = new Map([
   ["selectattr", 0], ["rejectattr", 0], ["groupby", 0], ["sum", 0],
   ["join", 1], ["min", 1], ["max", 1], ["unique", 1], ["sort", 2],
 ]);
-/** The keyword argument that names an element attribute (`map(attribute="x")`). */
+/** The keyword argument that names an element attribute. */
 const ATTRIBUTE_KWARG = "attribute";
+const TEST_NAME_FILTERS: ReadonlySet<string> = new Set(["select", "reject"]);
 
 interface Scope {
   /** Local frames, innermost last. */
@@ -142,7 +143,8 @@ export function verifyJinja(
    * error): the message names the template — when the name is in an included one, as
    * the parser's own messages do — the line and the name.
    */
-  function reportUnknownName(scope: Scope, kind: "filter" | "test", name: string, node: NjNode): void {
+  function checkName(scope: Scope, kind: "filter" | "test", name: string, node: NjNode): void {
+    if ((kind === "filter" ? knownFilters : knownTests).has(name)) return;
     const ref = scope.seen.length > 0 ? scope.seen[scope.seen.length - 1] : undefined;
     const where = node.lineno !== undefined ? `line ${node.lineno + 1}` : "unknown line";
     const message = `unknown ${kind} "${name}" (${where})`;
@@ -292,10 +294,14 @@ export function verifyJinja(
 
   function evalFilter(node: NjNode, scope: Scope): Value {
     const name = String((node["name"] as NjNode)["value"]);
-    if (!knownFilters.has(name)) reportUnknownName(scope, "filter", name, node);
+    checkName(scope, "filter", name, node);
     const { positional, keywords } = splitArgs(node["args"] as NjNode);
     const [subject, ...rest] = positional;
     const receiver = subject === undefined ? OPAQUE : evalExpr(subject, scope);
+    const testName = TEST_NAME_FILTERS.has(name) ? rest[0] : undefined;
+    if (testName?.typename === "Literal" && typeof testName["value"] === "string") {
+      checkName(scope, "test", testName["value"], node);
+    }
     rest.forEach((a, i) => {
       if (i === ATTRIBUTE_ARG_INDEX.get(name)) checkAttributeName(receiver, a, scope);
       else evalExpr(a, scope);
@@ -413,7 +419,7 @@ export function verifyJinja(
         const nameNode = testNameNodeOf(test);
         if (nameNode !== undefined) {
           const name = String(nameNode["value"]);
-          if (!knownTests.has(name)) reportUnknownName(scope, "test", name, nameNode);
+          checkName(scope, "test", name, nameNode);
         }
         if (test.typename === "FunCall") {
           const { positional, keywords } = splitArgs(test["args"] as NjNode);

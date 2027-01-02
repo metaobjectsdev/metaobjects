@@ -182,6 +182,19 @@ describe("verify reports a filter or test the engine does not know", () => {
     ]);
   });
 
+  test("a test named by a string argument of select / reject is checked", () => {
+    expect(
+      verify(
+        '{{ tags | select("od") | join }}{{ tags | reject("evn") | join }}{{ tags | select("string") | join }}',
+        fields,
+        { engine: "jinja" },
+      ),
+    ).toEqual([
+      { code: ERR_TEMPLATE_SYNTAX, path: 'unknown test "od" (line 1)' },
+      { code: ERR_TEMPLATE_SYNTAX, path: 'unknown test "evn" (line 1)' },
+    ]);
+  });
+
   test("the engine's own filters and tests, and the ones this port adds, are known", () => {
     // join / sum / selectattr / rejectattr / groupby are re-registered by this port's render
     // environment; the check asks that environment, so these and the engine's own stay clean.

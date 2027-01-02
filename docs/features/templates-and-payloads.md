@@ -237,7 +237,7 @@ with jinja2 (`pip install "metaobjects[jinja]"`), TypeScript with nunjucks, whic
   parsed template: `{{ user.name }}` is checked per segment, `{% for p in posts %}` binds `p`
   to the element's fields, `set` / macro parameters / loop targets are locals, filter
   arguments are checked (and so is an element attribute a filter names, as in
-  `map(attribute="title")`), and a literal `include` / `import` / `extends` is followed
+  `join(", ", "title")`), and a literal `include` / `import` / `extends` is followed
   through the provider. A drifted reference is `ERR_VAR_NOT_ON_PAYLOAD`, as for Mustache.
 - **Nothing passes unchecked.** A reference the check cannot settle without running the
   template (`user[key]`, `{% include name %}`) is `ERR_TEMPLATE_NOT_STATIC`. A body that does

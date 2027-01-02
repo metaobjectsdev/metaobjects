@@ -194,6 +194,28 @@ def test_verify_reports_every_unknown_filter_in_a_block_filter_chain() -> None:
     ]
 
 
+def test_verify_checks_a_filter_or_test_named_by_a_string_argument() -> None:
+    fields = [
+        PayloadField("tags", is_array=True),
+        PayloadField("posts", fields=[PayloadField("title")], is_array=True),
+    ]
+    found = verify(
+        '{{ tags | map("uper") | list }}{{ tags | select("od") | list }}'
+        '{{ tags | reject("evn") | list }}{{ posts | selectattr("title", "nosuch") | list }}'
+        '{{ posts | rejectattr("title", "nope") | list }}'
+        '{{ tags | map("upper") | select("string") | list }}',
+        fields,
+        engine="jinja",
+    )
+    assert [(e.code, e.path) for e in found] == [
+        (ERR_TEMPLATE_SYNTAX, 'unknown filter "uper" (line 1)'),
+        (ERR_TEMPLATE_SYNTAX, 'unknown test "od" (line 1)'),
+        (ERR_TEMPLATE_SYNTAX, 'unknown test "evn" (line 1)'),
+        (ERR_TEMPLATE_SYNTAX, 'unknown test "nosuch" (line 1)'),
+        (ERR_TEMPLATE_SYNTAX, 'unknown test "nope" (line 1)'),
+    ]
+
+
 def test_verify_accepts_the_engine_s_own_and_this_port_s_filters_and_tests() -> None:
     # escape / e / forceescape are re-registered by this port's render environment; the
     # check asks that environment, so these and the engine's own stay clean.
