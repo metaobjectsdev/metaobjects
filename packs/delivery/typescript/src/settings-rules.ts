@@ -136,7 +136,7 @@ import {
   WARN_TARGET_NO_ZONES,
 } from "./constants.js";
 import { Estate, grantResource, heldTokens, nodeAddress, regionOf, rolesHeldBy, runsAtFirstLocationOnly, stringAttr, usesOf, where, type Deployment, type Provision } from "./placement.js";
-import { variableClashes } from "./app-settings.js";
+import { filterContractByProduct, variableClashes } from "./app-settings.js";
 import { contractVariables, variableSetting } from "./names.js";
 import { SETTING_LOAD_KEYS } from "./load-keys.js";
 import { readBuild } from "./readers.js";
@@ -437,7 +437,8 @@ function* checkNames(model: Model, settings: Settings): Iterable<ModelRuleFindin
 }
 
 /** The variables settings give an app: none may hold a secret's value or take a name that already has a meaning, and a key needs the adopted store. */
-function* checkVariables(model: Model, settings: Settings): Iterable<ModelRuleFinding> {
+function* checkVariables(model: Model, settings: Settings, placements: Placements, apps: readonly AppOnTarget[]): Iterable<ModelRuleFinding> {
+  const resources = keptOf(model, placements, apps);
   for (const [envName, env] of Object.entries(settings.data.environments ?? {})) {
     const environment = model.environmentBlocks.get(envName)[0];
     if (environment === undefined) continue;
@@ -445,7 +446,23 @@ function* checkVariables(model: Model, settings: Settings): Iterable<ModelRuleFi
       const app = model.apps.get(address)[0];
       if (app === undefined) continue;
       const at = (name: string): string => pointer(["environments", envName, "variables", address, name]);
-      const contract = contractVariables(app);
+      const rawContract = contractVariables(app);
+      const targets = [...new Set(apps.filter((a) => a.environment === environment && a.app === app).map((a) => a.target))];
+      const contract =
+        targets.length === 0
+          ? filterContractByProduct(settings, environment, app, rawContract)
+          : (() => {
+              const kept = new Set<string>();
+              for (const target of targets) {
+                const provisions = new Map(
+                  resources
+                    .filter((r) => r.environment === environment && r.target === target && r.provision !== undefined)
+                    .map((r) => [nodeAddress(r.resource), r.provision!.node.name] as const),
+                );
+                for (const v of filterContractByProduct(settings, environment, app, rawContract, { provisions, target })) kept.add(v.name);
+              }
+              return rawContract.filter((v) => kept.has(v.name));
+            })();
       const secretContract = new Map(contract.filter((v) => v.secret === true).map((v) => [v.name, v]));
       const secretValueNames = new Set<string>();
       const appSettingsByEnv = new Map(readAppSettings(app).map((s) => [s.envName, s] as const));
@@ -1475,7 +1492,7 @@ export function settingsFindings(
   const apps = appsOnTargets(model, placements);
   return [
     ...checkNames(model, settings),
-    ...checkVariables(model, settings),
+    ...checkVariables(model, settings, placements, apps),
     ...checkEnvironmentSettings(model, settings),
     ...placements.findings,
     ...checkProducts(model, settings, placements, apps),

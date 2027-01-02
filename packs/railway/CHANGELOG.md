@@ -4,6 +4,8 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [Unreleased]
 
+- **Fixed: a `resource.rdb` with `product: "sqlite"` drops `<RESOURCE>_HOST`, `<RESOURCE>_PORT`, `<RESOURCE>_USERNAME`, and `<RESOURCE>_PASSWORD`** (passing the target to `appVariables` so platform defaults resolve too), keeping only `<RESOURCE>_NAME`. An app using a SQLite file loses those four variables (which nothing read) and is no longer asked for a database password key.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - **Fixed: `provision.sh` stops on the first `signup_required` refusal** from Railway's SSH gateway instead of retrying for 300 seconds, and explains that an `IdentityAgent` in `~/.ssh/config` takes precedence over `SSH_AUTH_SOCK`.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - **Fixed: `deploy.sh` accepts only the documented `--confirm-deletions=<hash>` spelling**, rejecting the undocumented space-separated `--confirm-deletions <hash>` form.

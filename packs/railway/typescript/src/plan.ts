@@ -798,7 +798,7 @@ class Planner {
     const provisions = this.provisions(env);
     const mounts = this.mounts(env, s.node);
     const buildOnlyOnImage: string[] = [];
-    const all = appVariables(this.settings, env.node, s.node, this.contract.get(nodeAddress(s.node)) ?? [], { provisions });
+    const all = appVariables(this.settings, env.node, s.node, this.contract.get(nodeAddress(s.node)) ?? [], { provisions, target: env.target });
     s.checked?.push(...heldKeys(all));
     for (const v of all) {
       if (v.phase === "build" && s.source !== undefined && "image" in s.source) {

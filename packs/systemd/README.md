@@ -60,7 +60,7 @@ chooses what is set up for it:
 |---|---|
 | `product` | For a `resource.rdb`: `postgres`, a database in the PostgreSQL cluster already on the host, or `sqlite`, a file. Any other product is listed as unexpressed, to set up by hand. A `resource.volume` is a directory and takes none: one that states a product is refused |
 | `name` | Physical database or SQLite file name in this environment, overriding the default from `names.json` |
-| `provision` | `"create"` (default) or `"existing"`. When `"existing"`, this pack creates no directory, `provision.sh`, `backup.sh` or backup timer and skips pre-migration dumps, while still wiring the app's physical name and `app.env` connection variables |
+| `provision` | `"create"` (default) or `"existing"`. When `"existing"`, this pack creates no directory, `provision.sh`, `backup.sh` or backup timer and skips pre-migration backups, while still wiring the app's physical name and `app.env` connection variables |
 | `hostPath` | For a volume with `"provision": "existing"`: the absolute path of the directory that is already there. Needed once an app uses the volume |
 | `mountPath` | For a volume an image uses: its path in the container, `/mnt/<volume>` unless set. A command runs on the host's own files, so there it has no effect |
 | `version` | For `postgres`: below 16 the database is unexpressed, since its provisioning script grants `WITH INHERIT, SET` |
@@ -449,10 +449,10 @@ it again.
 **When an update changed a table.** A rollback changes code only: the database schema stays as the migration left it. So write each migration so that the
 version before it still runs: add a column or a table in one release, and rename or drop the old one only in a later
 release, once you will not go back past the one that stopped using it. When the app migrates,
-`deploy.sh` dumps each PostgreSQL database the host keeps for it first, as `before-<commit>`. If the older release
+`deploy.sh` backs up each database (PostgreSQL or SQLite) the host keeps for it first, as `before-<commit>`. If the older release
 cannot use the changed table, its health page may still answer 200 while other pages fail. Deploy a fixed newer
-release, or stop the app, put that dump back and go back: the generated READMEs have the commands. That loses what was
-written since the dump.
+release, or stop the app, put that backup back and go back: the generated READMEs have the commands. That loses what was
+written since the backup.
 
 ## Resources on the host
 
@@ -474,14 +474,17 @@ which may serve other apps' databases; the shared cluster is the case it is buil
 - **An app reaches the database on `127.0.0.1`, at the cluster's port.** Those two values are written in
   its units, so `app.env` holds only the password. The cluster's `pg_hba.conf` has to accept a password
   login from there; configuring the cluster is left to whoever runs it.
-- **The database is dumped before each migration.** A deployment of an app that migrates it runs the
-  database's `backup.sh` first, a `pg_dump -Fc` of that database alone. If the dump fails, nothing is
+- **A PostgreSQL database is dumped before each migration.** A deployment of an app that migrates it runs the
+  database's `backup.sh` first, a `pg_dump -Fc` of that database alone. (A SQLite file is covered in the next item.) If the dump fails, nothing is
   migrated. The README says how to restore with `pg_restore`.
 - **A SQLite file or a volume gets a directory and a backup timer.** `provision.sh` creates `data/`
   (owned by `user` on system units) and `backups/`, installs the timer and starts it. A SQLite file is
   backed up with SQLite's own `.backup`, safe while it is in use, and on system units as the account that
-  owns the file, so that what SQLite leaves beside it stays the app's; a volume as a tar archive. No variable
-  carries a SQLite file's path, so it is given to the app by hand, as `unexpressed.md` says.
+  owns the file, so that what SQLite leaves beside it stays the app's; a deployment of an app that
+  migrates it runs the same `backup.sh` before the migration (when `backupDays` is greater than 0, and
+  exiting 0 when the file does not exist yet on first deployment); a volume is backed up as a tar archive.
+  A SQLite database receives only its database name (no host, port, login, password or file path), so the
+  file's path is given to the app by hand, as `unexpressed.md` says.
 - **An app gets the volumes its role is granted** (`grant.volume`), in each of its processes and in its
   migration, and reads the path from `<VOLUME>_PATH`. A `build.command` runs on the host's own files, so the
   variable holds the directory itself. A `build.image` has the directory mounted at `mountPath`.
@@ -521,7 +524,7 @@ runs a PostgreSQL 18 cluster on a tmpfs that already serves another app's databa
 `provision.sh` scripts add the estate's database to it, and a SQLite file and a volume beside the
 apps, each run twice. The second run changes nothing, and the other database is not touched. The app then
 writes and reads its database as its own role, with a password only `app.env` holds, and every
-migration is dumped first. The
+migration is preceded by a backup. The
 container gets no privilege and no mount from the machine; it needs Docker's
 `writable-cgroups` option (Docker 28 or later). Three things are not run there: `DynamicUser=` and
 `ReadOnlyPaths=`, which need a privilege the container is not given (the test's reader is refused by the files' owner), and a real image, for which a script stands in for Docker.

@@ -11,7 +11,7 @@
 // A contract variable that presents a declared credential takes its key's name and store from
 // `credentials.<credential>` when the settings give them; names.json keeps the derived name.
 
-import type { MetaData } from "@metaobjectsdev/metadata";
+import { TYPE_RESOURCE, type MetaData } from "@metaobjectsdev/metadata";
 import { settingEnvText } from "@metaobjectsdev/pack-config";
 import {
   PROVISION_EXISTING,
@@ -19,6 +19,7 @@ import {
   SETTING_PROVISION,
   SETTING_RESOURCE_NAME,
   resolveApp,
+  resolveResource,
   type Settings,
 } from "@metaobjectsdev/sdk";
 import {
@@ -29,7 +30,7 @@ import {
   RELEASE_VARIABLES,
 } from "./constants.js";
 import { credentialKey } from "./credentials.js";
-import { NamesError, sameSetting, variableCredential, variableSetting, type NameVariable } from "./names.js";
+import { NamesError, productHasOutput, sameResource, sameSetting, variableCredential, variableResource, variableSetting, type NameVariable } from "./names.js";
 import { nodeAddress } from "./placement.js";
 import { jurisdictionOf } from "./residency.js";
 import { envRef } from "./settings-rules.js";
@@ -70,10 +71,64 @@ export function resourcePhysicalName(
   return typeof chosen === "string" && chosen.trim() !== "" ? chosen : fallback;
 }
 
-/** Options that let {@link appVariables} resolve provision-scoped physical names. */
+/** Options that let {@link appVariables} resolve provision-scoped physical names and target-scoped resource products. */
 export interface AppVariablesOptions {
   /** Provision name per resource address (`pkg::System.resource`) for this app's environment/target. */
   readonly provisions?: ReadonlyMap<string, string>;
+  /** Target name this app runs on, so resource products (such as `sqlite`) resolve with platform defaults. */
+  readonly target?: string;
+}
+
+/** Resolves the product setting for a resource in `environment`, using `target` (when present) for platform defaults. */
+function resolvedProduct(
+  settings: Settings,
+  environment: MetaData,
+  resourceAddress: string,
+  kind: string,
+  target: string | undefined,
+  provision: string | undefined,
+): string | undefined {
+  const ref = envRef(environment);
+  if (target !== undefined && settings.data.targets?.[target] !== undefined) {
+    const resolved = resolveResource(settings, {
+      kind,
+      target,
+      resource: resourceAddress,
+      ...(ref !== undefined ? { environment: ref } : {}),
+      ...(provision !== undefined ? { provision } : {}),
+    });
+    const p = resolved.values.get("product")?.value;
+    return typeof p === "string" ? p : undefined;
+  }
+  const env = settings.data.environments?.[environment.name];
+  const fromProvision = provision === undefined ? undefined : env?.provisions?.[provision]?.["product"];
+  const fromEnvResource = env?.resources?.[resourceAddress]?.["product"];
+  const purposeBlock = ref?.purpose === undefined ? undefined : settings.data.purposes?.[ref.purpose]?.[kind];
+  const fromPurpose = typeof purposeBlock === "object" && purposeBlock !== null && !Array.isArray(purposeBlock) ? purposeBlock["product"] : undefined;
+  const fromResource = settings.data.resources?.[resourceAddress]?.["product"];
+  const chosen = fromProvision ?? fromEnvResource ?? fromPurpose ?? fromResource;
+  return typeof chosen === "string" ? chosen : undefined;
+}
+
+/** Drops resource outputs that the resource's resolved product does not produce (such as `host`, `port`, `username` and `password` for `sqlite`). */
+export function filterContractByProduct(
+  settings: Settings,
+  environment: MetaData,
+  app: MetaData,
+  contract: readonly NameVariable[],
+  options?: AppVariablesOptions,
+): NameVariable[] {
+  return contract.filter((v) => {
+    if (variableSetting(v) !== undefined) return true;
+    const res = variableResource(v) ?? app.parent?.children().find((c) => c.type === TYPE_RESOURCE && nodeAddress(c) === v.of);
+    if (res === undefined) return true;
+    // Cross-system held tokens reach another system's resource, whose platform defaults belong to that system's target, not this app's.
+    const sameSystem = res.parent === app.parent;
+    const target = sameSystem ? options?.target : undefined;
+    const provision = sameSystem ? options?.provisions?.get(v.of) : undefined;
+    const product = resolvedProduct(settings, environment, v.of, res.subType, target, provision);
+    return productHasOutput(res.subType, product, v.output);
+  });
 }
 
 /** The settings' variables of `app` in `environment`, sorted by name: a plain value is fixed, `{ "key": ... }` is a secret in the adopted store. */
@@ -113,7 +168,8 @@ export function appVariables(
   contract: readonly NameVariable[],
   options?: AppVariablesOptions,
 ): NameVariable[] {
-  const clashes = variableClashes(settings, environment, app, contract);
+  const effectiveContract = filterContractByProduct(settings, environment, app, contract, options);
+  const clashes = variableClashes(settings, environment, app, effectiveContract);
   if (clashes.length > 0) {
     throw new NamesError(clashes.map((c) => `variable "${c.name}" of ${nodeAddress(app)} in ${environment.name}: ${c.with}, and environments.${environment.name}.variables`));
   }
@@ -131,15 +187,15 @@ export function appVariables(
   const missingRequired: string[] = [];
   const resolved: NameVariable[] = [];
 
-  for (const v of contract) {
+  for (const v of effectiveContract) {
     const s = variableSetting(v);
     if (s === undefined) {
       let out = withCredentialSettings(settings, v);
       if (out.output === "name" || out.output === "bucket") {
         const physical = resourcePhysicalName(settings, environment, out.of, out.value, options?.provisions?.get(out.of));
-        if (physical !== undefined && physical !== out.value) out = { ...out, value: physical };
+        if (physical !== undefined && physical !== out.value) out = sameResource(v, { ...out, value: physical });
       } else if (out.output === "group" && consumerGroup !== undefined && consumerGroup !== out.value) {
-        out = { ...out, value: consumerGroup };
+        out = sameResource(v, { ...out, value: consumerGroup });
       }
       resolved.push(out);
       continue;

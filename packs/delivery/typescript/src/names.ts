@@ -116,6 +116,9 @@ const presents = new WeakMap<NameVariable, MetaData>();
 /** The settings-group field each setting-backed contract variable came from (`app @settings`). */
 const settingOf = new WeakMap<NameVariable, AppSetting>();
 
+/** The resource each resource-grant contract variable came from. */
+const resourceOf = new WeakMap<NameVariable, MetaData>();
+
 /** The held token that owns a secret variable derived from `role.service @holds`. */
 const heldTokenOwners = new WeakMap<NameVariable, MetaData>();
 /** The declared credential `v` presents, when it is the credential variable of a call that presents one. */
@@ -128,10 +131,22 @@ export function variableSetting(v: NameVariable): AppSetting | undefined {
   return settingOf.get(v);
 }
 
+/** The resource `v` came from, when it was derived from a resource grant or a provided-API resource. */
+export function variableResource(v: NameVariable): MetaData | undefined {
+  return resourceOf.get(v);
+}
+
 /** `to`, known to come from the setting `from` came from: for a variable resolved for one environment. */
 export function sameSetting(from: NameVariable, to: NameVariable): NameVariable {
   const s = settingOf.get(from);
   if (s !== undefined) settingOf.set(to, s);
+  return to;
+}
+
+/** `to`, known to come from the resource `from` came from: for a variable resolved for one environment. */
+export function sameResource(from: NameVariable, to: NameVariable): NameVariable {
+  const r = resourceOf.get(from);
+  if (r !== undefined) resourceOf.set(to, r);
   return to;
 }
 
@@ -210,12 +225,13 @@ interface Output {
 
 const HOST: Output = { output: "host" };
 const PORT: Output = { output: "port" };
+const DATABASE: Output = { output: "name", fixed: "database" };
 const LOGIN: Output = { output: "username", fixed: "login" };
 const PASSWORD: Output = { output: "password", secret: true };
 
 const OUTPUTS: Readonly<Record<string, readonly Output[]>> = {
-  [RESOURCE_SUBTYPE_RDB]: [HOST, PORT, { output: "name", fixed: "database" }, LOGIN, PASSWORD],
-  [RESOURCE_SUBTYPE_DOCUMENT]: [HOST, PORT, { output: "name", fixed: "database" }, LOGIN, PASSWORD],
+  [RESOURCE_SUBTYPE_RDB]: [HOST, PORT, DATABASE, LOGIN, PASSWORD],
+  [RESOURCE_SUBTYPE_DOCUMENT]: [HOST, PORT, DATABASE, LOGIN, PASSWORD],
   [RESOURCE_SUBTYPE_KEY_VALUE]: [HOST, PORT, LOGIN, PASSWORD],
   [RESOURCE_SUBTYPE_SEARCH]: [HOST, PORT, LOGIN, PASSWORD],
   [RESOURCE_SUBTYPE_OBJECT_STORE]: [
@@ -228,6 +244,24 @@ const OUTPUTS: Readonly<Record<string, readonly Output[]>> = {
   [RESOURCE_SUBTYPE_STREAM]: [HOST, PORT, LOGIN, PASSWORD],
   [RESOURCE_SUBTYPE_VOLUME]: [{ output: OUTPUT_PATH }],
 };
+
+/** The RDB product that is a local file, not a network server: it has no host, port, login or password. */
+export const PRODUCT_SQLITE = "sqlite";
+
+/** Products whose outputs are narrower than their resource subtype's default in {@link OUTPUTS}. */
+const PRODUCT_OUTPUTS: Readonly<Record<string, Readonly<Record<string, readonly Output[]>>>> = {
+  [RESOURCE_SUBTYPE_RDB]: {
+    [PRODUCT_SQLITE]: [DATABASE],
+  },
+};
+
+/** Whether a resource of `subType` with resolved `product` produces `output`. */
+export function productHasOutput(subType: string, product: string | undefined, output: string): boolean {
+  if (product === undefined) return true;
+  const allowed = PRODUCT_OUTPUTS[subType]?.[product];
+  if (allowed === undefined) return true;
+  return allowed.some((o) => o.output === output);
+}
 
 const upper = (s: string): string => toSnakeCase(s).toUpperCase();
 const snake = (s: string): string => toSnakeCase(s);
@@ -491,22 +525,25 @@ function sourcedContractVariables(app: MetaData): SourcedVariable[] {
               : o.fixed === "login"
                 ? roleName(owner)
                 : undefined;
-        out.push({
-          variable: {
-            name,
-            of,
-            output: o.output,
-            ...(value !== undefined ? { value } : {}),
-            ...(o.secret === true ? { secret: true as const, ...resourceKey(owner, system, resource, o.output) } : {}),
-          },
-          source,
-        });
+        const variable: NameVariable = {
+          name,
+          of,
+          output: o.output,
+          ...(value !== undefined ? { value } : {}),
+          ...(o.secret === true ? { secret: true as const, ...resourceKey(owner, system, resource, o.output) } : {}),
+        };
+        resourceOf.set(variable, resource);
+        out.push({ variable, source });
       }
       if (resource.subType === RESOURCE_SUBTYPE_STREAM) {
         const consumes = rolesHeldBy(owner)
           .flatMap((r) => r.children())
           .some((g) => g.type === TYPE_GRANT && g.subType === GRANT_SUBTYPE_STREAM && grantResource(g) === resource && g.attr(GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME);
-        if (consumes) out.push({ variable: { name: `${prefix}_GROUP`, of, output: "group", value: appGroupName(app) }, source });
+        if (consumes) {
+          const variable: NameVariable = { name: `${prefix}_GROUP`, of, output: "group", value: appGroupName(app) };
+          resourceOf.set(variable, resource);
+          out.push({ variable, source });
+        }
       }
     } else {
       // A token is presented over a network, and another system's disk is not reached over one.
@@ -538,6 +575,7 @@ function sourcedContractVariables(app: MetaData): SourcedVariable[] {
             ? { secret: true as const, key: coreRoleSecretKey(owner, resource, o.output), keySource: "adopted" as const }
             : {}),
         };
+        resourceOf.set(variable, resource);
         if (o.secret === true) heldTokenOwners.set(variable, owner);
         out.push({ variable, source });
       }
@@ -551,7 +589,11 @@ function sourcedContractVariables(app: MetaData): SourcedVariable[] {
               grantResource(g) === resource &&
               g.attr(GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME,
           );
-        if (consumes) out.push({ variable: { name: `${prefix}_GROUP`, of, output: "group", value: appGroupName(app) }, source });
+        if (consumes) {
+          const variable: NameVariable = { name: `${prefix}_GROUP`, of, output: "group", value: appGroupName(app) };
+          resourceOf.set(variable, resource);
+          out.push({ variable, source });
+        }
       }
     }
   }
@@ -581,16 +623,15 @@ function sourcedContractVariables(app: MetaData): SourcedVariable[] {
               : o.fixed === "login" && role !== undefined
                 ? roleName(role)
                 : undefined;
-        out.push({
-          variable: {
-            name,
-            of,
-            output: o.output,
-            ...(value !== undefined ? { value } : {}),
-            ...(o.secret === true ? { secret: true as const, ...resourceKey(role, system, resource, o.output) } : {}),
-          },
-          source,
-        });
+        const variable: NameVariable = {
+          name,
+          of,
+          output: o.output,
+          ...(value !== undefined ? { value } : {}),
+          ...(o.secret === true ? { secret: true as const, ...resourceKey(role, system, resource, o.output) } : {}),
+        };
+        resourceOf.set(variable, resource);
+        out.push({ variable, source });
       }
     }
   }

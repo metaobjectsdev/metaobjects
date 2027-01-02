@@ -402,9 +402,11 @@ Resolution follows a ladder, checked in order:
   FKs on the far side — loads clean, and codegen then **silently drops the relation**:
   no join, no error, no diagnostic.
 - A projection's `@via` hop (above) resolves the identical ambiguity for the hop it
-  names, but `origin.first`'s own `@via` is never consulted for its base↔child
-  correlation — an ambiguous target there has no `@via`-based fix; the only escape is
-  removing the second reference.
+  names, including `origin.first` when it declares `@via` (one hop or several). When
+  `origin.first` omits `@via`, it correlates directly between the base and `@of`
+  entities: a mutual 1:1 (one reference on each side) takes the base-side reference,
+  and two references held by the same side are refused as ambiguous — declare `@via`
+  on `origin.first` to name the hop, or reduce to a single reference.
 - `@via` and `@sourceRefField` are different mechanisms on different node types:
   `@via` lives on `origin.*` and names a projection join hop; `@sourceRefField` lives
   on `relationship.*` and names an FK field. A projection ambiguity error points you at
