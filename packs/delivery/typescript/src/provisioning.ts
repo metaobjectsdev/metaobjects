@@ -350,7 +350,9 @@ function write(p: Plan, roleNames: ReadonlyMap<MetaData, string>): string {
   );
   if (p.databaseOwner !== undefined) lines.push(`ALTER DATABASE ${sqlIdent(db)} OWNER TO ${role(p.databaseOwner)};`);
   lines.push(
-    p.roles.length > 0 ? "-- Only the roles below may connect." : "-- No grant.rdb names this database: only the administrator may connect.",
+    p.roles.length > 0
+      ? `-- Only the roles below may connect to ${db}.`
+      : `-- No grant.rdb names ${db}: only the administrator may connect to ${db}.`,
     `REVOKE ALL ON DATABASE ${sqlIdent(db)} FROM PUBLIC;`,
   );
   if (p.roles.length > 0) lines.push(`GRANT CONNECT ON DATABASE ${sqlIdent(db)} TO ${p.roles.map(role).join(", ")};`);

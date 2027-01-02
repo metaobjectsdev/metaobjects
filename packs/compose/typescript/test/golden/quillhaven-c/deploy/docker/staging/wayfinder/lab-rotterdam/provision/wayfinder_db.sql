@@ -28,7 +28,7 @@ GRANT wayfinder_planner TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;
 SELECT 'CREATE DATABASE wayfinder_db OWNER wayfinder_planner'
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'wayfinder_db')\gexec
 ALTER DATABASE wayfinder_db OWNER TO wayfinder_planner;
--- Only the roles below may connect.
+-- Only the roles below may connect to wayfinder_db.
 REVOKE ALL ON DATABASE wayfinder_db FROM PUBLIC;
 GRANT CONNECT ON DATABASE wayfinder_db TO wayfinder_planner, wayfinder_solver;
 

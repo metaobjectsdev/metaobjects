@@ -460,6 +460,16 @@ describe("provision.sh", () => {
     expect(r.output).toContain("took no connection over railway ssh within 0 seconds");
     expect(r.output).toContain("Permission denied (publickey).");
   });
+
+  test("stops on the first signup_required refusal with the IdentityAgent reason instead of retrying", () => {
+    const r = run(WAYFINDER, "provision.sh", ["production"], { SSH_FAIL: "ssh: signup_required" }, 2000);
+    expect(r.status).toBe(1);
+    expect(r.calls.filter((c) => c.startsWith("railway ssh "))).toHaveLength(1);
+    expect(r.output).toContain("signup_required");
+    expect(r.output).toContain("IdentityAgent");
+    expect(r.output).toContain("SSH_AUTH_SOCK");
+    expect(r.output).not.toContain("took no connection");
+  });
 });
 
 describe("deploy.sh", () => {
@@ -679,6 +689,13 @@ describe("deploy.sh", () => {
     const noMoreDeletions = run(SIGNALS, "deploy.sh", ["production", "--yes", `--confirm-deletions=${fpA}`], { VAULT: fullVault, VARIABLES: fullVars, PLAN_1_JSON: savedPlan([]) });
     expect(noMoreDeletions.status).toBe(1);
     expect(noMoreDeletions.calls.some((c) => c.startsWith("railway config apply"))).toBe(false);
+
+    // 3b. Only the documented --confirm-deletions=<hash> spelling is accepted; a space-separated value is rejected.
+    resetPlan();
+    const spaceSeparated = run(SIGNALS, "deploy.sh", ["production", "--yes", "--confirm-deletions", fpA], { VAULT: fullVault, VARIABLES: fullVars, PLAN_1_JSON: delPlanA });
+    expect(spaceSeparated.status).toBe(2);
+    expect(spaceSeparated.output).toContain("usage:");
+    expect(spaceSeparated.calls.some((c) => c.startsWith("railway config apply"))).toBe(false);
 
     // 4. Unreadable, empty, malformed, or inconsistent plan output stops and NEVER calls apply.
     for (const bad of ["", "not-json", "{}", JSON.stringify({ changeSet: { changes: "nope" } }), JSON.stringify({ changeSet: { changes: [] }, destructive: true }), JSON.stringify({ changeSet: { changes: [{ kind: "resource.delete", severity: "destructive" }] }, destructive: true })]) {

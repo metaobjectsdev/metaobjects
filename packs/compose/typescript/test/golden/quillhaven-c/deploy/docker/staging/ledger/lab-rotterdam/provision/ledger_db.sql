@@ -54,7 +54,7 @@ GRANT ledger_migrator TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;
 SELECT 'CREATE DATABASE ledger_db OWNER ledger_migrator'
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'ledger_db')\gexec
 ALTER DATABASE ledger_db OWNER TO ledger_migrator;
--- Only the roles below may connect.
+-- Only the roles below may connect to ledger_db.
 REVOKE ALL ON DATABASE ledger_db FROM PUBLIC;
 GRANT CONNECT ON DATABASE ledger_db TO ledger_api, ledger_auditors, ledger_migrator, ledger_payments, ledger_settlements;
 

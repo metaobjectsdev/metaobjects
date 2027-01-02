@@ -2,6 +2,14 @@
 
 This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
+## [Unreleased]
+
+- **Fixed: `provision.sh` stops on the first `signup_required` refusal** from Railway's SSH gateway instead of retrying for 300 seconds, and explains that an `IdentityAgent` in `~/.ssh/config` takes precedence over `SSH_AUTH_SOCK`.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **Fixed: `deploy.sh` accepts only the documented `--confirm-deletions=<hash>` spelling**, rejecting the undocumented space-separated `--confirm-deletions <hash>` form.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **Docs:** Added a section in `README.md` on adopting a project that already uses `railway.ts` (`railway config partials transfer <from> <to> [--dry-run]` and reversing it), and moved Redis and several apps in one project off the not-yet-run list.
+
 ## [0.2.0] (preview)
 
 - **Fixed: `deploy.sh` confirms deletions itself.** When the saved plan deletes or destructively changes anything, it lists each item and asks for a yes for exactly that list; without a terminal it prints `--confirm-deletions=<hash>` to pass. `--yes` alone never confirms deletions. A plan with nothing to change skips `config apply` and continues to uploads and health checks. An upload Railway marks `SKIPPED` ends the upload step instead of hanging. `sync-secrets.sh` checks every required key name before copying and names and skips missing optional keys. `--redeploy` is left out of usage and refused, with a reason, when every service is uploaded.

@@ -34,7 +34,7 @@ GRANT rates_migrator TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;
 SELECT 'CREATE DATABASE rates_db OWNER rates_migrator'
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'rates_db')\gexec
 ALTER DATABASE rates_db OWNER TO rates_migrator;
--- Only the roles below may connect.
+-- Only the roles below may connect to rates_db.
 REVOKE ALL ON DATABASE rates_db FROM PUBLIC;
 GRANT CONNECT ON DATABASE rates_db TO rates_api, rates_ci, rates_migrator;
 

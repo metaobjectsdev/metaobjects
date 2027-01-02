@@ -75,6 +75,7 @@ main() {
     trap 'rm -rf "$work"' EXIT
     mkdir "$work/source" "$work/empty"
     git -C "$repo" archive --format=tar "$commit" | tar -xf - -C "$work/source"
+    cp -R "$work/source/${prefix}release" "$work/release"
     if [ -n "$IMAGE" ]; then
       tree="$work/empty"
       on_host docker pull --quiet "$IMAGE" >/dev/null
@@ -93,7 +94,7 @@ main() {
       say "building commit $commit ($version)"
       (cd "$tree" && bash -c "$BUILD_COMMAND")
     fi
-    cp -R "$work/source/${prefix}release" "$tree/.release"
+    cp -R "$work/release" "$tree/.release"
     if [ -z "$image" ]; then
       sh "$here/$STAMP" build-info "${IDENTITY[@]}" --commit "$commit" > "$tree/.release/build-info.json"
     elif ! RELEASE_COMMIT="$source_commit" RELEASE_VERSION="$version" RELEASE_CREATED="$created" RELEASE_REPOSITORY="$repository" RELEASE_MODEL="$model" \

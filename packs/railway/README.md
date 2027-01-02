@@ -65,7 +65,7 @@ there. `railwayFiles({ dir })` puts the tree in a subdirectory.
 |---|---|
 | target `project` | The Railway project's name. Required |
 | target `region` | Where its services and databases run. Absent: Railway's default |
-| target `partial` | The name the file manages its services under (Railway's [named partial](https://docs.railway.com/infrastructure-as-code)). Absent: the project's name. Two targets of one project give one name. An apply deletes what that partial declared before and no longer does, so keep the name |
+| target `partial` | The name the file manages its services under (Railway's [named partial](https://docs.railway.com/infrastructure-as-code)). Absent: the project's name. Two targets of one project give one name. An apply deletes what that partial declared before and no longer does, so keep the name (or move ownership with `railway config partials transfer`; see [adopting a project](#adopting-a-project-that-already-uses-railwayts)) |
 | app `service` | The Railway service's name. Absent: `<system>-<app>`. Also under `resources.<resource>`, for a database |
 | resource `name`, `provision` | Physical database/bucket/queue/volume name in this environment (`name`), and `"create"` (default) or `"existing"` (`provision`). An existing resource is omitted from `.railway/railway.ts` and `provision.sh` (not created, backed up or removed) while its apps' variables and resolved physical name are still wired |
 | resource `backupSchedule`, `backupDays` | Shared backup settings; Railway's IaC file has no place for them, so they are noted in `unexpressed.md` |
@@ -159,6 +159,36 @@ variable an app needs that no grant or API gives it belongs under `variables` in
 
 **A kept name is a kept service.** Railway matches services and databases by name.
 
+## Adopting a project that already uses `railway.ts`
+
+When a live Railway project already manages services under another named partial, `railway config plan`
+with the generated file stops with `Cannot manage service "<name>": already managed by partial "<from>"`.
+
+You have two choices:
+
+- **Keep the existing partial name.** Set target `partial` in `.metaobjects/settings.json` to `<from>` so
+  the generated file declares the same partial.
+- **Move ownership to the new partial.** Railway can transfer partial ownership without touching the
+  live services or their variables. Preview the exact addresses first, then run the transfer:
+
+```bash
+railway config partials transfer <from> <to> --dry-run
+railway config partials transfer <from> <to>
+```
+
+Omit `--resource` to transfer everything `<from>` owns, or repeat `--resource <address>` (for example
+`--resource service.api`) to move selected resources; pass `--yes` to run non-interactively. Then
+re-plan and apply with the generated `deploy.sh`. Do not apply the old `railway.ts` afterwards: applying
+an old named-partial configuration can reclaim released ownership.
+
+**Going back.** Run the same command in reverse to hand ownership back to the original partial before
+applying the old `railway.ts` again:
+
+```bash
+railway config partials transfer <to> <from> --dry-run
+railway config partials transfer <to> <from>
+```
+
 ## A service with no domain of its own
 
 A public service whose environment names no `hosts` gets Railway's own free address (`….up.railway.app`). `deploy.sh`
@@ -244,7 +274,7 @@ previous release serving), going back (unnamed and by version, with `rollback.sh
 deployments with `meta.failedReason`), `control.sh stop`, `start` after `stop` (alone and under a
 newer failed deployment), `start` after a crash (`railway redeploy` when newest), `control.sh
 restart` with its time limit and `deploymentRestart` by id under a newer failed deployment,
-`status`, `logs`, keys, and proof that neither `railway redeploy` nor `deploymentRedeploy` copies
+`status`, `logs`, keys, Redis, several apps in one project, and proof that neither `railway redeploy` nor `deploymentRedeploy` copies
 `meta.failedReason` from the deployment before.
 
 **Not yet run on Railway:** confirming deletions in `deploy.sh` (terminal confirmation and
@@ -255,8 +285,7 @@ skipping missing optional keys in `sync-secrets.sh`, refusing `--redeploy` on up
 release under a newer failed deployment (and its refusal path if Railway will not roll it back),
 the asynchronous `deploymentRestart` reporting in `control.sh restart`, a `SLEEPING` release,
 `provision.sh` printing the last SSH error on a real SSH failure, a service from GitHub or from an
-image, a domain name of your own, a volume on an app, scheduled jobs, Redis, several apps in one
-project, and going back over a changed table.
+image, a domain name of your own, a volume on an app, scheduled jobs, and going back over a changed table.
 
 ## Schedules
 
