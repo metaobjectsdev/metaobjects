@@ -103,14 +103,33 @@ def _environment(format_: str) -> Any:
     jinja2 = jinja2_module()
     from markupsafe import Markup
 
-    engine_globals: tuple[Any, ...] = ()
+    def refuse_text(self: Any) -> str:
+        raise JinjaRenderError(f"render verify failed: {ERR_VAR_NOT_ON_PAYLOAD}")
 
-    def is_engine_global(value: Any) -> bool:
-        return any(value is g for g in engine_globals)
+    class EngineGlobal:
+        """An engine global: callable as ever, refused as soon as anything makes text of it."""
+
+        __slots__ = ("_target",)
+        __str__ = __repr__ = refuse_text
+
+        def __init__(self, target: Any) -> None:
+            self._target = target
+
+        def __call__(self, /, *args: Any, **kwargs: Any) -> Any:
+            return self._target(*args, **kwargs)
+
+    class SelfReference(jinja2.runtime.TemplateReference):  # type: ignore[name-defined, misc]
+        """``self``, the one engine name that is not in ``env.globals``."""
+
+        __repr__ = refuse_text
+
+    class FieldTemplate(jinja2.Template):  # type: ignore[name-defined, misc]
+        @classmethod
+        def _from_namespace(cls, environment: Any, namespace: Any, globals: Any) -> Any:
+            namespace["TemplateReference"] = SelfReference
+            return super()._from_namespace(environment, namespace, globals)
 
     def forceescape(value: Any) -> Markup:
-        if is_engine_global(value):
-            raise JinjaRenderError(f"render verify failed: {ERR_VAR_NOT_ON_PAYLOAD}")
         if value is None or isinstance(value, jinja2.Undefined):
             return Markup("")
         return Markup(escapers.escape(format_, _stringify(value)))
@@ -120,15 +139,15 @@ def _environment(format_: str) -> Any:
 
     def finalize(value: Any) -> str:
         # A value absent from the payload is a missing variable and raises, as on the
-        # Mustache path; a present null still prints empty. Engine globals (range, dict,
-        # lipsum, cycler, joiner, namespace) stay callable as functions, while printing the
-        # global itself when absent from the payload is refused the same way. The engine
-        # does not hand the variable's name over at this point, so the message carries none.
-        if isinstance(value, jinja2.Undefined) or is_engine_global(value):
+        # Mustache path; a present null still prints empty. The engine does not hand
+        # the variable's name over at this point, so the message carries none.
+        if isinstance(value, jinja2.Undefined):
             raise JinjaRenderError(f"render verify failed: {ERR_VAR_NOT_ON_PAYLOAD}")
         return str(escape(value))
 
     def is_engine_object(value: Any) -> bool:
+        if isinstance(value, SelfReference):
+            return True
         return type(value).__module__.partition(".")[0] == "jinja2"
 
     class FieldEnvironment(jinja2.Environment):  # type: ignore[name-defined, misc]
@@ -157,16 +176,10 @@ def _environment(format_: str) -> Any:
         finalize=finalize,
         undefined=jinja2.ChainableUndefined,
     )
-    engine_globals = tuple(env.globals.values())
-    default_safe = env.filters["safe"]
-
-    def safe(value: Any) -> Any:
-        if is_engine_global(value):
-            raise JinjaRenderError(f"render verify failed: {ERR_VAR_NOT_ON_PAYLOAD}")
-        return default_safe(value)
-
+    env.globals = {name: EngineGlobal(value) for name, value in env.globals.items()}
+    env.template_class = FieldTemplate
     env.concat = _concat
-    env.filters.update(escape=escape, e=escape, forceescape=forceescape, safe=safe)
+    env.filters.update(escape=escape, e=escape, forceescape=forceescape)
     return env
 
 

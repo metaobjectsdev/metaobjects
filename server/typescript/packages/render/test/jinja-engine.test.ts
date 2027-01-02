@@ -116,7 +116,16 @@ describe("render", () => {
       }
     }
     for (const name of ["range", "cycler", "joiner"]) {
-      for (const template of [`{{ ${name} | safe }}`, `{{ ${name} | escape }}`, `{{ ${name} | e }}`]) {
+      for (const template of [
+        `{{ ${name} | safe }}`,
+        `{{ ${name} | escape }}`,
+        `{{ ${name} | e }}`,
+        `{{ ${name} | forceescape }}`,
+        `{{ ${name} | string }}`,
+        `{{ ${name} ~ "" }}`,
+        `{{ [${name}] }}`,
+        `{{ [${name}] | join }}`,
+      ]) {
         expect(() => render({ template, payload: { name: "Ada" }, provider, engine: "jinja" })).toThrow(
           `render verify failed: ${ERR_VAR_NOT_ON_PAYLOAD}`,
         );

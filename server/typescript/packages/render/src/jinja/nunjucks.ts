@@ -160,7 +160,20 @@ function environment(provider: Provider): nunjucks.Environment {
   const env = new nunjucks.Environment(loader as unknown as nunjucks.ILoader, ENVIRONMENT_OPTIONS);
   registeredNamesOnly(env);
   readAttributesAsFields(env);
+  refuseGlobalsAsText(env);
   return env;
+}
+
+/** The engine's globals stay callable; making text of one is printing a missing variable. */
+function refuseGlobalsAsText(env: nunjucks.Environment): void {
+  const { globals } = env as unknown as { globals: Record<string, (...args: unknown[]) => unknown> };
+  for (const [name, target] of Object.entries(globals)) {
+    globals[name] = Object.defineProperty((...args: unknown[]) => target(...args), "toString", {
+      value: () => {
+        throw new Error(`render verify failed: ${ERR_VAR_NOT_ON_PAYLOAD}`);
+      },
+    });
+  }
 }
 
 /** A filter or test name counts only when it is registered: each table holds its entries and no more. */
@@ -254,29 +267,11 @@ function copyFields(target: object, source: object): object {
 
 /**
  * nunjucks' own `throwOnUndefined` check also refuses `null`, which Mustache (and Jinja's
- * default) render as empty. Narrowed to `undefined` only — plus the engine's own global
- * functions (`range`, `cycler`, `joiner`), which stay callable as functions while printing
- * them directly when absent from the payload raises the same missing-variable error. The
- * engine does not know the variable's name at this point, so the message carries none.
+ * default) render as empty. Narrowed to `undefined` only.
  */
-function ensureDefinedOnly(value: unknown, engineGlobals: ReadonlySet<unknown>): unknown {
-  if (value === undefined || engineGlobals.has(value)) {
-    throw new Error(`render verify failed: ${ERR_VAR_NOT_ON_PAYLOAD}`);
-  }
+function ensureDefinedOnly(value: unknown): unknown {
+  if (value === undefined) throw new Error(`render verify failed: ${ERR_VAR_NOT_ON_PAYLOAD}`);
   return value;
-}
-
-/** Refuse `safe` / `escape` / `e` filters turning an absent engine global into printable text. */
-function guardEngineGlobalFilters(env: nunjucks.Environment, engineGlobals: ReadonlySet<unknown>): void {
-  for (const name of ["safe", "escape", "e"] as const) {
-    const original = env.getFilter(name);
-    env.addFilter(name, function (this: unknown, value: unknown, ...rest: unknown[]) {
-      if (engineGlobals.has(value)) {
-        throw new Error(`render verify failed: ${ERR_VAR_NOT_ON_PAYLOAD}`);
-      }
-      return original.call(this, value, ...rest);
-    });
-  }
 }
 
 /** Render Jinja `text` against `context`, escaping every `{{ … }}` with `escaper`. */
@@ -287,10 +282,6 @@ export function renderJinjaText(
   escaper: (s: string) => string,
 ): string {
   const env = environment(provider);
-  const engineGlobals = new Set<unknown>(
-    Object.values((env as unknown as { globals: Record<string, unknown> }).globals),
-  );
-  guardEngineGlobalFilters(env, engineGlobals);
   // nunjucks has no per-environment escape or compile hook, so both are swapped on the
   // module for the length of this call. The render is synchronous (no async loader or
   // filter is registered, and every template is compiled by `compiled`, inside this call), so
@@ -302,7 +293,7 @@ export function renderJinjaText(
   const prevAttrGetter = internals.lib.getAttrGetter;
   const { ensureDefined, memberLookup, contextOrFrameLookup, inOperator } = internals.runtime;
   Object.assign(internals.runtime, {
-    ensureDefined: (value: unknown): unknown => ensureDefinedOnly(value, engineGlobals),
+    ensureDefined: ensureDefinedOnly,
     memberLookup: lookupMember,
     contextOrFrameLookup: lookupName,
     inOperator: (key: PropertyKey, value: unknown): boolean =>
