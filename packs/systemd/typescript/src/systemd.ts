@@ -1287,7 +1287,7 @@ function loadedOnHost(a: App, body: string): string {
     '    if systemctl is-active --quiet "$unit" && [ "$pid" != 0 ]; then',
     '      if [ -z "$ready" ]; then',
     "        left=$((deadline - SECONDS))",
-    '        [ "$left" -gt 0 ] || left=1',
+    '        [ "$left" -ge 15 ] || left=15',
     "        coproc MO_HEALTH {",
     '          systemd_run --quiet --wait --collect --pipe --property=RuntimeMaxSec="$((left + 20))" --property=TimeoutStopSec=1 \\',
     '            "${properties[@]}" -- "${@//\\$/\\$\\$}" 2>/dev/null',

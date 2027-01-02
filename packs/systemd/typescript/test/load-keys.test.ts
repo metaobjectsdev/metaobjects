@@ -174,7 +174,7 @@ test.if(RUNS_USER_HOST)("a health command wait loads keys once across several ch
   const secretPass = "made-up-db-password-secret";
   const clientSecret = "made-up-client-secret";
   const accessToken = "made-up-access-token";
-  const stats = { logins: 0, asked: [] as string[] };
+  const stats = { logins: 0, asked: [] as string[], loginDelayMs: 0 };
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -182,6 +182,7 @@ test.if(RUNS_USER_HOST)("a health command wait loads keys once across several ch
       const url = new URL(req.url);
       if (url.pathname === "/api/v1/auth/universal-auth/login") {
         stats.logins++;
+        await Bun.sleep(stats.loginDelayMs);
         const body = (await req.json()) as { clientId: string; clientSecret: string };
         if (body.clientId !== "buoy" || body.clientSecret !== clientSecret) return Response.json({ message: "no" }, { status: 401 });
         return Response.json({ accessToken });
@@ -349,6 +350,13 @@ sys.exit(0 if n >= 4 else 1)
     const refused = await runHost(["activate", "badlogin", badLogin]);
     expect(refused.code).toBe(1);
     expect(refused.out).toContain("was not healthy within 1 seconds (health command failed)");
+
+    // A store slower than the health timeout still gets the keys to one check.
+    writeFileSync(join(appDir, "app.env"), `KEYS_VAULT_CLIENT_ID=buoy\nKEYS_VAULT_CLIENT_SECRET=${clientSecret}\n`, { mode: 0o600 });
+    stats.loginDelayMs = 3_000;
+    const slow = stage("slow", "import sys; sys.exit(0)\n", `${name}.service 1 cmd 'python3' 'check.py'\n`);
+    const waited = await runHost(["activate", "slow", slow]);
+    expect({ code: waited.code, out: waited.out }).toMatchObject({ code: 0 });
   } finally {
     server.stop(true);
     rmSync(scratch, { recursive: true, force: true });
