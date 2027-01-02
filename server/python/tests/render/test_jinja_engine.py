@@ -180,6 +180,20 @@ def test_verify_finds_a_filter_in_a_branch_a_loop_a_filter_block_and_an_include(
     ]
 
 
+def test_verify_reports_every_unknown_filter_in_a_block_filter_chain() -> None:
+    found = verify(
+        "{% filter inner | upper %}{{ name }}{% endfilter %}"
+        "{% set x | first_bad | second_bad %}a{% endset %}",
+        [PayloadField("name")],
+        engine="jinja",
+    )
+    assert sorted((e.code, e.path) for e in found) == [
+        (ERR_TEMPLATE_SYNTAX, 'unknown filter "first_bad" (line 1)'),
+        (ERR_TEMPLATE_SYNTAX, 'unknown filter "inner" (line 1)'),
+        (ERR_TEMPLATE_SYNTAX, 'unknown filter "second_bad" (line 1)'),
+    ]
+
+
 def test_verify_accepts_the_engine_s_own_and_this_port_s_filters_and_tests() -> None:
     # escape / e / forceescape are re-registered by this port's render environment; the
     # check asks that environment, so these and the engine's own stay clean.

@@ -283,10 +283,10 @@ def verify_jinja(
             if extra is not None:
                 eval_expr(extra, scope)
 
-    def eval_filter(node: Any, scope: _Scope, subject: Any) -> Any:
+    def eval_filter(node: Any, scope: _Scope) -> Any:
         if node.name not in known_filters:
             report_unknown_name(scope, "filter", node.name, node.lineno)
-        receiver = _OPAQUE if subject is None else eval_expr(subject, scope)
+        receiver = _OPAQUE if node.node is None else eval_expr(node.node, scope)
         for i, a in enumerate(node.args):
             if i == _ATTRIBUTE_ARG_INDEX.get(node.name):
                 check_attribute_name(receiver, a, scope)
@@ -385,7 +385,7 @@ def verify_jinja(
         if isinstance(node, (nodes.Const, nodes.TemplateData)):
             return _OPAQUE
         if isinstance(node, nodes.Filter):
-            return eval_filter(node, scope, node.node)
+            return eval_filter(node, scope)
         if isinstance(node, nodes.Test):
             # `x is defined` / `x is divisibleby(3)`: the subject is checked, and the
             # test's existence is checked against the render environment's tests.
@@ -452,7 +452,7 @@ def verify_jinja(
         elif isinstance(node, nodes.AssignBlock):
             walk_all(node.body, scope)
             if node.filter is not None:
-                eval_filter(node.filter, scope, None)
+                eval_expr(node.filter, scope)
             bind_target(node.target, _OPAQUE, scope)
         elif isinstance(node, nodes.Macro):
             bind(scope, node.name, _OPAQUE)
@@ -462,7 +462,7 @@ def verify_jinja(
             walk_callable(node.args, node.defaults, node.body, scope)
         elif isinstance(node, nodes.FilterBlock):
             walk_all(node.body, scope)
-            eval_filter(node.filter, scope, None)
+            eval_expr(node.filter, scope)
         elif isinstance(node, nodes.Include):
             follow_template(
                 "include",
