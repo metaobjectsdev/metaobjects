@@ -1338,7 +1338,7 @@ export function walkViaPath(via: string, root: MetaRoot, referrerPkg: string, ct
         //    a @cardinality "one" relationship can reach here with the FK entirely on the
         //    far side, so @cardinality itself must NOT be asserted in this branch.
         const holderName = (currentObj as MetaObject).name;
-        const holderOwnsACandidate = resolvedRef.some((r) => r.holder.name === holderName);
+        const holderOwnsACandidate = resolvedRef.some((r) => r.holder === currentObj);
         const whySourceRefFieldCannotHelp = holderOwnsACandidate
           ? `it only disambiguates a @cardinality "${CARDINALITY_ONE}" relationship, and this ` +
             `relationship's @cardinality is not "${CARDINALITY_ONE}" (declaring @sourceRefField on it ` +
@@ -1365,7 +1365,7 @@ export function walkViaPath(via: string, root: MetaRoot, referrerPkg: string, ct
 
     // A reverse hop's reference is always on the far side, even on a self-reference.
     const referenceHolder: "source" | "target" =
-      !reverse && ref.holder.name === currentObj.name ? "source" : "target";
+      !reverse && ref.holder === currentObj ? "source" : "target";
 
     // FK lives on the holder; PK on the entity it references. Resolve both to
     // physical columns now so the ON clause is naming-strategy correct.
@@ -1453,6 +1453,7 @@ function buildJoinTree(
   // G13: the EFFECTIVE fields — a projection that extends another projection inherits its
   // fields and their origins (base first), so its view joins what they need.
   for (const field of projection.fields()) {
+    const originPkg = field.parent ? packageOf(field.parent) : projPkg;
     for (const origin of field.ownChildren()) {
       if (origin.type !== TYPE_ORIGIN) continue;
       // ADR-0039: own (category 4) — origin.* never inherits (ADR-0029).
@@ -1471,7 +1472,7 @@ function buildJoinTree(
       }
       if (!viaAttr) continue;
 
-      const path = walkViaPath(viaAttr, root, projPkg, ctx);
+      const path = walkViaPath(viaAttr, root, originPkg, ctx);
       if (path.length > 0) allPaths.push(path);
     }
   }
@@ -1649,6 +1650,7 @@ function buildSelectSpec(
 
     const fail: Refuse = (why) => cannotLower(projection, field, why);
     const outer: OuterRow = { entity: base, alias: joinTree.baseAlias };
+    const originPkg = field.parent ? packageOf(field.parent) : projPkg;
 
     if (origin.subType === ORIGIN_SUBTYPE_PASSTHROUGH) {
       // ADR-0039: own (category 4) — origin.* never inherits (ADR-0029).
@@ -1658,7 +1660,7 @@ function buildSelectSpec(
       // @from may be package-qualified ("pkg::Entity.field"). Resolve package-aware and
       // key the alias lookup on the SAME resolutionKey() the joinTree stored (#244).
       const fieldName = from.slice(dotIdx + 1);
-      const targetEntity = resolveEntityRef(root, from.slice(0, dotIdx), projPkg);
+      const targetEntity = resolveEntityRef(root, from.slice(0, dotIdx), originPkg);
       if (!targetEntity) continue;
       if (grainVo !== undefined && targetEntity === grainVo) {
         // rc.21 part B (U14): a member of the array element, cast to the field's column type.
@@ -1666,7 +1668,7 @@ function buildSelectSpec(
         continue;
       }
       const passthroughVia = origin.ownAttr(ORIGIN_PASSTHROUGH_ATTR_VIA) as string | undefined;
-      const sourceAlias = originSourceAlias(joinTree, passthroughVia, targetEntity.resolutionKey(), root, projPkg, ctx);
+      const sourceAlias = originSourceAlias(joinTree, passthroughVia, targetEntity.resolutionKey(), root, originPkg, ctx);
       if (sourceAlias === undefined) continue;
       // EFFECTIVE fields — the source column may be inherited via `extends`
       // (e.g. created_at/updated_at/created_by from an audited base), which
@@ -1705,9 +1707,9 @@ function buildSelectSpec(
         // hop, and @filter is the (required) quantified predicate.
         const via = origin.ownAttr(ORIGIN_AGGREGATE_ATTR_VIA) as string | undefined;
         if (!via) cannotLower(projection, field, "it declares no @via");
-        const relatedEntity = viaTerminalEntity(via, root, projPkg);
+        const relatedEntity = viaTerminalEntity(via, root, originPkg);
         if (!relatedEntity) continue;
-        const sourceAlias = originSourceAlias(joinTree, via, relatedEntity.resolutionKey(), root, projPkg, ctx);
+        const sourceAlias = originSourceAlias(joinTree, via, relatedEntity.resolutionKey(), root, originPkg, ctx);
         if (sourceAlias === undefined) continue;
         const joinedPk = primaryKeyColumn(relatedEntity, ctx);
         if (joinedPk === undefined) continue;
@@ -1740,9 +1742,9 @@ function buildSelectSpec(
         // caller that reached codegen without loading, never a silent-drop path.
         const via = origin.ownAttr(ORIGIN_AGGREGATE_ATTR_VIA) as string | undefined;
         if (!via) cannotLower(projection, field, "it declares no @via");
-        const relatedEntity = viaTerminalEntity(via, root, projPkg);
+        const relatedEntity = viaTerminalEntity(via, root, originPkg);
         if (!relatedEntity) continue;
-        const sourceAlias = originSourceAlias(joinTree, via, relatedEntity.resolutionKey(), root, projPkg, ctx);
+        const sourceAlias = originSourceAlias(joinTree, via, relatedEntity.resolutionKey(), root, originPkg, ctx);
         if (sourceAlias === undefined) continue;
         const joinedPk = primaryKeyColumn(relatedEntity, ctx);
         if (joinedPk === undefined) cannotLower(projection, field, "the related entity has no primary key");
@@ -1780,9 +1782,9 @@ function buildSelectSpec(
       const dotIdx = of_.indexOf(".");
       if (dotIdx < 1) cannotLower(projection, field, 'its @of/@from is not "Entity.field"');
       const fieldName = of_.slice(dotIdx + 1);
-      const targetEntity = resolveEntityRef(root, of_.slice(0, dotIdx), projPkg);
+      const targetEntity = resolveEntityRef(root, of_.slice(0, dotIdx), originPkg);
       if (!targetEntity) continue;
-      const sourceAlias = originSourceAlias(joinTree, origin.ownAttr(ORIGIN_AGGREGATE_ATTR_VIA) as string | undefined, targetEntity.resolutionKey(), root, projPkg, ctx);
+      const sourceAlias = originSourceAlias(joinTree, origin.ownAttr(ORIGIN_AGGREGATE_ATTR_VIA) as string | undefined, targetEntity.resolutionKey(), root, originPkg, ctx);
       if (sourceAlias === undefined) continue;
       const targetField = targetEntity.fields().find((f) => f.name === fieldName);
       if (!targetField) cannotLower(projection, field, "its @of/@from names no field of that entity");
@@ -1833,7 +1835,7 @@ function buildSelectSpec(
     } else if (origin.subType === ORIGIN_SUBTYPE_FIRST) {
       // #195 correlated latest-row — argmax-then-project. Resolves to a correlated
       // subquery (NOT a join). ADR-0039: own — origin.* never inherits (ADR-0029).
-      const first = buildFirstColumn(field, origin, base, joinTree.baseAlias, root, projPkg, usedAliases, ctx, pathRefs);
+      const first = buildFirstColumn(field, origin, base, joinTree.baseAlias, root, originPkg, usedAliases, ctx, pathRefs);
       if (first !== undefined) columns.push(first);
     } else if (origin.subType === ORIGIN_SUBTYPE_FUNCTION) {
       // rc.21 part B (U10): a call of a database function; its arguments may name other
@@ -1977,7 +1979,7 @@ function buildFirstColumn(
   const fkField = ref.referenceIdentity.fields[0];
   if (!fkField) return undefined;
   const referenceHolder: "source" | "target" =
-    ref.holder.name === base.name ? "source" : "target";
+    ref.holder === base ? "source" : "target";
   const fkHolder = referenceHolder === "source" ? base : childEntity;
   const pkHolder = referenceHolder === "source" ? childEntity : base;
   const childPks = primaryKeyColumns(childEntity, ctx);

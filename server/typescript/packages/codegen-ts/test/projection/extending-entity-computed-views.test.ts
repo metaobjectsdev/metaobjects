@@ -1,0 +1,332 @@
+// An entity that extends another entity and adds computed fields (origin.aggregate,
+// origin.first, origin.passthrough) gets a database view carrying BOTH its own and its
+// inherited computed fields — across abstract bases, bases with their own tables, and
+// two levels of extending, on both PostgreSQL and SQLite/D1.
+
+import { describe, expect, test } from "bun:test";
+import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
+import { buildProjectionViews } from "../../src/projection/build-projection-views.js";
+
+async function load(docs: Record<string, unknown>) {
+  const sources = Object.entries(docs).map(
+    ([id, doc]) => new InMemoryStringSource(JSON.stringify(doc), { id }),
+  );
+  const { root, errors } = await new MetaDataLoader().load(sources);
+  expect(errors).toEqual([]);
+  return root;
+}
+
+const CONCRETE_BASE_MODEL = {
+  "meta.orders.json": {
+    "metadata.root": {
+      package: "acme::orders",
+      children: [
+        {
+          "object.entity": {
+            name: "Order",
+            children: [
+              { "source.rdb": { "@kind": "table", "@table": "orders" } },
+              { "source.rdb": { "@kind": "view", "@role": "replica", "@view": "v_order" } },
+              { "identity.primary": { name: "pk", "@fields": ["id"] } },
+              { "field.long": { name: "id" } },
+              { "field.string": { name: "code", "@required": true } },
+              { "relationship.association": { name: "notes", "@objectRef": "OrderNote", "@cardinality": "many" } },
+              {
+                "field.string": {
+                  name: "latestNote",
+                  children: [
+                    {
+                      "origin.first": {
+                        "@of": "OrderNote.body",
+                        "@via": "Order.notes",
+                        "@orderBy": ["recordedAt:desc"],
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+        {
+          "object.entity": {
+            name: "OrderNote",
+            children: [
+              { "source.rdb": { "@kind": "table", "@table": "order_notes" } },
+              { "identity.primary": { name: "pk", "@fields": ["id"] } },
+              { "identity.reference": { name: "orderRef", "@fields": ["orderId"], "@references": "Order" } },
+              { "field.long": { name: "id" } },
+              { "field.long": { name: "orderId", "@required": true } },
+              { "field.string": { name: "body", "@required": true } },
+              { "field.timestamp": { name: "recordedAt", "@required": true } },
+            ],
+          },
+        },
+      ],
+    },
+  },
+  "meta.fulfillment.json": {
+    "metadata.root": {
+      package: "acme::fulfillment",
+      children: [
+        {
+          "object.entity": {
+            name: "OrderLine",
+            children: [
+              { "source.rdb": { "@kind": "table", "@table": "order_lines" } },
+              { "identity.primary": { name: "pk", "@fields": ["id"] } },
+              { "identity.reference": { name: "orderRef", "@fields": ["orderId"], "@references": "acme::orders::Order" } },
+              { "field.long": { name: "id" } },
+              { "field.long": { name: "orderId", "@required": true } },
+              { "field.string": { name: "sku", "@required": true } },
+              { "field.string": { name: "status", "@required": true } },
+            ],
+          },
+        },
+        {
+          "object.entity": {
+            name: "Shipment",
+            children: [
+              { "source.rdb": { "@kind": "table", "@table": "shipments" } },
+              { "identity.primary": { name: "pk", "@fields": ["id"] } },
+              { "identity.reference": { name: "orderRef", "@fields": ["orderId"], "@references": "acme::orders::Order" } },
+              { "field.long": { name: "id" } },
+              { "field.long": { name: "orderId", "@required": true } },
+              { "field.string": { name: "carrier", "@required": true } },
+            ],
+          },
+        },
+      ],
+    },
+  },
+  "meta.board.json": {
+    "metadata.root": {
+      package: "acme::board",
+      children: [
+        {
+          "object.entity": {
+            name: "OrderListing",
+            extends: "acme::orders::Order",
+            children: [
+              { "source.rdb": { "@kind": "view", "@role": "replica", "@view": "v_order_listing" } },
+              { "relationship.association": { name: "lines", "@objectRef": "acme::fulfillment::OrderLine", "@cardinality": "many" } },
+              {
+                "field.long": {
+                  name: "lineCount",
+                  children: [
+                    {
+                      "origin.aggregate": {
+                        "@agg": "count",
+                        "@of": "acme::fulfillment::OrderLine.id",
+                        "@via": "OrderListing.lines",
+                      },
+                    },
+                  ],
+                },
+              },
+              {
+                "field.long": {
+                  name: "openLineCount",
+                  children: [
+                    {
+                      "origin.aggregate": {
+                        "@agg": "count",
+                        "@of": "acme::fulfillment::OrderLine.id",
+                        "@via": "OrderListing.lines",
+                        "@filter": { status: "open" },
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+        {
+          "object.entity": {
+            name: "OrderBoardRow",
+            extends: "OrderListing",
+            children: [
+              { "source.rdb": { "@kind": "view", "@role": "replica", "@view": "v_order_board_row" } },
+              { "relationship.association": { name: "shipments", "@objectRef": "acme::fulfillment::Shipment", "@cardinality": "many" } },
+              {
+                "field.long": {
+                  name: "shipmentCount",
+                  children: [
+                    {
+                      "origin.aggregate": {
+                        "@agg": "count",
+                        "@of": "acme::fulfillment::Shipment.id",
+                        "@via": "OrderBoardRow.shipments",
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      ],
+    },
+  },
+};
+
+const ABSTRACT_BASE_MODEL = {
+  "meta.common.json": {
+    "metadata.root": {
+      package: "acme::common",
+      children: [
+        {
+          "object.entity": {
+            name: "Customer",
+            children: [
+              { "source.rdb": { "@kind": "table", "@table": "customers" } },
+              { "identity.primary": { name: "pk", "@fields": ["id"] } },
+              { "field.long": { name: "id" } },
+              { "field.string": { name: "name", "@required": true } },
+            ],
+          },
+        },
+        {
+          "object.entity": {
+            name: "AbstractOrder",
+            abstract: true,
+            children: [
+              { "identity.primary": { name: "pk", "@fields": ["id"] } },
+              { "identity.reference": { name: "customerRef", "@fields": ["customerId"], "@references": "Customer" } },
+              { "field.long": { name: "id" } },
+              { "field.long": { name: "customerId", "@required": true } },
+              { "field.string": { name: "code", "@required": true } },
+              { "relationship.association": { name: "customer", "@objectRef": "acme::common::Customer", "@cardinality": "one" } },
+            ],
+          },
+        },
+        {
+          "object.entity": {
+            name: "AuditEntry",
+            children: [
+              { "source.rdb": { "@kind": "table", "@table": "audit_entries" } },
+              { "identity.primary": { name: "pk", "@fields": ["id"] } },
+              { "identity.reference": { name: "orderRef", "@fields": ["orderId"], "@references": "AbstractOrder" } },
+              { "field.long": { name: "id" } },
+              { "field.long": { name: "orderId", "@required": true } },
+              { "field.string": { name: "summary", "@required": true } },
+              { "field.timestamp": { name: "recordedAt", "@required": true } },
+            ],
+          },
+        },
+      ],
+    },
+  },
+  "meta.orders.json": {
+    "metadata.root": {
+      package: "acme::orders",
+      children: [
+        {
+          "object.entity": {
+            name: "Order",
+            extends: "acme::common::AbstractOrder",
+            children: [
+              { "source.rdb": { "@kind": "table", "@table": "orders" } },
+              { "source.rdb": { "@kind": "view", "@role": "replica", "@view": "v_order" } },
+              { "relationship.association": { name: "auditEntries", "@objectRef": "acme::common::AuditEntry", "@cardinality": "many" } },
+              {
+                "field.string": {
+                  name: "customerName",
+                  children: [
+                    { "origin.passthrough": { "@from": "acme::common::Customer.name", "@via": "Order.customer" } },
+                  ],
+                },
+              },
+              {
+                "field.string": {
+                  name: "latestAudit",
+                  children: [
+                    {
+                      "origin.first": {
+                        "@of": "acme::common::AuditEntry.summary",
+                        "@via": "Order.auditEntries",
+                        "@orderBy": ["recordedAt:desc"],
+                      },
+                    },
+                  ],
+                },
+              },
+              {
+                "field.long": {
+                  name: "auditCount",
+                  children: [
+                    {
+                      "origin.aggregate": {
+                        "@agg": "count",
+                        "@of": "acme::common::AuditEntry.id",
+                        "@via": "Order.auditEntries",
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      ],
+    },
+  },
+};
+
+describe("views of extending entities carry own and inherited computed fields", () => {
+  for (const dialect of ["postgres", "sqlite", "d1"] as const) {
+    test(`${dialect}: base with its own table -> extending entity keeps inherited origin.first and own origin.aggregate`, async () => {
+      const root = await load(CONCRETE_BASE_MODEL);
+      const views = buildProjectionViews(root, { dialect });
+      const listing = views.find((v) => v.name === "v_order_listing");
+      expect(listing).toBeDefined();
+
+      expect(listing!.sql).toContain("AS id");
+      expect(listing!.sql).toContain("AS code");
+      expect(listing!.sql).toMatch(/SELECT .*\.body FROM order_notes .* WHERE .*\.order_id = o\.id .* LIMIT 1\) AS latest_note/);
+      expect(listing!.sql).toContain("COUNT(DISTINCT o0.id) AS line_count");
+      if (dialect === "postgres") {
+        expect(listing!.sql).toContain("COUNT(DISTINCT o0.id) FILTER (WHERE o0.status = 'open') AS open_line_count");
+      } else {
+        expect(listing!.sql).toContain("COUNT(DISTINCT CASE WHEN o0.status = 'open' THEN o0.id END) AS open_line_count");
+      }
+      expect(listing!.sql).toContain("FROM orders o");
+      expect(listing!.sql).toContain("LEFT OUTER JOIN order_lines o0 ON o0.order_id = o.id");
+      expect(listing!.sql).toContain("GROUP BY o.id, o.code");
+      expect(new Set(listing!.dependsOn)).toEqual(new Set(["orders", "order_lines", "order_notes"]));
+    });
+
+    test(`${dialect}: two levels of extending carry grandparent origin.first, parent origin.aggregate, and own origin.aggregate`, async () => {
+      const root = await load(CONCRETE_BASE_MODEL);
+      const views = buildProjectionViews(root, { dialect });
+      const boardRow = views.find((v) => v.name === "v_order_board_row");
+      expect(boardRow).toBeDefined();
+
+      expect(boardRow!.sql).toContain("AS id");
+      expect(boardRow!.sql).toContain("AS code");
+      expect(boardRow!.sql).toMatch(/SELECT .*\.body FROM order_notes .* WHERE .*\.order_id = o\.id .* LIMIT 1\) AS latest_note/);
+      expect(boardRow!.sql).toContain("COUNT(DISTINCT o0.id) AS line_count");
+      expect(boardRow!.sql).toContain("COUNT(DISTINCT s.id) AS shipment_count");
+      expect(boardRow!.sql).toContain("LEFT OUTER JOIN order_lines o0 ON o0.order_id = o.id");
+      expect(boardRow!.sql).toContain("LEFT OUTER JOIN shipments s ON s.order_id = o.id");
+      expect(boardRow!.sql).toContain("GROUP BY o.id, o.code");
+      expect(new Set(boardRow!.dependsOn)).toEqual(new Set(["orders", "order_lines", "order_notes", "shipments"]));
+    });
+
+    test(`${dialect}: abstract base -> concrete entity carries inherited reference passthrough, origin.first, and origin.aggregate`, async () => {
+      const root = await load(ABSTRACT_BASE_MODEL);
+      const views = buildProjectionViews(root, { dialect });
+      const order = views.find((v) => v.name === "v_order");
+      expect(order).toBeDefined();
+
+      expect(order!.sql).toContain("c.name AS customer_name");
+      expect(order!.sql).toMatch(/SELECT .*\.summary FROM audit_entries .* WHERE .*\.order_id = o\.id .* LIMIT 1\) AS latest_audit/);
+      expect(order!.sql).toContain("COUNT(DISTINCT a.id) AS audit_count");
+      expect(order!.sql).toContain("LEFT OUTER JOIN customers c ON c.id = o.customer_id");
+      expect(order!.sql).toContain("LEFT OUTER JOIN audit_entries a ON a.order_id = o.id");
+      expect(order!.sql).toContain("GROUP BY o.id, o.customer_id, o.code, c.name");
+      expect(new Set(order!.dependsOn)).toEqual(new Set(["orders", "customers", "audit_entries"]));
+    });
+  }
+});
