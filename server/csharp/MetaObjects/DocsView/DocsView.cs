@@ -77,6 +77,7 @@ public static partial class DocsView
         int i => JsonValue.Create((long)i),
         long l => JsonValue.Create(l),
         double d => JsonValue.Create(d),
+        System.Numerics.BigInteger bi => JsonNode.Parse(bi.ToString(System.Globalization.CultureInfo.InvariantCulture)),
         JsonElement e => JsonNode.Parse(e.GetRawText()),
         System.Collections.IEnumerable list => new JsonArray(list.Cast<object?>().Select(ToNode).ToArray()),
         _ => JsonValue.Create(v.ToString()),
@@ -730,7 +731,7 @@ public static partial class DocsView
     private static object? CanonicalValue(object? v) => v switch
     {
         null => null,
-        string or bool or long or double => v,
+        string or bool or long or double or System.Numerics.BigInteger => v,
         int i => (long)i,
         float f => (double)f,
         IReadOnlyDictionary<string, object?> map => map.Keys.OrderBy(k => k, StringComparer.Ordinal)

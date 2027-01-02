@@ -1,0 +1,12 @@
+metadata:
+  package: acme::shop
+  children:
+    - object.entity:
+        name: Account
+        children:
+          - field.decimal:
+              name: balance
+              precision: 24
+              scale: 2
+              limits:
+                maxValue: 100000000000000000000

@@ -5,11 +5,12 @@
 // AttrValue contract (locked):
 //   C# stores attr values as object? constrained at runtime to exactly:
 //     - string
-//     - long   (all integers; never int)
+//     - long   (integers that fit 64 bits; never int)
+//     - BigInteger (wider whole numbers, from untyped and object-valued attrs)
 //     - double (non-integer numbers)
 //     - bool
 //     - IReadOnlyList<string>
-//   This single-path number model keeps the canonical serializer correct.
+//   This number model keeps the canonical serializer correct.
 //   Callers that receive object? MUST test type before use; casting to int
 //   or float is forbidden.
 
@@ -86,6 +87,7 @@ public static class DataConverter
             DataType.Double =>
                 raw is double ? raw
                 : raw is long lg ? (object)(double)lg
+                : raw is System.Numerics.BigInteger bi ? (object)(double)bi
                 : raw is string str2 && double.TryParse(str2,
                     System.Globalization.NumberStyles.Float,
                     System.Globalization.CultureInfo.InvariantCulture, out double pd) ? pd
@@ -175,7 +177,7 @@ public static class DataConverter
     /// <summary>
     /// Recursively convert a JSON object element to
     /// <see cref="IReadOnlyDictionary{string, object?}"/>, with values
-    /// converted to the same attr-safe types (string, long, double, bool,
+    /// converted to the same attr-safe types (string, long, BigInteger, double, bool,
     /// IReadOnlyList&lt;string&gt;, or nested dict).
     /// </summary>
     internal static IReadOnlyDictionary<string, object?> JsonElementToAttrObject(JsonElement obj)
@@ -333,13 +335,19 @@ public static class DataConverter
     }
 
     /// <summary>
-    /// Parse a JSON number element into <see cref="long"/> or <see cref="double"/>.
-    /// Integers are always long; non-integers are double.
+    /// Parse a JSON number element into <see cref="long"/>, <see cref="System.Numerics.BigInteger"/>,
+    /// or <see cref="double"/>. Integers that fit in 64 bits are long; wider whole numbers stay
+    /// BigInteger so canonical JSON keeps all digits; non-integers are double.
     /// </summary>
     private static object ParseNumber(JsonElement element)
     {
         if (element.TryGetInt64(out long lng))
             return lng;
+        string raw = element.GetRawText();
+        if (!raw.Contains('.') && !raw.Contains('e') && !raw.Contains('E')
+            && System.Numerics.BigInteger.TryParse(raw, System.Globalization.NumberStyles.AllowLeadingSign,
+                System.Globalization.CultureInfo.InvariantCulture, out System.Numerics.BigInteger bi))
+            return bi;
         return element.GetDouble();
     }
 

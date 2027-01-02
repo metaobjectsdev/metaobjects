@@ -3,7 +3,6 @@ package com.metaobjects.attr;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
-import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSyntaxException;
 import com.metaobjects.DataTypes;
 import com.metaobjects.field.BooleanField;
@@ -165,7 +164,7 @@ public class ExpressionAttribute extends MetaAttribute<Map<String, Object>> {
         if (el == null || el.isJsonNull()) {
             return null;
         }
-        Object java = jsonElementToJava(el);
+        Object java = PropertiesAttribute.jsonElementToJava(el);
         if (java instanceof Map) {
             @SuppressWarnings("unchecked")
             Map<String, Object> map = (Map<String, Object>) java;
@@ -174,46 +173,6 @@ public class ExpressionAttribute extends MetaAttribute<Map<String, Object>> {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("value", java);
         return out;
-    }
-
-    /**
-     * Converts a {@link JsonElement} to an idiomatic Java value, preserving object
-     * key order (LinkedHashMap): Boolean, Number (Long or Double), String, List, Map,
-     * or {@code null}. Mirrors {@link FilterAttribute}'s converter — identical leaf
-     * semantics, no desugar of clause shapes.
-     */
-    private static Object jsonElementToJava(JsonElement el) {
-        if (el == null || el.isJsonNull()) {
-            return null;
-        }
-        if (el.isJsonPrimitive()) {
-            JsonPrimitive p = el.getAsJsonPrimitive();
-            if (p.isBoolean()) return p.getAsBoolean();
-            if (p.isNumber()) {
-                double d = p.getAsDouble();
-                if (d == Math.floor(d) && !Double.isInfinite(d)
-                        && d >= (double) Long.MIN_VALUE && d <= (double) Long.MAX_VALUE) {
-                    return p.getAsLong();
-                }
-                return d;
-            }
-            return p.getAsString();
-        }
-        if (el.isJsonArray()) {
-            List<Object> list = new ArrayList<>();
-            for (JsonElement item : el.getAsJsonArray()) {
-                list.add(jsonElementToJava(item));
-            }
-            return list;
-        }
-        if (el.isJsonObject()) {
-            Map<String, Object> map = new LinkedHashMap<>();
-            for (Map.Entry<String, JsonElement> e : el.getAsJsonObject().entrySet()) {
-                map.put(e.getKey(), jsonElementToJava(e.getValue()));
-            }
-            return map;
-        }
-        return el.toString();
     }
 
     // =======================================================================
@@ -586,6 +545,7 @@ public class ExpressionAttribute extends MetaAttribute<Map<String, Object>> {
     private static String literalType(Object v) {
         if (v instanceof String) return StringField.SUBTYPE_STRING;
         if (v instanceof Boolean) return BooleanField.SUBTYPE_BOOLEAN;
+        if (v instanceof java.math.BigInteger) return IntegerField.SUBTYPE_INT;
         if (v instanceof Number) {
             double d = ((Number) v).doubleValue();
             boolean integral = (d == Math.floor(d)) && !Double.isInfinite(d);

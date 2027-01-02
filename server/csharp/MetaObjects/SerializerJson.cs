@@ -335,6 +335,8 @@ public static class SerializerJson
             string s => JsonValue.Create(s),
             bool b => JsonValue.Create(b),
             long l => JsonValue.Create(l),
+            System.Numerics.BigInteger bi =>
+                JsonNode.Parse(bi.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             double d => Number.IsIntegerDouble(d)
                 // Whole-number doubles: emit as long so JSON.stringify parity (no ".0")
                 ? JsonValue.Create((long)d)
@@ -360,7 +362,7 @@ public static class SerializerJson
         //   • `filter` maps a field to an operator object ({eq:…}/{in:[…]}) — at least one
         //     value is itself an object/array → declaration order is preserved (significant).
         bool allScalar = obj.Values.All(v =>
-            v is null or string or bool or long or int or double or float);
+            v is null or string or bool or long or int or double or float or System.Numerics.BigInteger);
         var keys = allScalar ? obj.Keys.OrderBy(k => k, StringComparer.Ordinal) : obj.Keys;
 
         var jsonObj = new JsonObject();

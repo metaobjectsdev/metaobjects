@@ -1001,8 +1001,8 @@ public final class YamlDesugar {
             return b != null ? new JsonPrimitive(b) : new JsonPrimitive(value);
         }
         if (Tag.INT.equals(tag)) {
-            Long l = parseYamlInt(value);
-            return l != null ? new JsonPrimitive(l) : new JsonPrimitive(value);
+            Number n = parseYamlInt(value);
+            return n != null ? new JsonPrimitive(n) : new JsonPrimitive(value);
         }
         if (Tag.FLOAT.equals(tag)) {
             Double d = parseYamlFloat(value);
@@ -1013,8 +1013,8 @@ public final class YamlDesugar {
         if (isPlainYamlNull(value)) return JsonNull.INSTANCE;
         Boolean b = parseYamlBool(value);
         if (b != null) return new JsonPrimitive(b);
-        Long l = parseYamlInt(value);
-        if (l != null) return new JsonPrimitive(l);
+        Number n = parseYamlInt(value);
+        if (n != null) return new JsonPrimitive(n);
         Double d = parseYamlFloat(value);
         if (d != null) return new JsonPrimitive(d);
         return new JsonPrimitive(value);
@@ -1055,26 +1055,38 @@ public final class YamlDesugar {
         return null;
     }
 
-    private static Long parseYamlInt(String raw) {
+    private static Number parseYamlInt(String raw) {
         if (raw.indexOf('.') >= 0 || raw.indexOf('e') >= 0 || raw.indexOf('E') >= 0) return null;
         // Accept the YAML 1.1 carryover SnakeYAML's default resolver still recognizes:
         // hex (0xFF), octal (0o77 / 077), and decimal.
-        try {
-            String s = raw;
-            boolean neg = false;
-            if (s.startsWith("+")) s = s.substring(1);
-            else if (s.startsWith("-")) { neg = true; s = s.substring(1); }
-            long val;
-            if (s.startsWith("0x") || s.startsWith("0X")) {
-                val = Long.parseLong(s.substring(2), 16);
-            } else if (s.startsWith("0o") || s.startsWith("0O")) {
-                val = Long.parseLong(s.substring(2), 8);
-            } else {
-                val = Long.parseLong(s, 10);
-            }
-            return neg ? -val : val;
-        } catch (NumberFormatException ex) {
+        String s = raw;
+        boolean neg = false;
+        if (s.startsWith("+")) s = s.substring(1);
+        else if (s.startsWith("-")) { neg = true; s = s.substring(1); }
+        int radix = 10;
+        String digits = s;
+        if (s.startsWith("0x") || s.startsWith("0X")) {
+            radix = 16;
+            digits = s.substring(2);
+        } else if (s.startsWith("0o") || s.startsWith("0O")) {
+            radix = 8;
+            digits = s.substring(2);
+        }
+        if (digits.isEmpty() || digits.charAt(0) == '+' || digits.charAt(0) == '-') {
             return null;
+        }
+        for (int i = 0; i < digits.length(); i++) {
+            if (digits.charAt(i) >= 128) return null;
+        }
+        String signed = neg ? "-" + digits : digits;
+        try {
+            return Long.parseLong(signed, radix);
+        } catch (NumberFormatException ex) {
+            try {
+                return new java.math.BigInteger(signed, radix);
+            } catch (NumberFormatException ex2) {
+                return null;
+            }
         }
     }
 
@@ -1257,8 +1269,8 @@ public final class YamlDesugar {
                 return b != null ? b : v;
             }
             if (Tag.INT.equals(tag)) {
-                Long l = parseYamlInt(v);
-                return l != null ? l : v;
+                Number n = parseYamlInt(v);
+                return n != null ? n : v;
             }
             if (Tag.FLOAT.equals(tag)) {
                 Double d = parseYamlFloat(v);
@@ -1268,8 +1280,8 @@ public final class YamlDesugar {
             if (isPlainYamlNull(v)) return null;
             Boolean b = parseYamlBool(v);
             if (b != null) return b;
-            Long l = parseYamlInt(v);
-            if (l != null) return l;
+            Number n = parseYamlInt(v);
+            if (n != null) return n;
             Double d = parseYamlFloat(v);
             if (d != null) return d;
             return v;

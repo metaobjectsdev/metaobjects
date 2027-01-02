@@ -1,0 +1,24 @@
+{
+  "metadata.root": {
+    "package": "acme::shop",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Account",
+          "children": [
+            {
+              "field.decimal": {
+                "name": "balance",
+                "@limits": {
+                  "maxValue": 100000000000000000000
+                },
+                "@precision": 24,
+                "@scale": 2
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

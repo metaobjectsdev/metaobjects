@@ -3129,7 +3129,7 @@ public static partial class ValidationPasses
             var actual = value switch
             {
                 bool => "boolean",
-                long or int or double or decimal => "number",
+                long or int or double or decimal or System.Numerics.BigInteger => "number",
                 string => "string",
                 _ => null,
             };
@@ -3434,7 +3434,7 @@ public static partial class ValidationPasses
             IReadOnlyDictionary<string, object?> => "object",
             string => "string",
             bool => "boolean",
-            long or int => "number",
+            long or int or System.Numerics.BigInteger => "number",
             double or float => "number",
             _ => value.GetType().Name,
         };

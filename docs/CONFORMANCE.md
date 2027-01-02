@@ -27,7 +27,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | Corpus | Fixtures |
 |---|---|
 | [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 724 |
-| [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 26 |
+| [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 27 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 |
 | [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 48 |
@@ -162,7 +162,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `verify-conformance/` | all 45 | all 45 | all 45 | all 45 | all 45 | all 45 |
 | `verify-strict-conformance/` | all 1 | none | none | none | all 1 | all 1 |
 | `wire-conformance/` | all 7 | all 7 | all 7 | all 7 | all 7 | all 7 |
-| `yaml-conformance/` | all 26 | 25 of 26 | all 26 | all 26 | all 26 | all 26 |
+| `yaml-conformance/` | all 27 | 26 of 27 | all 27 | all 27 | all 27 | all 27 |
 <!-- shared:end corpus-languages -->
 
 The table is written from the list of features, `agent-context/shared/capabilities.yaml`, and a check on
@@ -590,16 +590,17 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 | `place-*`, `error-place-unresolved` | [fixtures/screen-map-conformance/README.md](../fixtures/screen-map-conformance/README.md) (written `place.page` screens and nested steps, `@opens` on `place.page` / `view.hotlink` / `operation.command` / `transition.action`, place-name entries in `group.views` with object-member precedence, and `ERR_PLACE_UNRESOLVED`) |
 | `smoke-empty-metadata` | [features/entities.md](features/entities.md) |
 
-### `fixtures/yaml-conformance/` (25)
+### `fixtures/yaml-conformance/` (27)
 
-All 25 fixtures → [features/yaml-authoring.md](features/yaml-authoring.md). The corpus
-splits into 17 happy-path fixtures (sigil-free attrs, array suffix, anchor/alias,
-block scalars, mixed bare-and-prefixed, quoted leading zero, an overlay declared
+All 27 fixtures → [features/yaml-authoring.md](features/yaml-authoring.md). The corpus
+splits into 18 happy-path fixtures (sigil-free attrs, array suffix, anchor/alias,
+block scalars, mixed bare-and-prefixed, quoted leading zero, large whole numbers
+beyond 64 bits, an overlay declared
 before its base in one file, parent-relative and root-escape `ref`s, a bare `of`
-on a reporting measure, etc.) and 8 `error-yaml-*` fixtures that pin the
+on a reporting measure, etc.) and 9 `error-yaml-*` fixtures that pin the
 YAML 1.1 coercion guards (bool / null / hex in string contexts; bool in int and
-string-array contexts; numeric in enum contexts), reserved-as-attr, and a nested
-object in a map attribute.
+string-array contexts; numeric in enum contexts), reserved-as-attr, root wrapper
+checks, and a nested object in a map attribute.
 
 ### `fixtures/render-conformance/` (48)
 
@@ -1208,7 +1209,7 @@ shared input.
 
 ## Orphaned fixtures (tested but not yet documented)
 
-The fixtures in the nine corpora mapped above (metamodel 724 + yaml 26 + verify 45
+The fixtures in the nine corpora mapped above (metamodel 724 + yaml 27 + verify 45
 + render 48 + persistence 76 + api-contract 308 + source-resolution 30 + scope 10 +
 dependency 55) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `api-field-names-conformance`, `json-name-conformance`, `shared-table-conformance`, `rules-check-conformance`, `renamed-from-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining

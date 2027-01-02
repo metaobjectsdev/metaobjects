@@ -135,7 +135,7 @@ public class PropertiesAttribute extends MetaAttribute<Map<String, Object>> {
         return out;
     }
 
-    private static Object jsonElementToJava(JsonElement el) {
+    static Object jsonElementToJava(JsonElement el) {
         if (el == null || el.isJsonNull()) {
             return null;
         }
@@ -143,6 +143,14 @@ public class PropertiesAttribute extends MetaAttribute<Map<String, Object>> {
             JsonPrimitive p = el.getAsJsonPrimitive();
             if (p.isBoolean()) return p.getAsBoolean();
             if (p.isNumber()) {
+                String raw = p.getAsString();
+                if (raw.matches("-?\\d+")) {
+                    try {
+                        return Long.parseLong(raw);
+                    } catch (NumberFormatException ex) {
+                        return new java.math.BigInteger(raw);
+                    }
+                }
                 double d = p.getAsDouble();
                 if (d == Math.floor(d) && !Double.isInfinite(d)
                         && d >= (double) Long.MIN_VALUE && d <= (double) Long.MAX_VALUE) {

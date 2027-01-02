@@ -173,6 +173,7 @@ format the metadata was on disk in.
 The following conformance fixtures gate this feature's behavior across ports:
 
 - [`fixtures/yaml-conformance/yaml-sigil-free-attrs/`](../../fixtures/yaml-conformance/yaml-sigil-free-attrs/) — bare attrs in YAML re-acquire `@` on lowering
+- [`fixtures/yaml-conformance/yaml-large-integer/`](../../fixtures/yaml-conformance/yaml-large-integer/) — whole numbers wider than 64 bits stay unquoted JSON numbers across every port
 - [`fixtures/yaml-conformance/yaml-array-suffix/`](../../fixtures/yaml-conformance/yaml-array-suffix/) — `field.long[]: name` array-suffix sugar
 - [`fixtures/yaml-conformance/yaml-mixed-bare-and-prefixed/`](../../fixtures/yaml-conformance/yaml-mixed-bare-and-prefixed/) — bare + `@`-prefixed attrs coexist
 - [`fixtures/yaml-conformance/error-yaml-reserved-as-attr/`](../../fixtures/yaml-conformance/error-yaml-reserved-as-attr/) — reserved structural keyword cannot be used as a bare attr

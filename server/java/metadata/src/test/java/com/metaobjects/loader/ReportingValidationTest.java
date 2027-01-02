@@ -931,4 +931,11 @@ public class ReportingValidationTest extends SharedRegistryTestBase {
                 "{\"name\":\"events\",\"@agg\":\"count\",\"@of\":\"BaseEvent.id\",\"@default\":0}"));
         assertTrue(single(doc, "ERR_INVALID_MEASURE").contains("measure 'events' on entity 'acme::shop::BaseEvent'"));
     }
+
+    @Test
+    public void isIntegralNumberAcceptsBigIntegerBeyondDoubleRange() {
+        assertTrue(ReportingValidation.isIntegralNumber(new java.math.BigInteger("100000000000000000000")));
+        assertTrue(ReportingValidation.isIntegralNumber(new java.math.BigInteger("1" + "0".repeat(320))));
+        assertFalse(ReportingValidation.isIntegralNumber(1.5));
+    }
 }

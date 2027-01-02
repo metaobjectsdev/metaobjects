@@ -64,7 +64,17 @@ public static partial class ValidationPasses
     private static readonly JsonSerializerOptions ReportingMessageJson = new()
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        Converters = { new BigIntegerMessageConverter() },
     };
+
+    private sealed class BigIntegerMessageConverter : System.Text.Json.Serialization.JsonConverter<System.Numerics.BigInteger>
+    {
+        public override System.Numerics.BigInteger Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            throw new NotSupportedException();
+
+        public override void Write(Utf8JsonWriter writer, System.Numerics.BigInteger value, JsonSerializerOptions options) =>
+            writer.WriteRawValue(value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
 
     // =========================================================================
     // Entry point

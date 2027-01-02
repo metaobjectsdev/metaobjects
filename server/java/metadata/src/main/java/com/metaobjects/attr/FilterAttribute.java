@@ -1,12 +1,9 @@
 package com.metaobjects.attr;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSyntaxException;
 import com.metaobjects.DataTypes;
 import com.metaobjects.registry.MetaDataRegistry;
@@ -178,7 +175,7 @@ public class FilterAttribute extends MetaAttribute<Map<String, Object>> {
         // This is an edge case — normal filter attrs are objects — but we handle it
         // gracefully rather than throwing.
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put(OP_EQ, jsonElementToJava(el));
+        out.put(OP_EQ, PropertiesAttribute.jsonElementToJava(el));
         return out;
     }
 
@@ -201,12 +198,12 @@ public class FilterAttribute extends MetaAttribute<Map<String, Object>> {
                         if (sub.isJsonObject()) {
                             subFilters.add(desugarJsonObject(sub.getAsJsonObject()));
                         } else {
-                            subFilters.add(jsonElementToJava(sub));
+                            subFilters.add(PropertiesAttribute.jsonElementToJava(sub));
                         }
                     }
                     out.put(key, subFilters);
                 } else {
-                    out.put(key, jsonElementToJava(raw));
+                    out.put(key, PropertiesAttribute.jsonElementToJava(raw));
                 }
             } else {
                 // Field name: desugar the clause value
@@ -240,7 +237,7 @@ public class FilterAttribute extends MetaAttribute<Map<String, Object>> {
         if (raw.isJsonArray()) {
             List<Object> items = new ArrayList<>();
             for (JsonElement item : raw.getAsJsonArray()) {
-                items.add(jsonElementToJava(item));
+                items.add(PropertiesAttribute.jsonElementToJava(item));
             }
             clause.put(OP_IN, items);
             return clause;
@@ -253,19 +250,19 @@ public class FilterAttribute extends MetaAttribute<Map<String, Object>> {
             // an op. Mirrors the TS desugarClause. An explicit-op `{ gte: { now } }` has no
             // top-level `now` key, so it passes through below unchanged.
             if (raw.getAsJsonObject().has(ReportingConstants.FILTER_RELATIVE_NOW)) {
-                clause.put(OP_EQ, jsonElementToJava(raw));
+                clause.put(OP_EQ, PropertiesAttribute.jsonElementToJava(raw));
                 return clause;
             }
             // Explicit op-value object — convert to Java map and pass through unchanged.
             // Do NOT recurse into desugarJsonObject — the keys here are op names, not field names.
             Map<String, Object> opMap = new LinkedHashMap<>();
             for (Map.Entry<String, JsonElement> e : raw.getAsJsonObject().entrySet()) {
-                opMap.put(e.getKey(), jsonElementToJava(e.getValue()));
+                opMap.put(e.getKey(), PropertiesAttribute.jsonElementToJava(e.getValue()));
             }
             return opMap;
         }
         // Scalar
-        clause.put(OP_EQ, jsonElementToJava(raw));
+        clause.put(OP_EQ, PropertiesAttribute.jsonElementToJava(raw));
         return clause;
     }
 
@@ -282,44 +279,5 @@ public class FilterAttribute extends MetaAttribute<Map<String, Object>> {
             return desugarJsonObject(el.getAsJsonObject());
         }
         return map;
-    }
-
-    /**
-     * Converts a {@link JsonElement} to an idiomatic Java value:
-     * Boolean, Number (Long or Double), String, or {@code null}.
-     */
-    private static Object jsonElementToJava(JsonElement el) {
-        if (el == null || el.isJsonNull()) {
-            return null;
-        }
-        if (el.isJsonPrimitive()) {
-            JsonPrimitive p = el.getAsJsonPrimitive();
-            if (p.isBoolean()) return p.getAsBoolean();
-            if (p.isNumber()) {
-                // Prefer Long for integer values within long range; Double otherwise
-                double d = p.getAsDouble();
-                if (d == Math.floor(d) && !Double.isInfinite(d)
-                        && d >= (double) Long.MIN_VALUE && d <= (double) Long.MAX_VALUE) {
-                    return p.getAsLong();
-                }
-                return d;
-            }
-            return p.getAsString();
-        }
-        if (el.isJsonArray()) {
-            List<Object> list = new ArrayList<>();
-            for (JsonElement item : el.getAsJsonArray()) {
-                list.add(jsonElementToJava(item));
-            }
-            return list;
-        }
-        if (el.isJsonObject()) {
-            Map<String, Object> map = new LinkedHashMap<>();
-            for (Map.Entry<String, JsonElement> e : el.getAsJsonObject().entrySet()) {
-                map.put(e.getKey(), jsonElementToJava(e.getValue()));
-            }
-            return map;
-        }
-        return el.toString();
     }
 }

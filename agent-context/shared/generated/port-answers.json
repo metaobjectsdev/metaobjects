@@ -5856,6 +5856,7 @@
     "yaml-conformance/yaml-array-suffix",
     "yaml-conformance/yaml-bare-default-subtypes",
     "yaml-conformance/yaml-block-scalar-description",
+    "yaml-conformance/yaml-large-integer",
     "yaml-conformance/yaml-mixed-bare-and-prefixed",
     "yaml-conformance/yaml-overlay-before-base-same-file",
     "yaml-conformance/yaml-projection-dotted-extends",

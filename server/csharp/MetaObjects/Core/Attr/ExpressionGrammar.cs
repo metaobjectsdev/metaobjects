@@ -470,7 +470,7 @@ public static class ExpressionGrammar
     /// <summary>A numeric literal or a <c>now</c> node: it takes the type of the result it sits beside.</summary>
     private static bool IsAdaptable(object? node) =>
         node is IReadOnlyDictionary<string, object?> n
-        && ((n.ContainsKey(KEY_VALUE) && Get(n, KEY_VALUE) is long or int or double) || n.ContainsKey(EXPR_NOW));
+        && ((n.ContainsKey(KEY_VALUE) && Get(n, KEY_VALUE) is long or int or double or System.Numerics.BigInteger) || n.ContainsKey(EXPR_NOW));
 
     /// <summary>Whether an adaptable node takes <paramref name="to"/>: a whole number any numeric
     /// type, a fractional number only double, float or decimal, <c>now</c> a date or timestamp.</summary>
@@ -494,9 +494,9 @@ public static class ExpressionGrammar
     }
 
     /// <summary>A scalar literal (string / number / boolean / null). Numbers arrive
-    /// as long or double from DataConverter.ParseNumber.</summary>
+    /// as long, BigInteger or double from DataConverter.ParseNumber.</summary>
     private static bool IsScalarLiteral(object? v)
-        => v is null || v is string || v is bool || v is long || v is int || v is double;
+        => v is null || v is string || v is bool || v is long || v is int || v is double || v is System.Numerics.BigInteger;
 
     /// <summary>The subType of a scalar literal (coarse: integer number → int, else
     /// double). Mirrors TS <c>literalType</c> (which uses <c>Number.isInteger</c>).</summary>
@@ -504,7 +504,7 @@ public static class ExpressionGrammar
     {
         if (v is string) return FIELD_SUBTYPE_STRING;
         if (v is bool) return FIELD_SUBTYPE_BOOLEAN;
-        if (v is long or int) return FIELD_SUBTYPE_INT;
+        if (v is long or int or System.Numerics.BigInteger) return FIELD_SUBTYPE_INT;
         if (v is double d) return (d == Math.Floor(d) && !double.IsInfinity(d)) ? FIELD_SUBTYPE_INT : FIELD_SUBTYPE_DOUBLE;
         return null; // null literal
     }
@@ -515,7 +515,7 @@ public static class ExpressionGrammar
     {
         string => "string",
         bool   => "boolean",
-        long or int or double => "number",
+        long or int or double or System.Numerics.BigInteger => "number",
         _      => v.GetType().Name,
     };
 }

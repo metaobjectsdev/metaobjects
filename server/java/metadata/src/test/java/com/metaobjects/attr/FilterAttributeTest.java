@@ -369,7 +369,7 @@ public class FilterAttributeTest extends SharedRegistryTestBase {
 
     /**
      * A JSON integer larger than Long.MAX_VALUE must NOT silently wrap to a
-     * negative long. It should come back as a Double instead.
+     * negative long. It should come back as a BigInteger with all digits preserved.
      */
     @Test
     public void hugeIntegerDoesNotWrapToNegativeLong() {
@@ -382,8 +382,9 @@ public class FilterAttributeTest extends SharedRegistryTestBase {
         Map<String, Object> clause = (Map<String, Object>) val.get("hugeNum");
         Object eqVal = clause.get("eq");
         assertNotNull("hugeNum clause must have an 'eq' value", eqVal);
-        assertTrue("Value exceeding Long.MAX_VALUE must be returned as Double, not Long",
-                eqVal instanceof Double);
+        assertTrue("Value exceeding Long.MAX_VALUE must be returned as BigInteger, not Long",
+                eqVal instanceof java.math.BigInteger);
+        assertEquals(new java.math.BigInteger("9999999999999999999"), eqVal);
         // Confirm it is NOT a corrupted (negative) long
         assertFalse("Value must not be a Long (which would silently wrap/corrupt)",
                 eqVal instanceof Long);

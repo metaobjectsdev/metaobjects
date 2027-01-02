@@ -1468,6 +1468,7 @@ public class EntityGenerator : IGenerator
 
         static string InvariantNumber(object v)
         {
+            if (v is System.Numerics.BigInteger big) v = (double)big;
             if (v is not double d) return Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "0";
             var t = d.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
             return t.Contains('.') || t.Contains('E') ? t : t + ".0";
@@ -1493,7 +1494,7 @@ public class EntityGenerator : IGenerator
             {
                 switch (kind)
                 {
-                    case CrossKind.Numeric when lit is long or int or double:
+                    case CrossKind.Numeric when lit is long or int or double or System.Numerics.BigInteger:
                         return (numTarget.Length > 0 ? $"(({numTarget}){InvariantNumber(lit)})" : InvariantNumber(lit), false);
                     case CrossKind.Str or CrossKind.Enum when lit is string s:
                         return (CsLiteral(s), false);
@@ -1562,7 +1563,7 @@ public class EntityGenerator : IGenerator
                                     if (lf.SubType is FIELD_SUBTYPE_DECIMAL) numTarget = "decimal";
                                     else if (lf.SubType is FIELD_SUBTYPE_DOUBLE or FIELD_SUBTYPE_FLOAT && numTarget != "decimal") numTarget = "double";
                                 }
-                                else if (ln.GetValueOrDefault("value") is double && numTarget.Length == 0) numTarget = "double";
+                                else if (ln.GetValueOrDefault("value") is double or System.Numerics.BigInteger && numTarget.Length == 0) numTarget = "double";
                             }
                             break;
                         case CrossKind.Str or CrossKind.Enum:
@@ -2939,9 +2940,9 @@ public static class MetaNetValidation
             case "long":
                 return NumericLiteral(raw) is { } l ? $"{l}L" : null;
             case "double":
-                return NumericLiteral(raw) is { } d ? d : null;
+                return DoubleLiteral(raw);
             case "float":
-                return NumericLiteral(raw) is { } f ? $"{f}f" : null;
+                return FloatLiteral(raw);
             case "decimal":
                 return NumericLiteral(raw) is { } m ? $"{m}m" : null;
             // field.duration: an ISO-8601 @default in the accepted form is parsed by the namespace's
@@ -2962,12 +2963,46 @@ public static class MetaNetValidation
         @"^[-+]?P(?!\z)([0-9]+W)?([0-9]+D)?(T(?=[0-9])([0-9]+H)?([0-9]+M)?([0-9]+(\.[0-9]+)?S)?)?\z",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
+    private static string? DoubleLiteral(object raw)
+    {
+        if (raw is System.Numerics.BigInteger bi)
+        {
+            var s = bi.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return double.TryParse(s, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var dv) && double.IsFinite(dv)
+                ? $"{s}d"
+                : null;
+        }
+        if (NumericLiteral(raw) is not { } d) return null;
+        // A bare integer literal beyond 64 bits fails C# CS1021 unless suffixed with `d`.
+        if (!d.Contains('.') && !d.Contains('e') && !d.Contains('E')
+            && !long.TryParse(d, System.Globalization.NumberStyles.AllowLeadingSign,
+                System.Globalization.CultureInfo.InvariantCulture, out _))
+        {
+            return $"{d}d";
+        }
+        return d;
+    }
+
+    private static string? FloatLiteral(object raw)
+    {
+        if (raw is System.Numerics.BigInteger bi)
+        {
+            var s = bi.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return float.TryParse(s, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var fv) && float.IsFinite(fv)
+                ? $"{s}f"
+                : null;
+        }
+        return NumericLiteral(raw) is { } f ? $"{f}f" : null;
+    }
+
     // The invariant string form of a numeric default, or null if it isn't a clean
     // number (so a malformed @default never injects garbage into the initializer).
     // Preserves the authored digits (e.g. "5.50") rather than round-tripping.
     private static string? NumericLiteral(object raw)
     {
-        var s = raw.ToString();
+        var s = Convert.ToString(raw, System.Globalization.CultureInfo.InvariantCulture);
         if (string.IsNullOrEmpty(s)) return null;
         return decimal.TryParse(s, System.Globalization.NumberStyles.Float,
             System.Globalization.CultureInfo.InvariantCulture, out _) ? s : null;
