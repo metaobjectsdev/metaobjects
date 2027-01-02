@@ -335,7 +335,23 @@ export function MetaForm<TRow extends Record<string, unknown> = Record<string, u
       $path: descriptor.config.entityPath,
     };
     for (const f of descriptor.entityMeta.fields) {
-      out[f.name] = { name: f.name, label: f.label, view: f.view ?? "text" };
+      const htmlType = !f.isArray
+        ? f.subType === "boolean"
+          ? "checkbox"
+          : INT_FIELDS.has(f.subType) || FLOAT_FIELDS.has(f.subType)
+            ? "number"
+            : undefined
+        : undefined;
+      const currency = !f.isArray && f.subType === "currency"
+        ? (descriptor.config.money?.[f.name]?.currency ?? "USD")
+        : undefined;
+      out[f.name] = {
+        name: f.name,
+        label: f.label,
+        view: f.view ?? "text",
+        ...(htmlType !== undefined ? { htmlType } : {}),
+        ...(currency !== undefined ? { currency } : {}),
+      };
     }
     return out as EntityMeta;
   }, [descriptor]);

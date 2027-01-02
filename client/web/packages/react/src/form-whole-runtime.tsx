@@ -368,6 +368,8 @@ export interface WholeFormConfig {
   readonly updateEditableFields: readonly string[];
   readonly createBlankFields: readonly string[];
   readonly updateBlankFields: readonly string[];
+  /** Scalar boolean fields required in general (e.g. `@dbDefault`) that stay optional on create. */
+  readonly createOptionalBooleans?: readonly string[] | undefined;
   readonly fieldLabels?: Readonly<Record<string, string>> | undefined;
   /** How the limits of money fields are written, by field path. */
   readonly money?: Readonly<Record<string, FormMoneyFormat>> | undefined;
@@ -1099,6 +1101,9 @@ export function useWholeEntityForm<
   asked: WholeFormOptions<TRow> = {},
   appScreens?: FormScreensSource | undefined,
 ): WholeEntityFormResult<Partial<TRow>, TEntity> {
+  const typedParent = asked.parent === undefined
+    ? undefined
+    : (typedValues(entity, asked.parent) as Partial<TRow>);
   const typedInitial = asked.initialValues === undefined
     ? undefined
     : (typedValues(entity, asked.initialValues) as Partial<TRow>);
@@ -1108,7 +1113,13 @@ export function useWholeEntityForm<
   const mergedInitial = typedInitial === undefined && typedGiven === undefined
     ? undefined
     : ({ ...typedInitial, ...typedGiven } as Partial<TRow>);
-  const props = mergedInitial === undefined ? asked : { ...asked, initialValues: mergedInitial };
+  const props = mergedInitial === undefined && typedParent === undefined
+    ? asked
+    : {
+        ...asked,
+        ...(typedParent !== undefined ? { parent: typedParent } : {}),
+        ...(mergedInitial !== undefined ? { initialValues: mergedInitial } : {}),
+      };
   const ctxScreens = useOptionalScreens() as FormScreensSource | undefined;
   const screens = ctxScreens ?? appScreens;
   const mode: "create" | "update" = !config.editable
@@ -1248,16 +1259,56 @@ export function useWholeEntityForm<
     return { entity: config.entityName, mode, labels: config.fieldLabels, money: { ...money, ...config.money }, words };
   }, [entity, config.entityName, config.fieldLabels, config.money, mode, words]);
 
-  // Resolver enforcing: hidden dependent fields stripped, blank tristate normalized,
-  // Zod + view validators checked, and `requiredWhen`/`presentIff` required fields checked.
+  const optionalBooleans = useMemo(() => {
+    const extraCreate = !isEdit && config.createOptionalBooleans !== undefined
+      ? new Set(config.createOptionalBooleans)
+      : undefined;
+    const createGroupEntries = entity.$groups?.create?.entries;
+    const createViewRequired = new Set<string>();
+    if (!isEdit && createGroupEntries !== undefined) {
+      for (const entry of Object.values(createGroupEntries)) {
+        if (entry.rules?.required) createViewRequired.add(entry.field);
+      }
+    }
+    const out: string[] = [];
+    for (const [key, value] of Object.entries(entity)) {
+      if (key.startsWith("$") || !value || typeof value !== "object" || !("name" in value)) continue;
+      const field = value as EntityFieldMeta;
+      if (field.htmlType !== "checkbox") continue;
+      if (isEdit) {
+        out.push(field.name);
+      } else if (extraCreate?.has(field.name) || (!field.rules?.required && !createViewRequired.has(field.name))) {
+        out.push(field.name);
+      }
+    }
+    return out;
+  }, [entity, isEdit, config.createOptionalBooleans]);
+
+  // Resolver enforcing: untouched optional checkboxes omitted/preserved, hidden dependent fields
+  // stripped, blank tristate normalized, Zod + view validators checked, and
+  // `requiredWhen`/`presentIff` required fields checked.
   const resolver = useMemo<Resolver<Partial<TRow>>>(() => {
     return async (rawValues) => {
       const rawObj = (rawValues ?? {}) as Record<string, unknown>;
       const baseObj = stateRef.current.main.baseline ?? {};
-      const mergedForDeps = { ...baseObj, ...rawObj };
+      const editsObj = stateRef.current.main.edits;
+      let cleanedRaw = rawObj;
+      if (optionalBooleans.length > 0) {
+        let next: Record<string, unknown> | undefined;
+        for (const key of optionalBooleans) {
+          if (rawObj[key] !== false) continue;
+          if (baseObj[key] != null) continue;
+          if (key in editsObj) continue;
+          next ??= { ...rawObj };
+          if (isEdit && key in baseObj) next[key] = baseObj[key];
+          else delete next[key];
+        }
+        if (next !== undefined) cleanedRaw = next;
+      }
+      const mergedForDeps = { ...baseObj, ...cleanedRaw };
       const depEval = evaluateDependentFields(dependentRules, mergedForDeps);
 
-      const withoutHidden = stripHiddenDependentValues(rawObj, depEval.hidden, isEdit, baseObj);
+      const withoutHidden = stripHiddenDependentValues(cleanedRaw, depEval.hidden, isEdit, baseObj);
       const normalized = normalizeFormBlanks(withoutHidden, blankFields, isEdit);
       // On edit, validate only the fields this form can edit so unrelated keys in defaultValues never fail validation.
       const toValidate = isEdit ? pickKeys(normalized, editableFields) : normalized;
@@ -1296,7 +1347,7 @@ export function useWholeEntityForm<
         errors: {},
       };
     };
-  }, [activeSchema, blankFields, config.fieldLabels, dependentRules, editableFields, guided, isEdit, messages]);
+  }, [activeSchema, blankFields, config.fieldLabels, dependentRules, editableFields, guided, isEdit, messages, optionalBooleans]);
 
   const initialMainValues = useMemo(
     () => slotValues(activeState.main),
@@ -1385,6 +1436,15 @@ export function useWholeEntityForm<
       for (const key of keysToApply) {
         if (!editableFields.includes(key)) continue;
         let nextVal = rawVals[key];
+        if (
+          changedName === undefined &&
+          optionalBooleans.includes(key) &&
+          nextVal === false &&
+          baseline?.[key] == null &&
+          !(key in stateRef.current.main.edits)
+        ) {
+          continue;
+        }
         if (isEdit && blankFields.includes(key) && nextVal === "") {
           nextVal = null;
         } else if (!isEdit && nextVal === "" && baseline?.[key] == null) {
@@ -1398,7 +1458,7 @@ export function useWholeEntityForm<
       writeDraft(nextState);
     });
     return () => sub.unsubscribe();
-  }, [applyAction, blankFields, editableFields, isEdit, rhf, writeDraft]);
+  }, [applyAction, blankFields, editableFields, isEdit, optionalBooleans, rhf, writeDraft]);
 
   const depEval = useMemo(() => {
     if (dependentRules.length === 0) {

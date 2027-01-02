@@ -7,13 +7,9 @@ SCOPE=system
 INSTALL_ROOT='/opt/apps'
 RUN_AS=beacon
 IS_IMAGE=''
-NEEDS_MIGRATE_ENV=''
 KEEP=5
 TOOLS=(flock tar)
 REQUIRED=(DB_PASSWORD)
-# The databases backed up before each migration, by the directories their provision.sh made beside this app's.
-BACKUPS=()
-ROLLBACK_NOTE='A rollback swaps code only: the database schema stays as the migration left it.'
 
 set -euo pipefail
 
@@ -80,7 +76,7 @@ has_variables() {
 
 # Everything that can be known to be missing before a build starts.
 check() {
-  local tool name file mode
+  local tool file mode
   for tool in "${TOOLS[@]}"; do command -v "$tool" >/dev/null || stop "the host has no $tool"; done
   if [ "$SCOPE" = user ]; then
     systemctl show-environment >/dev/null 2>&1 || stop "the account's service manager is not running: log in, or run loginctl enable-linger $(id -un)"
@@ -88,16 +84,11 @@ check() {
   fi
   [ -z "$RUN_AS" ] || id "$RUN_AS" >/dev/null 2>&1 || stop "the host has no account $RUN_AS"
   has_variables || exit 1
-  for name in "${BACKUPS[@]}"; do
-    [ -f "${dir%/*}/$name/backup.sh" ] || stop "${dir%/*}/$name/backup.sh does not exist: run the provision.sh of database $name first"
-  done
-  [ -z "$NEEDS_MIGRATE_ENV" ] || [ -f "$dir/migrate.env" ] ||
-    stop "$dir/migrate.env does not exist. On the host, make the directory (install -d $dir), then write that file as README.md says, even empty"
-  for file in "$dir/app.env" "$dir/migrate.env"; do
-    [ -f "$file" ] || continue
+  file="$dir/app.env"
+  if [ -f "$file" ]; then
     mode="$(stat -c %a "$file")"
     case "$mode" in *0) ;; *) stop "$file has mode $mode, so any account can read it: chmod 600 it" ;; esac
-  done
+  fi
   printf 'dir=%s\nrunning=%s\n' "$dir" "$(release_at current)"
 }
 
@@ -135,7 +126,7 @@ start_release() { # <release> <the release it replaces, or nothing>
   mv -Tf "$dir/.current" "$dir/current" || return 1
   systemctl daemon-reload || return 1
   for unit in "$from"/*; do
-    grep -q '^\[Install\]' "$unit" || continue # started by its timer, or by the migration step
+    grep -q '^\[Install\]' "$unit" || continue # started by its timer
     name="${unit##*/}"
     if is_held "$name" "$held"; then
       # Stopped too: the release before may not have marked it, and so left it running.
@@ -318,9 +309,7 @@ kept() {
   [ -n "$any" ] || say "no release is kept yet: deploy.sh keeps each one that passes its health checks"
 }
 
-older_note() { printf 'If a migration changed a table so that %s cannot use it, README.md says what to do: Go back a version.' "$(title "$1")"; } # <release>
-
-# Starts a release that is still here, without building, copying or migrating anything.
+# Starts a release that is still here, without building or copying anything.
 rollback() { # <commit, version or image tag, or nothing for the newest good release> <the commit a tag names, or nothing>
   local current list at sha goal="" next="" newer=()
   exec 9> "$dir/.lock" || stop "nothing is deployed in $dir"
@@ -345,9 +334,9 @@ rollback() { # <commit, version or image tag, or nothing for the newest good rel
     fi
   done <<<"$list"
   if [ -z "$goal" ]; then
-    stop "${1:+$1 is not kept here. }No ${1:+such }release to go back to is kept, so nothing was changed. The kept ones: bash rollback.sh --list. For an older one: bash deploy.sh <commit or tag>, which builds it again and runs its migration command."
+    stop "${1:+$1 is not kept here. }No ${1:+such }release to go back to is kept, so nothing was changed. The kept ones: bash rollback.sh --list. For an older one: bash deploy.sh <commit or tag>, which builds it again."
   fi
-  # Named by hand after a stop and a restored database, the current one is only started again.
+  # Named by hand, the current one is only started again.
   if [ "$goal" = "$current" ]; then
     say "$(title "$goal") is the current release: starting it again"
     if start_healthy "$goal" ""; then
@@ -356,9 +345,9 @@ rollback() { # <commit, version or image tag, or nothing for the newest good rel
     fi
     [ -n "$touched" ] || stop "release $(title "$goal") cannot be started again, for the reason above, so nothing was changed."
     explain "$goal"
-    stop "release $(title "$goal") was started again and is not healthy. $(older_note "$goal")"
+    stop "release $(title "$goal") was started again and is not healthy."
   fi
-  say "going back to $(title "$goal"). $ROLLBACK_NOTE"
+  say "going back to $(title "$goal")"
   # What this goes away from is not chosen by itself again: the running release, and the newer ones once the way back is healthy.
   local before=""
   [ ! -f "$releases/$current/.release/passed" ] || before=" To start the one that ran before: bash rollback.sh ${current:0:12}"
@@ -366,11 +355,11 @@ rollback() { # <commit, version or image tag, or nothing for the newest good rel
   if ! start_healthy "$goal" "$current"; then
     [ -n "$touched" ] || stop "THE ROLLBACK STOPPED before it started anything: release $(title "$goal") cannot be started, for the reason above, so nothing was changed: try again when that is put right."
     explain "$goal"
-    stop "THE ROLLBACK FAILED: release $(title "$goal") is installed and is not healthy. $(older_note "$goal")$before"
+    stop "THE ROLLBACK FAILED: release $(title "$goal") is installed and is not healthy.$before"
   fi
   for sha in ${newer[@]+"${newer[@]}"}; do leave "$sha"; done
   if [ -n "$next" ]; then ln -sfn "releases/$next" "$dir/previous"; else rm -f "$dir/previous"; fi
-  say "rolled back: release $(title "$goal") is running $(runs "$goal") $(older_note "$goal")"
+  say "rolled back: release $(title "$goal") is running $(runs "$goal")"
 }
 
 # Keeps $KEEP releases: the running one, the one it replaced, and the newest of the others.
@@ -396,7 +385,7 @@ prune() {
 }
 
 activate() { # <release> <where its files were copied, or -, when it is the running one>
-  local sha="$1" staging="$2" previous goal next migration="$NAME-migrate@.service" unit name
+  local sha="$1" staging="$2" previous goal next unit name
   exec 9> "$dir/.lock"
   flock -n 9 || stop "another deployment of this app, or its control.sh, is at work"
   previous="$(release_at current)"
@@ -412,24 +401,6 @@ activate() { # <release> <where its files were copied, or -, when it is the runn
       rm -rf "${releases:?}/$sha"
       mv -T "$staging" "$releases/$sha"
     fi
-  fi
-
-  if [ -e "$releases/$sha/.release/units/$migration" ]; then
-    for name in "${BACKUPS[@]}"; do
-      say "backing up database $name before the migration"
-      bash "${dir%/*}/$name/backup.sh" "before-$sha" || stop "the backup of $name failed, so nothing was migrated. The running release (${previous:-none}) was not touched."
-    done
-    say "migrating. $ROLLBACK_NOTE"
-    mkdir -p "$units"
-    install -m 644 "$releases/$sha/.release/units/$migration" "$units/"
-    systemctl daemon-reload
-    if ! systemctl start "$NAME-migrate@$sha.service"; then
-      journal --lines=20 --unit "$NAME-migrate@$sha.service" >&2 || true
-      systemctl reset-failed "$NAME-migrate@$sha.service" 2>/dev/null || true
-      stop "the migration failed. The running release (${previous:-none}) was not touched; the schema is as the failed migration left it."
-    fi
-  else
-    say "no migration command is set, so none ran. $ROLLBACK_NOTE"
   fi
 
   sed -i '/^RELEASE_DEPLOYED=/d' "$releases/$sha/.release/release.env"
@@ -460,17 +431,17 @@ activate() { # <release> <where its files were copied, or -, when it is the runn
   goal="$previous"
   [ -n "$was_good" ] || goal="$(newest_good "")"
   [ -n "$goal" ] || stop "release $sha failed. No earlier release that passed its health checks is kept, so there is nothing to go back to. What was started stays."
-  say "release $sha failed: rolling back to $goal. $ROLLBACK_NOTE" >&2
+  say "release $sha failed: rolling back to $goal" >&2
   if start_healthy "$goal" "$sha"; then
     if [ "$goal" != "$previous" ]; then
       next="$(newest_good "$goal")"
       if [ -n "$next" ]; then ln -sfn "releases/$next" "$dir/previous"; else rm -f "$dir/previous"; fi
     fi
-    stop "rolled back: release $goal is running again$([ -z "$unchecked" ] && printf . || printf ', %s' "$(runs "$goal")") The failed release is kept in $releases/$sha. $(older_note "$goal")"
+    stop "rolled back: release $goal is running again$([ -z "$unchecked" ] && printf . || printf ', %s' "$(runs "$goal")") The failed release is kept in $releases/$sha."
   fi
   [ -n "$touched" ] || stop "THE ROLLBACK STOPPED TOO: release $goal cannot be started, for the reason above. What was started of $sha stays."
   explain "$goal"
-  stop "THE ROLLBACK FAILED TOO: release $goal is installed and is not healthy. $(older_note "$goal")"
+  stop "THE ROLLBACK FAILED TOO: release $goal is installed and is not healthy."
 }
 
 # ---- What control.sh asks for ----

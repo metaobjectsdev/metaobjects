@@ -685,8 +685,42 @@ function blankableOptionalFields(fields: readonly MetaField[], owner: MetaObject
     .map((f) => f.name);
 }
 
-/** Names of the two symbols the blank-normalizer emits, kept out of the template string. */
+/**
+ * Required scalar fields that carry a starting value (`@default` / `@dbDefault` / `@autoSet`)
+ * so a blank on CREATE can be omitted for the default to apply, while EDIT keeps refusing blank.
+ */
+function blankableCreateDefaultFields(fields: readonly MetaField[], owner: MetaObject): string[] {
+  return fields
+    .filter((f) => f.attr(FIELD_ATTR_REQUIRED) === true && hasStartingValue(f))
+    .filter((f) => f.subType !== FIELD_SUBTYPE_OBJECT && f.subType !== FIELD_SUBTYPE_BOOLEAN && !f.resolvedIsArray())
+    .filter((f) => {
+      const kind = viewKindFor(f, viewForContext(f, VIEW_CONTEXT_FORM, owner));
+      return kind !== VIEW_SUBTYPE_CHECKBOX && kind !== VIEW_SUBTYPE_IMAGE;
+    })
+    .map((f) => f.name);
+}
+
+/**
+ * Required scalar boolean fields with a server/DB default (`@dbDefault`, no literal `@default`):
+ * on create an untouched checkbox is left out so the database default applies.
+ */
+function createOptionalBooleanFields(
+  fields: readonly MetaField[],
+  modelDefaults: Readonly<Record<string, unknown>>,
+): string[] {
+  const out: string[] = [];
+  for (const f of fields) {
+    if (f.subType !== FIELD_SUBTYPE_BOOLEAN || f.resolvedIsArray()) continue;
+    if (!isRequired(f) || !hasStartingValue(f)) continue;
+    if (f.name in modelDefaults) continue;
+    if (!out.includes(f.name)) out.push(f.name);
+  }
+  return out;
+}
+
+/** Names of the symbols the blank-normalizer emits, kept out of the template string. */
 const BLANK_FIELDS_CONST = "BLANK_OPTIONAL_FIELDS";
+const CREATE_DEFAULT_FIELDS_CONST = "CREATE_DEFAULT_FIELDS";
 const BLANK_NORMALIZER = "normalizeBlankOptionals";
 
 /** Options of the form template. */
@@ -1177,22 +1211,35 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   // Emitted only when the entity actually has a blankable optional field, so an
   // all-required form is unchanged.
   const blankFields = hasFormGroup
-    ? blankableOptionalGroupEntries([...createEntries, ...updateEntries])
+    ? blankableOptionalGroupEntries([...createEntries, ...updateEntries], "update")
     : blankableOptionalFields(
         fields.filter((f) => takesInput(f, "create", entity) || (editable && takesInput(f, "update", entity))),
         entity,
       );
+  const createDefaultBlankFields = hasFormGroup
+    ? blankableCreateDefaultGroupEntries(createEntries)
+    : blankableCreateDefaultFields(
+        fields.filter((f) => takesInput(f, "create", entity)),
+        entity,
+      );
+  const hasBlankNormalizer = blankFields.length > 0 || createDefaultBlankFields.length > 0;
   const rawModelDefaults = extractModelDefaults(entity);
   const modelDefaults: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(rawModelDefaults)) {
     if (shown.has(k) && k !== tphPin?.fieldName) modelDefaults[k] = v;
   }
   const hasModelDefaults = Object.keys(modelDefaults).length > 0;
+  const createOptBooleans = createOptionalBooleanFields(
+    hasFormGroup
+      ? createEntries.filter((e) => e.mode === "input").map((e) => e.field)
+      : fields.filter((f) => takesInput(f, "create", entity)),
+    modelDefaults,
+  );
   if (hasModelDefaults) {
     w.blank();
     w.line(`const MODEL_DEFAULTS = ${JSON.stringify(modelDefaults)};`);
   }
-  if (blankFields.length > 0) writeBlankNormalizer(w, blankFields);
+  if (hasBlankNormalizer) writeBlankNormalizer(w, blankFields, createDefaultBlankFields);
   if (ownCreateSchema) writeCreateSchema(w, insertSchemaName, omitted, shownRules);
   if (createViewChecks.length > 0) writeViewValidatedSchema(w, CREATE_VIEW_SCHEMA, baseInsertSchema, createViewChecks);
   if (editable && updateViewChecks.length > 0) writeViewValidatedSchema(w, UPDATE_VIEW_SCHEMA, baseUpdateSchema, updateViewChecks);
@@ -1203,7 +1250,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   // rejects `""` — so normalizing only in the callback left a blank optional date failing
   // validation and the submit never firing. The resolver's schema is preprocessed by the
   // same tristate rule; the callback's pass below is then a no-op kept for safety.
-  const resolverSchema = blankFields.length === 0
+  const resolverSchema = !hasBlankNormalizer
     ? formSchema
     : call(`${w.use("z", "zod")}.preprocess`, [
         `(v) => ${BLANK_NORMALIZER}(v as Record<string, unknown>, ${isEdit})`,
@@ -1212,7 +1259,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   // The cast chain is unchanged in spirit from the previous `props.onSubmit as never`:
   // RHF's SubmitHandler is generic over the form's own inferred shape, which is not the
   // Row type this component's prop is declared against.
-  const submitHandler = blankFields.length === 0
+  const submitHandler = !hasBlankNormalizer
     ? "props.onSubmit as never"
     : [
         "((values: Record<string, unknown>, event?: unknown) => ",
@@ -1376,6 +1423,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
     if (editable) formOptsEntries.push("...(props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {})");
     formOptsEntries.push("...(props.initialValues !== undefined ? { initialValues: props.initialValues } : {})");
     if (hasModelDefaults) formOptsEntries.push("modelDefaults: MODEL_DEFAULTS");
+    if (createOptBooleans.length > 0) formOptsEntries.push(`createOptionalBooleans: ${JSON.stringify(createOptBooleans)}`);
     w.line("const form = ", call(w.use("useEntityForm", "@metaobjectsdev/react"), [
       entityRef,
       resolverSchema,
@@ -1429,15 +1477,32 @@ function pickCall(names: readonly string[]): string {
   return `.pick({ ${names.map((n) => `${n}: true`).join(", ")} })`;
 }
 
-function blankableOptionalGroupEntries(entries: readonly FormGroupEntry[]): string[] {
+function blankableOptionalGroupEntries(entries: readonly FormGroupEntry[], mode: "create" | "update" = "update"): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const e of entries) {
     if (e.mode !== "input" || seen.has(e.field.name)) continue;
     seen.add(e.field.name);
     const f = e.field;
-    if (f.attr(FIELD_ATTR_REQUIRED) === true) continue;
+    if (f.attr(FIELD_ATTR_REQUIRED) === true && !(mode === "create" && hasStartingValue(f))) continue;
     if (f.subType === FIELD_SUBTYPE_OBJECT || f.resolvedIsArray()) continue;
+    if (mode === "create" && f.attr(FIELD_ATTR_REQUIRED) === true && f.subType === FIELD_SUBTYPE_BOOLEAN) continue;
+    const kind = viewKindFor(f, e.view);
+    if (kind === VIEW_SUBTYPE_CHECKBOX || kind === VIEW_SUBTYPE_IMAGE) continue;
+    out.push(f.name);
+  }
+  return out;
+}
+
+function blankableCreateDefaultGroupEntries(entries: readonly FormGroupEntry[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const e of entries) {
+    if (e.mode !== "input" || seen.has(e.field.name)) continue;
+    seen.add(e.field.name);
+    const f = e.field;
+    if (f.attr(FIELD_ATTR_REQUIRED) !== true || !hasStartingValue(f)) continue;
+    if (f.subType === FIELD_SUBTYPE_OBJECT || f.subType === FIELD_SUBTYPE_BOOLEAN || f.resolvedIsArray()) continue;
     const kind = viewKindFor(f, e.view);
     if (kind === VIEW_SUBTYPE_CHECKBOX || kind === VIEW_SUBTYPE_IMAGE) continue;
     out.push(f.name);
@@ -1531,9 +1596,18 @@ function writeCreateSchema(w: TsWriter, insertSchema: string, omitted: readonly 
 }
 
 /** The module-level constant and function that normalize blank optional inputs (#223). */
-function writeBlankNormalizer(w: TsWriter, blankFields: readonly string[]): void {
+function writeBlankNormalizer(
+  w: TsWriter,
+  blankFields: readonly string[],
+  createDefaultFields: readonly string[] = [],
+): void {
   w.blank();
-  w.line(`const ${BLANK_FIELDS_CONST} = `, arr(blankFields.map(str)), " as const;");
+  if (blankFields.length > 0) {
+    w.line(`const ${BLANK_FIELDS_CONST} = `, arr(blankFields.map(str)), " as const;");
+  }
+  if (createDefaultFields.length > 0) {
+    w.line(`const ${CREATE_DEFAULT_FIELDS_CONST} = `, arr(createDefaultFields.map(str)), " as const;");
+  }
   w.blank();
   w.doc(
     "Normalize blank optional inputs on the way out of the form (#223).",
@@ -1542,14 +1616,23 @@ function writeBlankNormalizer(w: TsWriter, blankFields: readonly string[]): void
   );
   w.block(`function ${BLANK_NORMALIZER}(values: Record<string, unknown>, isEdit: boolean): Record<string, unknown> {`, () => {
     w.line("const out: Record<string, unknown> = { ...values };");
-    w.block(`for (const key of ${BLANK_FIELDS_CONST}) {`, () => {
-      w.block(`if (out[key] !== "" && (isEdit || out[key] !== undefined)) {`, () => w.line("continue;"));
-      w.open("if (isEdit) {");
-      w.line("out[key] = null;");
-      w.reopen("} else {");
-      w.line("delete out[key];");
-      w.close("}");
-    });
+    if (blankFields.length > 0) {
+      w.block(`for (const key of ${BLANK_FIELDS_CONST}) {`, () => {
+        w.block(`if (out[key] !== "" && (isEdit || out[key] !== undefined)) {`, () => w.line("continue;"));
+        w.open("if (isEdit) {");
+        w.line("out[key] = null;");
+        w.reopen("} else {");
+        w.line("delete out[key];");
+        w.close("}");
+      });
+    }
+    if (createDefaultFields.length > 0) {
+      w.block("if (!isEdit) {", () => {
+        w.block(`for (const key of ${CREATE_DEFAULT_FIELDS_CONST}) {`, () => {
+          w.block(`if (out[key] === "" || out[key] === undefined) {`, () => w.line("delete out[key];"));
+        });
+      });
+    }
     w.line("return out;");
   });
 }
@@ -2307,8 +2390,12 @@ function writeWholeFormFile(
 
   const createEditableFields = [...new Set(createEntries.filter((e) => e.mode === "input").map((e) => e.field.name))];
   const updateEditableFields = [...new Set(updateEntries.filter((e) => e.mode === "input").map((e) => e.field.name))];
-  const createBlankFields = blankableOptionalGroupEntries(createEntries);
-  const updateBlankFields = editable ? blankableOptionalGroupEntries(updateEntries) : [];
+  const createBlankFields = blankableOptionalGroupEntries(createEntries, "create");
+  const updateBlankFields = editable ? blankableOptionalGroupEntries(updateEntries, "update") : [];
+  const createOptBooleans = createOptionalBooleanFields(
+    createEntries.filter((e) => e.mode === "input").map((e) => e.field),
+    modelDefaults,
+  );
 
   w.header(
     `// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`,
@@ -2421,6 +2508,9 @@ function writeWholeFormFile(
     w.line(`updateEditableFields: ${JSON.stringify(updateEditableFields)},`);
     w.line(`createBlankFields: ${JSON.stringify(createBlankFields)},`);
     w.line(`updateBlankFields: ${JSON.stringify(updateBlankFields)},`);
+    if (createOptBooleans.length > 0) {
+      w.line(`createOptionalBooleans: ${JSON.stringify(createOptBooleans)},`);
+    }
     w.line(`fieldLabels: ${JSON.stringify(fieldLabelsMap)},`);
     if (guided) {
       const money = moneyFormats(nestedFields, ctx);
@@ -2815,7 +2905,12 @@ function writeWholeInputEntry(
   const hintExpr = `wf.optionalWord(${str(`${entityName}.${name}.hint`)}, recordObj)`;
   const placeholderExpr = `wf.optionalWord(${str(`${entityName}.${name}.placeholder`)}, recordObj)`;
   const staticReq = field.attr(FIELD_ATTR_REQUIRED) === true;
-  const reqExpr = staticReq ? "true" : `wf.isRequired(${str(name)})`;
+  const reqOnCreate = staticReq && !hasStartingValue(field);
+  const reqExpr = reqOnCreate
+    ? "true"
+    : staticReq
+      ? (editable ? `(wf.isEdit || wf.isRequired(${str(name)}))` : `wf.isRequired(${str(name)})`)
+      : `wf.isRequired(${str(name)})`;
   const isEditExpr = editable ? "wf.isEdit" : "false";
   const registerCall = () => `{...form.register(${str(name)}${submitsNumber(field) ? `, ${numberOptions(w, isEditExpr)}` : ""})}`;
   const guide = controlSpread(guided, str(name));
@@ -2858,7 +2953,7 @@ function writeWholeInputEntry(
     }
     if (ui !== undefined && kind !== VIEW_SUBTYPE_IMAGE) {
       if (kind === VIEW_SUBTYPE_DROPDOWN) {
-        const placeholder = !staticReq ? ` placeholder={${placeholderExpr} ?? "Select…"}` : "";
+        const placeholder = !reqOnCreate ? ` placeholder={${placeholderExpr} ?? "Select…"}` : "";
         const optsExpr = `[${enumValues(field).map((v) => `{ value: ${str(v)}, label: wf.word(${str(`${entityName}.${name}.${v}`)}, ${str(v)}, recordObj) }`).join(", ")}]`;
         w.line(`<${ui}.Select ${registerCall()} ${ariaLabel} options={${optsExpr}}${placeholder} />`);
         return;
@@ -2877,7 +2972,7 @@ function writeWholeInputEntry(
     }
     if (kind === VIEW_SUBTYPE_DROPDOWN) {
       w.block(`<select ${ariaLabel} aria-required={${reqExpr} || undefined} className="metaobjects-field-input" ${registerCall()}>`, () => {
-        if (!staticReq) w.line(`<option value="">{${placeholderExpr} ?? "Select…"}</option>`);
+        if (!reqOnCreate) w.line(`<option value="">{${placeholderExpr} ?? "Select…"}</option>`);
         for (const v of enumValues(field)) {
           w.line(`<option value=${str(v)}>{wf.word(${str(`${entityName}.${name}.${v}`)}, ${str(v)}, recordObj)}</option>`);
         }
