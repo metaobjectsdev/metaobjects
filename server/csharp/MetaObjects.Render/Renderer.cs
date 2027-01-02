@@ -11,9 +11,15 @@
 
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
 using Stubble.Core;
 using Stubble.Core.Builders;
+using Stubble.Core.Contexts;
+using Stubble.Core.Renderers.StringRenderer;
+using Stubble.Core.Renderers.StringRenderer.TokenRenderers;
 using Stubble.Core.Settings;
+using Stubble.Core.Tokens;
 
 namespace MetaObjects.Render;
 
@@ -69,19 +75,71 @@ public static class Renderer
         var escaper = Escapers.For(format);
         var parsed = new ParsedTemplates();
         var engine = new StubbleBuilder()
-            .Configure(settings => settings
-                .SetMustacheParser(parsed)
-                .SetEncodingFunction(v => escaper(v))
-                .AddValueGetter(PayloadAccessors.ViewType, PayloadAccessors.ViewLookup)
-                .AddValueGetter(typeof(Dictionary<string, object?>), DictionaryGetter)
-                .AddValueGetter(typeof(IDictionary<string, object>), DictionaryGetter)
-                .AddValueGetter(typeof(IDictionary), DictionaryGetter)
-                .AddValueGetter(typeof(List<object?>), ListGetter)
-                .AddValueGetter(typeof(IList), ListGetter)
-                .AddValueGetter(typeof(object), WholePathGetter)
-                .AddTruthyCheck<ResolvedNull>(_ => false))
+            .Configure(settings =>
+            {
+                settings
+                    .SetMustacheParser(parsed)
+                    .SetEncodingFunction(v => escaper(v))
+                    .AddValueGetter(PayloadAccessors.ViewType, PayloadAccessors.ViewLookup)
+                    .AddValueGetter(typeof(Dictionary<string, object?>), DictionaryGetter)
+                    .AddValueGetter(typeof(IDictionary<string, object>), DictionaryGetter)
+                    .AddValueGetter(typeof(IDictionary), DictionaryGetter)
+                    .AddValueGetter(typeof(List<object?>), ListGetter)
+                    .AddValueGetter(typeof(IList), ListGetter)
+                    .AddValueGetter(typeof(object), WholePathGetter)
+                    .AddTruthyCheck<ResolvedNull>(_ => false);
+                settings.TokenRenderers.Replace<InterpolationTokenRenderer>(new BooleanInterpolationRenderer());
+            })
             .Build();
         return (engine, parsed);
+    }
+
+    /// <summary>
+    /// Formats interpolated booleans as lowercase <c>true</c>/<c>false</c> to match the TypeScript,
+    /// Java, Kotlin, Rust, and Python renderers (.NET's <c>bool.ToString()</c> and
+    /// <c>JsonElement.ToString()</c> produce <c>True</c>/<c>False</c>). Leaves section truthiness,
+    /// numbers, dates, and every other type to Stubble's defaults.
+    /// </summary>
+    private sealed class BooleanInterpolationRenderer : InterpolationTokenRenderer
+    {
+        protected override void Write(StringRender renderer, InterpolationToken obj, Context context)
+        {
+            if (TryFormatBoolean(context.Lookup(obj.Content.ToString()), out string? text))
+            {
+                if (obj.Indent > 0) renderer.Write(' ', obj.Indent);
+                renderer.Write(obj.EscapeResult ? context.RendererSettings.EncodingFuction(text) : text);
+                return;
+            }
+            base.Write(renderer, obj, context);
+        }
+
+        protected override Task WriteAsync(StringRender renderer, InterpolationToken obj, Context context)
+        {
+            if (TryFormatBoolean(context.Lookup(obj.Content.ToString()), out string? text))
+            {
+                if (obj.Indent > 0) renderer.Write(' ', obj.Indent);
+                renderer.Write(obj.EscapeResult ? context.RendererSettings.EncodingFuction(text) : text);
+                return Task.CompletedTask;
+            }
+            return base.WriteAsync(renderer, obj, context);
+        }
+
+        private static bool TryFormatBoolean(object? value, [NotNullWhen(true)] out string? text)
+        {
+            value = PayloadAccessors.Unwrap(value);
+            if (value is bool b)
+            {
+                text = b ? "true" : "false";
+                return true;
+            }
+            if (value is JsonElement el && el.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                text = el.ValueKind == JsonValueKind.True ? "true" : "false";
+                return true;
+            }
+            text = null;
+            return false;
+        }
     }
 
     // Resolve `{{> group/source }}` partials by inlining their text, recursively,

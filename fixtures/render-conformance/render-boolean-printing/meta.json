@@ -1,0 +1,1 @@
+{ "format": "text", "note": "booleans print as lowercase true and false in interpolations and inside lists, while false stays falsy for sections" }

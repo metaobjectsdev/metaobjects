@@ -142,7 +142,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `reference-source-conformance/` | all 6 | all 6 | all 6 | all 6 | all 6 | all 6 |
 | `registry-conformance/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `renamed-from-check-conformance/` | all 13 | all 13 | all 13 | all 13 | all 13 | all 13 |
-| `render-conformance/` | all 48 | all 48 | all 48 | 45 of 48 | all 48 | 45 of 48 |
+| `render-conformance/` | all 49 | all 49 | all 49 | 46 of 49 | all 49 | 46 of 49 |
 | `requirement-check-conformance/` | all 84 | all 84 | all 84 | all 84 | all 84 | all 84 |
 | `requirement-test-identity-conformance/` | all 27 | all 27 | all 27 | all 27 | all 27 | all 27 |
 | `response-verify-conformance/` | all 7 | all 7 | all 7 | all 7 | all 7 | all 7 |

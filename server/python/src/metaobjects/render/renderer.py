@@ -354,7 +354,7 @@ def _emit(
                 # render path, with the message the opt-in verify gate uses. A present null
                 # is a value and renders empty.
                 raise RenderError(f"render verify failed: {ERR_VAR_NOT_ON_PAYLOAD} ({tok.path})")
-            if value is None or value is False:
+            if value is None:
                 continue
             text = _stringify(value)
             out.append(text if tok.raw else escapers.escape(format_, text))

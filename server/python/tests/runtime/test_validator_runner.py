@@ -5,7 +5,9 @@ case: the same rules, the same failure structure and the same message text.
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
+from decimal import Decimal
 
 import metaobjects.core_types  # noqa: F401  — side effect: registers core types
 from metaobjects import MetaDataLoader
@@ -166,19 +168,19 @@ def test_type_failures_use_the_ts_messages_and_typeof_names() -> None:
         {"field.double": {"name": "ratio"}},
     )
     assert _errors(e, {"count": "x", "live": 1, "title": 5, "ratio": "1.5"}) == [
-        {"field": "count", "rule": "type", "message": "expected number", "expected": "int", "received": "string"},
-        {"field": "live", "rule": "type", "message": "expected boolean", "expected": "boolean", "received": "number"},
-        {"field": "title", "rule": "type", "message": "expected string", "expected": "string", "received": "number"},
-        {"field": "ratio", "rule": "type", "message": "expected number", "expected": "double", "received": "string"},
+        {"field": "count", "rule": "type", "message": "'count' must be a number", "expected": "int", "received": "string"},
+        {"field": "live", "rule": "type", "message": "'live' must be a boolean", "expected": "boolean", "received": "number"},
+        {"field": "title", "rule": "type", "message": "'title' must be a string", "expected": "string", "received": "number"},
+        {"field": "ratio", "rule": "type", "message": "'ratio' must be a number", "expected": "double", "received": "string"},
     ]
 
 
 def test_a_bool_is_not_a_number() -> None:
     e = _load({"field.int": {"name": "count"}}, {"field.long": {"name": "total"}})
     assert _errors(e, {"count": True, "total": False}) == [
-        {"field": "count", "rule": "type", "message": "expected number", "expected": "int", "received": "boolean"},
+        {"field": "count", "rule": "type", "message": "'count' must be a number", "expected": "int", "received": "boolean"},
         {"field": "total", "rule": "type",
-         "message": "expected a 64-bit integer (number, bigint, or numeric string)",
+         "message": "'total' must be a 64-bit integer (number, bigint, or numeric string)",
          "expected": "long", "received": "boolean"},
     ]
 
@@ -540,3 +542,247 @@ def test_a_small_value_prints_as_javascript_prints_it() -> None:
     e = _load({"field.double": {"name": "ratio", "children": [{"validator.numeric": {"@min": 1}}]}})
     assert _errors(e, {"ratio": 0.000001})[0]["message"] == "'ratio' must be at least 1 (got 0.000001)"
     assert _errors(e, {"ratio": 1e-7})[0]["message"] == "'ratio' must be at least 1 (got 1e-7)"
+
+
+# ── field.enum membership (PR #1032 parity) ──────────────────────────────────
+
+
+def _status(**extra: object) -> MetaObject:
+    return _load({"field.enum": {"name": "status", "@values": ["DRAFT", "PUBLISHED"], **extra}})
+
+
+def test_enum_accepts_declared_member_and_refuses_unknown_naming_field() -> None:
+    e = _status()
+    assert _errors(e, {"status": "DRAFT"}) == []
+    assert _errors(e, {"status": "PUBLISHED"}) == []
+    assert _errors(e, {}) == []
+    assert _errors(e, {"status": None}) == []
+    assert _errors(e, {"status": "NOPE"}) == [{
+        "field": "status", "rule": "type",
+        "message": "'status' must be one of: DRAFT, PUBLISHED",
+        "expected": ["DRAFT", "PUBLISHED"], "received": "NOPE",
+    }]
+    assert _errors(e, {"status": ""}) == [{
+        "field": "status", "rule": "type",
+        "message": "'status' must be one of: DRAFT, PUBLISHED",
+        "expected": ["DRAFT", "PUBLISHED"], "received": "",
+    }]
+
+
+def test_int_backed_enum_is_checked_by_member_name() -> None:
+    e = _status(**{"@intValueMap": {"DRAFT": 0, "PUBLISHED": 5}})
+    assert _errors(e, {"status": "PUBLISHED"}) == []
+    assert _rules(e, {"status": "NOPE"}) == ["status:type"]
+    assert _rules(e, {"status": 5}) == ["status:type"]
+
+
+def test_enum_non_string_is_refused() -> None:
+    errs = _errors(_status(), {"status": 42})
+    assert len(errs) == 1
+    assert errs[0]["field"] == "status"
+    assert "'status'" in errs[0]["message"]
+
+
+def test_enum_array_checks_each_element_naming_index() -> None:
+    e = _load({"field.enum": {"name": "tags", "isArray": True, "@values": ["a", "b"]}})
+    assert _errors(e, {"tags": []}) == []
+    assert _errors(e, {"tags": ["a", "b"]}) == []
+    assert _errors(e, {"tags": ["a", None]}) == []
+    errs = _errors(e, {"tags": ["a", "zzz"]})
+    assert len(errs) == 1
+    assert errs[0]["field"] == "tags[1]"
+    assert "'tags[1]'" in errs[0]["message"]
+
+
+def test_enum_without_values_accepts_any_string_and_refuses_non_string() -> None:
+    from metaobjects.meta.core.field.meta_field import MetaField
+
+    e = MetaObject("object", "entity", "Post")
+    e.add_child(MetaField("field", "enum", "status"))
+    assert _errors(e, {"status": "anything"}) == []
+    assert _errors(e, {"status": ""}) == []
+    bad_values: tuple[object, ...] = (42, {})
+    for bad in bad_values:
+        errs = _errors(e, {"status": bad})
+        assert len(errs) == 1
+        assert errs[0]["message"] == "'status' must be a string"
+
+
+# ── whole-number fields (field.int / field.long / field.currency) ────────────
+
+
+def test_int_refuses_fraction_nan_and_infinity_naming_field() -> None:
+    e = _load({"field.int": {"name": "count"}})
+    for good in (0, 42, -7, 42.0, 0.0, Decimal("42"), Decimal("42.00"), Decimal("-7"), Decimal("0")):
+        assert _errors(e, {"count": good}) == [], good
+    assert _errors(e, {}) == []
+    assert _errors(e, {"count": None}) == []
+    for bad, text in [
+        (1.5, "1.5"), (-1.5, "-1.5"), (float("nan"), "NaN"),
+        (float("inf"), "Infinity"), (float("-inf"), "-Infinity"),
+        (Decimal("1.5"), "1.5"), (Decimal("-1.5"), "-1.5"),
+        (Decimal("NaN"), "NaN"), (Decimal("Infinity"), "Infinity"), (Decimal("-Infinity"), "-Infinity"),
+    ]:
+        errs = _errors(e, {"count": bad})
+        assert len(errs) == 1, bad
+        assert errs[0]["field"] == "count"
+        assert errs[0]["rule"] == "type"
+        assert errs[0]["message"] == f"'count' must be a whole number (got {text})"
+
+
+def test_long_and_currency_refuse_fractions_and_accept_whole_decimal_and_int64_string() -> None:
+    e = _load({"field.long": {"name": "total"}}, {"field.currency": {"name": "cents"}})
+    assert _errors(e, {"total": 42, "cents": 100}) == []
+    assert _errors(e, {"total": Decimal("42"), "cents": Decimal("100.00")}) == []
+    assert _errors(e, {"total": "9223372036854775807", "cents": "-100"}) == []
+    assert _errors(e, {"total": 1.5}) == [{
+        "field": "total", "rule": "type",
+        "message": "'total' must be a whole number (got 1.5)",
+        "expected": "integer", "received": 1.5,
+    }]
+    assert _errors(e, {"cents": 10.5})[0]["message"] == "'cents' must be a whole number (got 10.5)"
+    assert _errors(e, {"total": Decimal("1.5")})[0]["message"] == "'total' must be a whole number (got 1.5)"
+    assert _errors(e, {"cents": Decimal("10.5")})[0]["message"] == "'cents' must be a whole number (got 10.5)"
+    assert _errors(e, {"total": ""}) == [{
+        "field": "total", "rule": "type",
+        "message": "'total' must be a 64-bit integer (number, bigint, or numeric string)",
+        "expected": "long", "received": "string",
+    }]
+
+
+def test_whole_number_array_and_decimal_numeric_bounds() -> None:
+    e = _load(
+        {"field.int": {"name": "scores", "isArray": True}},
+        {"field.int": {"name": "bounded", "children": [{"validator.numeric": {"@min": 10, "@max": 20}}]}},
+    )
+    assert _errors(e, {"scores": []}) == []
+    assert _errors(e, {"scores": [1, Decimal("2"), None]}) == []
+    errs = _errors(e, {"scores": [1, 2.5]})
+    assert len(errs) == 1
+    assert errs[0]["field"] == "scores[1]"
+    assert errs[0]["message"] == "'scores[1]' must be a whole number (got 2.5)"
+    assert _errors(e, {"bounded": Decimal("15")}) == []
+    assert _rules(e, {"bounded": Decimal("5")}) == ["bounded:numeric"]
+
+
+def test_double_and_float_still_accept_fractions() -> None:
+    e = _load({"field.double": {"name": "ratio"}}, {"field.float": {"name": "weight"}})
+    assert _errors(e, {"ratio": 1.5, "weight": 0.25}) == []
+
+
+# ── field.timestamp / field.date / field.time ────────────────────────────────
+
+
+def _temporal() -> MetaObject:
+    return _load(
+        {"field.timestamp": {"name": "createdAt"}},
+        {"field.date": {"name": "dueDate"}},
+        {"field.time": {"name": "dueTime"}},
+        {"field.date": {"name": "milestones", "isArray": True}},
+    )
+
+
+def test_temporal_accepts_python_objects_and_driver_forms() -> None:
+    e = _temporal()
+    assert _errors(e, {}) == []
+    assert _errors(e, {"createdAt": None, "dueDate": None, "dueTime": None, "milestones": []}) == []
+    assert _errors(e, {
+        "createdAt": dt.datetime(2026, 9, 21, 12, 0, tzinfo=dt.timezone.utc),
+        "dueDate": dt.date(2026, 9, 21),
+        "dueTime": dt.time(12, 30, 45, 123456),
+        "milestones": [dt.date(2026, 9, 21), "2026-09-22", None],
+    }) == []
+    # Naive datetime, tz-aware time, datetime on date (dialect decode), PyMySQL timedelta on time.
+    assert _errors(e, {
+        "createdAt": dt.datetime(2026, 9, 21, 12, 0),
+        "dueDate": dt.datetime(2026, 9, 21, 0, 0),
+        "dueTime": dt.time(12, 30, tzinfo=dt.timezone.utc),
+    }) == []
+    assert _errors(e, {"dueTime": dt.timedelta(hours=12, minutes=30, seconds=5)}) == []
+    assert _errors(e, {"dueTime": dt.timedelta(0)}) == []
+
+
+def test_temporal_accepts_every_generated_and_driver_text_form() -> None:
+    e = _temporal()
+    for created_at in [
+        "2026-09-21T12:00:00.000Z",
+        "2026-09-21T12:00:00.123456+00:00",
+        "2026-09-20 12:00:00",
+        "2026-09-20 12:00:00.123456+00",
+        "2026-09-21T12:00",
+        "2026-09-21",
+        "2026-09-21T12:00:00+05:30",
+        "2026-09-21t12:00:00z",
+    ]:
+        assert _errors(e, {"createdAt": created_at}) == [], created_at
+    for due_date in ["1999-01-01", "2024-02-29", "2000-02-29"]:
+        assert _errors(e, {"dueDate": due_date}) == [], due_date
+    for due_time in ["00:00", "12:30", "23:59", "12:30:45", "12:30:45.123", "12:30:45.123456", "12:30:00+05:00", "12:30:00+00"]:
+        assert _errors(e, {"dueTime": due_time}) == [], due_time
+
+
+def test_temporal_refuses_bad_text_naming_field() -> None:
+    e = _temporal()
+    for field, bad in [
+        ("createdAt", "next tuesday"),
+        ("createdAt", "2026-13-45"),
+        ("createdAt", ""),
+        ("createdAt", "2026-09-21\n"),
+        ("dueDate", "2026-02-30"),
+        ("dueDate", "2023-02-29"),
+        ("dueDate", "yesterday"),
+        ("dueDate", "2026-09-21T12:00:00Z"),
+        ("dueDate", "٢٠٢٦-٠٩-٢١"),
+        ("dueDate", ""),
+        ("dueTime", "25:00"),
+        ("dueTime", "noon"),
+        ("dueTime", ""),
+    ]:
+        errs = _errors(e, {field: bad})
+        assert len(errs) == 1, (field, bad)
+        assert errs[0]["field"] == field
+        assert errs[0]["rule"] == "format"
+        assert f"'{field}'" in errs[0]["message"]
+
+
+def test_temporal_refuses_wrong_types_out_of_range_timedelta_and_bad_array_element() -> None:
+    e = _temporal()
+    bad_values: tuple[object, ...] = (42, 1.5, True, {}, [])
+    for bad in bad_values:
+        for field in ("createdAt", "dueDate", "dueTime"):
+            errs = _errors(e, {field: bad})
+            assert len(errs) == 1, (field, bad)
+            assert errs[0]["field"] == field
+            assert errs[0]["rule"] == "type"
+            assert f"'{field}'" in errs[0]["message"]
+    # Wrong temporal object kinds and out-of-range timedelta.
+    assert _rules(e, {"dueDate": dt.time(12, 0)}) == ["dueDate:type"]
+    assert _rules(e, {"dueTime": dt.date(2026, 9, 21)}) == ["dueTime:type"]
+    assert _rules(e, {"dueTime": dt.datetime(2026, 9, 21, 12, 0)}) == ["dueTime:type"]
+    assert _rules(e, {"createdAt": dt.time(12, 0)}) == ["createdAt:type"]
+    for bad_td in (dt.timedelta(seconds=-1), dt.timedelta(days=1), dt.timedelta(hours=25)):
+        errs = _errors(e, {"dueTime": bad_td})
+        assert len(errs) == 1, bad_td
+        assert errs[0]["field"] == "dueTime"
+        assert "'dueTime'" in errs[0]["message"]
+    # Array element error names its index.
+    errs = _errors(e, {"milestones": ["2026-09-21", "2026-02-30"]})
+    assert len(errs) == 1
+    assert errs[0]["field"] == "milestones[1]"
+    assert "'milestones[1]'" in errs[0]["message"]
+
+
+def test_type_messages_name_the_field() -> None:
+    e = _load(
+        _string("title"),
+        {"field.int": {"name": "count"}},
+        {"field.long": {"name": "total"}},
+        {"field.boolean": {"name": "active"}},
+    )
+    errs = _errors(e, {"title": 5, "count": "x", "total": {"o": 1}, "active": "yes"})
+    assert [x["message"] for x in errs] == [
+        "'title' must be a string",
+        "'count' must be a number",
+        "'total' must be a 64-bit integer (number, bigint, or numeric string)",
+        "'active' must be a boolean",
+    ]

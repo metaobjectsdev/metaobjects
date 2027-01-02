@@ -1350,7 +1350,7 @@ failure stops further checks on that one value only. The rules, by `rule` name:
 | `rule` | Fires when |
 |---|---|
 | `required` | a `@required` field, a field with `validator.required`, or an assigned primary key (no `@generation: increment` or `uuid`) is absent or `None` |
-| `type` | the value is not the field subtype's type; an array field is not a list; a value-object field is not a mapping |
+| `type` | the value is not the field subtype's type; an array field is not a list; a value-object field is not a mapping; a `field.enum` value is not a member of `@values`; a `field.int`, `field.long` or `field.currency` value is a fraction, `NaN` or `Infinity`; a `field.date`, `field.time` or `field.timestamp` value is not a real date, time or timestamp. The message names the field |
 | `length` | a string is longer than `min(@maxLength, validator.length @max)` or shorter than `validator.length @min`. A `@required` string has a floor of 1 unless a `@min` is authored |
 | `regex` | a string does not fully match `validator.regex @pattern` |
 | `numeric` | a number is outside `validator.numeric @min`/`@max` (inclusive) |
