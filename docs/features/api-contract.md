@@ -629,7 +629,8 @@ never consulted**: the selector is the query parameter, in every port.
   every record including the last. One header row with the report's derived field names, in derived-field
   order (dimensions, then measures, as `reportShape` lists them). A value is written in its wire
   form: currency as integer minor units, a date as `YYYY-MM-DD`, a decimal as the `wire` setting spells
-  it, a boolean as `true`/`false`, null as an empty cell. A cell containing `"`, `,`, CR or LF is
+  it, a boolean as `true`/`false`, null as an empty cell, and a scalar value object as compact JSON
+  (the formula-injection guard does not apply to it). A cell containing `"`, `,`, CR or LF is
   quoted with embedded quotes doubled. **The formula-injection guard applies to every string-valued
   cell** (`field.string`, an enum symbol, a uri): a value starting with `=`, `+`, `-`, `@`, TAB or CR is
   prefixed with `'` before quoting. This is the render escapers' rule
