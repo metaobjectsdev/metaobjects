@@ -45,6 +45,7 @@ import {
   TYPE_SOURCE,
   TypeId,
   composeRegistry,
+  packageOfResolutionKey,
   coreProviders,
   type MetaDataTypeProvider,
   type TypeRegistry,
@@ -57,6 +58,7 @@ import {
 } from "../server/typescript/packages/metadata/src/core/requirement/requirement-constants.js";
 import {
   checkRequirements,
+  scanOptionsOf,
   scanRequirements,
   summariseRequirements,
   type Diagnostic,
@@ -233,6 +235,10 @@ function summaryRecord(s: RequirementSummary): Record<string, unknown> {
 function checkExpected(root: MetaData, options: Readonly<Record<string, unknown>>, caseDir: string): unknown {
   // `verify` is the config block as a project writes it, through the real config schema.
   const settings = rulesSettingsOf(ConfigSchema.pick({ verify: true }).parse({ verify: options["verify"] }));
+  const imported = options["imported"] ?? [];
+  if (!(Array.isArray(imported) && imported.every((p): p is string => typeof p === "string"))) {
+    throw new Error("'imported' in options.json must be an array of strings");
+  }
   const resultFiles = options["results"];
   if (resultFiles !== undefined && !(Array.isArray(resultFiles) && resultFiles.every((r): r is string => typeof r === "string"))) {
     throw new Error("'results' in options.json must be an array of strings");
@@ -240,7 +246,8 @@ function checkExpected(root: MetaData, options: Readonly<Record<string, unknown>
   const testResults = resultFiles === undefined ? undefined : readJUnitResults(resultFiles, caseDir);
   const scan = scanRequirements(root, {
     requireImplementers: options["requireImplementers"] === true,
-    requirementsMissing: settings.requirementsMissing,
+    ...scanOptionsOf(settings),
+    imported: (fqn) => imported.includes(packageOfResolutionKey(fqn)),
     requireVerified: options["requireVerified"] === true || settings.requirementsVerified === "required",
     ...(testResults !== undefined ? { testResults } : {}),
   });
@@ -364,7 +371,7 @@ function renamesExpected(root: MetaData, options: Readonly<Record<string, unknow
 const CORPORA: Readonly<Record<string, Corpus>> = {
   check: {
     dir: "fixtures/requirement-check-conformance",
-    optionKeys: ["libraries", "providers", "results", "requireImplementers", "requireVerified", "verify"],
+    optionKeys: ["imported", "libraries", "providers", "results", "requireImplementers", "requireVerified", "verify"],
     expected: checkExpected,
   },
   identity: {

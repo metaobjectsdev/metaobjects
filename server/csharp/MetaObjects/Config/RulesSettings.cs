@@ -30,6 +30,30 @@ public sealed record RulesSettings(
     public static readonly string[] RequirementsMissingValues = ["warn", "off"];
     public static readonly string[] RequirementsVerifiedValues = ["warn", "required"];
 
+    public const string RequirementsLevelsOptional = "optional";
+    public const string RequirementsLevelsRequired = "required";
+    public static readonly string[] RequirementsLevelsValues = [RequirementsLevelsOptional, RequirementsLevelsRequired];
+
+    /// <summary><c>verify.requirements.levels</c>: whether every requirement of the project's own needs a
+    /// place in the tree. <c>optional</c> (default) asks nothing new; <c>required</c> refuses a requirement
+    /// with no level, a tree that does not start at level 1, and a functional level 5 with no level 4
+    /// directly above it.</summary>
+    public string RequirementsLevels { get; init; } = RequirementsLevelsOptional;
+
+    /// <summary><c>verify.requirements.levelOne</c>: how many functional level 1 requirements the project
+    /// has of its own. Null (default) counts nothing.</summary>
+    public long? RequirementsLevelOne { get; init; }
+
+    /// <summary><c>verify.requirements.answered</c>: the packages whose non-functional requirements at
+    /// level 3 or deeper each need an answer. Empty (default) asks nothing.</summary>
+    public IReadOnlyList<string> RequirementsAnswered { get; init; } = [];
+
+    /// <summary>Has the project switched on any of <c>levels</c>, <c>levelOne</c> or <c>answered</c>? Then
+    /// code generation writes nothing while the requirement gate reports an error (ADR-0057
+    /// Amendment 3).</summary>
+    public bool RefusesBeforeGenerating =>
+        RequirementsLevels == RequirementsLevelsRequired || RequirementsLevelOne is not null || RequirementsAnswered.Count > 0;
+
     /// <summary>Every key at its default.</summary>
     public static readonly RulesSettings Default = new();
 }

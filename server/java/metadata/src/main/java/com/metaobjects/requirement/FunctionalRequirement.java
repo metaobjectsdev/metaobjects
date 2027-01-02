@@ -29,7 +29,7 @@ import com.metaobjects.registry.MetaDataRegistry;
  * with no implementing node anywhere in its subtree is a warning, and a named node that no
  * longer exists is an error. Hierarchy is NESTING —
  * an L1 solution contains its L2 segments, which contain L3 services, and so on down to
- * the levels that reference the model. Only L4 (an object) and L5 (a member) carry
+ * the levels that reference the model. Only L4 (what it does) and L5 (how it does it) carry
  * {@code @implementedBy}; L1-L3 are organisational and never reference the model.</p>
  */
 public class FunctionalRequirement extends MetaRequirement {
@@ -55,7 +55,7 @@ public class FunctionalRequirement extends MetaRequirement {
                .description("What the product does for a user, stated as one violable claim.")
                .inheritsFrom(MetaData.TYPE_METADATA, MetaData.SUBTYPE_BASE);
 
-            // @level: required — 1 solution / 2 segment / 3 service / 4 object / 5 member.
+            // @level: required — 1 solution / 2 segment / 3 service / 4 what it does / 5 how it does it.
             def.requiredAttributeWithConstraints(ATTR_LEVEL)
                .ofType(IntAttribute.SUBTYPE_INT).asSingle();
 

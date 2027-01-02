@@ -307,6 +307,9 @@ describe("ConfigSchema — rules and verify blocks (ADR-0066)", () => {
       permissionNames: "derive", lifecycleCreate: "initial", lifecycleCommands: "unclaimed", lifecycleUnreachable: "warn",
       requirementsMissing: "warn",
       requirementsVerified: "warn",
+      requirementsLevels: "optional",
+      requirementsLevelOne: undefined,
+      requirementsAnswered: [],
     });
   });
 
@@ -314,13 +317,26 @@ describe("ConfigSchema — rules and verify blocks (ADR-0066)", () => {
     const cfg = ConfigSchema.parse({
       schema_version: 1,
       rules: { permissions: { names: "require" }, lifecycle: { create: "any", commands: "none" } },
-      verify: { handEdits: "fail", lifecycle: { unreachable: "error" }, requirements: { missing: "off", verified: "required" } },
+      verify: { handEdits: "fail", lifecycle: { unreachable: "error" }, requirements: { missing: "off", verified: "required", levels: "required", levelOne: 0, answered: ["shared::requirements"] } },
     });
     expect(rulesSettingsFromConfig(cfg)).toEqual({
       permissionNames: "require", lifecycleCreate: "any", lifecycleCommands: "none", lifecycleUnreachable: "error",
       requirementsMissing: "off",
       requirementsVerified: "required",
+      requirementsLevels: "required",
+      requirementsLevelOne: 0,
+      requirementsAnswered: ["shared::requirements"],
     });
+  });
+
+  test.each([
+    ["levels", "yes"], ["levels", true],
+    ["levelOne", -1], ["levelOne", 1.5], ["levelOne", "1"],
+    ["answered", [""]], ["answered", "shared::requirements"],
+  ])("verify.requirements.%s refuses %p and names the key", (key, value) => {
+    const parsed = ConfigSchema.safeParse({ schema_version: 1, verify: { requirements: { [key]: value } } });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues.map((i) => i.path.slice(0, 3).join("."))).toContain(`verify.requirements.${key}`);
   });
 
   test.each([

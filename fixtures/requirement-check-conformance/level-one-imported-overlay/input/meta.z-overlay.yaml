@@ -1,0 +1,23 @@
+metadata:
+  package: acme::parts
+  children:
+    # The project hangs its own level 4 under the dependency's level 1, 2 and 3.
+    - requirement.functional:
+        name: Parts
+        overlay: true
+        children:
+          - requirement.functional:
+              name: Stock
+              overlay: true
+              children:
+                - requirement.functional:
+                    name: Counting
+                    overlay: true
+                    children:
+                      - requirement.functional:
+                          name: Weekly
+                          level: 4
+                          status: planned
+                          statement: Our stock is counted once a week.
+                          counterexample: A week with no count.
+                          package: acme::shop

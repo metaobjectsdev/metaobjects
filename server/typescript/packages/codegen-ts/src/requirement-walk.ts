@@ -33,7 +33,7 @@ import { compareCodeUnits } from "./code-unit-order.js";
 export interface RequirementView {
   /** "functional" | "architectural" — the check-polarity axis. */
   readonly subType: string;
-  /** 1 solution · 2 segment · 3 service · 4 object · 5 member. Undefined on an
+  /** 1 solution · 2 segment · 3 service · 4 what it does · 5 how it does it. Undefined on an
    *  unlevelled architectural requirement (the original flat policy form). */
   readonly level: number | undefined;
   readonly status: string | undefined;

@@ -269,6 +269,51 @@ note that Rust has no requirement gate or `requirement-tests` generator, are sup
 
 Registers no vocabulary: `metamodelVersion` and `expected-registry.json` are untouched.
 
+## Amendment 3 (2027-01-01): a project can refuse a wrong shape, and levels 4 and 5 name any part of the model
+
+**Ruling.** How the requirements are structured is part of approving an application, and it has to
+be enforced before anything is built. The gate checked that a ledger is consistent; it did not
+say that it is well built. Three settings let a project ask for that. Each is off when absent,
+so no project changes until it asks.
+
+1. **Three settings in `.metaobjects/config.json`, beside `missing` and `verified`** under
+   `verify.requirements`, read by every port's config reader: `levels` (`optional`, `required`),
+   `levelOne` (a whole number, 0 or more) and `answered` (a list of packages). Any other value is a
+   configuration error naming the key.
+2. **Five codes, all errors, all from the gate and none from the loader.**
+   - `levels: required`, for the project's own requirements: `ERR_REQUIREMENT_NO_LEVEL` (an
+     architectural one without a level; a functional one is already `ERR_REQUIREMENT_BAD_LEVEL`),
+     `ERR_REQUIREMENT_NO_LEVEL_ONE` (level 2 to 5 nested under nothing) and
+     `ERR_REQUIREMENT_L5_WITHOUT_L4` (a functional level 5 not directly under a level 4).
+   - `levelOne`: `ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE`, once, when the project's own functional
+     level 1 requirements that are not `retired` outnumber it.
+   - `answered`: `ERR_REQUIREMENT_UNANSWERED`, for an architectural requirement at level 3 or
+     deeper in a listed package with no answer, and for a listed package the ledger holds no
+     requirement of.
+
+   "The project's own" is the coverage-activation rule (Amendment 1, clause 1): a shipped
+   library's and a dependency's requirements are never refused for their shape and never counted.
+3. **`gen` stops too.** With any of the three on, every port's generate command runs the gate over
+   the whole model before it writes, and writes nothing, records included, while the gate reports
+   an error. It does not ask whether a live requirement's test passed: no test can have run on
+   code that is not generated yet.
+4. **The two rules that tied a level to a kind of node are removed**, for every project:
+   `ERR_REQUIREMENT_L4_NOT_OBJECT` and `ERR_REQUIREMENT_L5_NOT_MEMBER`. Level 4 says what the
+   software does and level 5 how it does it. What a claim is about and which part of the model makes
+   it true are different questions, so both levels may name any part of the model.
+   `ERR_REQUIREMENT_L5_WITHOUT_L4` holds the order between them instead. Links stay illegal at
+   levels 1 to 3.
+5. **`meta init` switches on `levels` and `levelOne: 1`** in a new project, and nothing in an
+   existing one.
+6. **The gate reads that there is an answer, never that it is true.** Clause 6 of Amendment 2 holds
+   here as well.
+
+One thing the gate cannot see: a `notes` text the package shipped reads like a reason the
+project gave. A published package of defaults therefore leaves `notes` empty.
+
+Every case is pinned in `fixtures/requirement-check-conformance/`. Registers no vocabulary:
+`metamodelVersion` does not move, and `expected-registry.json` changes in description text only.
+
 ## Alternatives considered
 
 - **Keep the checks TypeScript-only and have other ports run the Node CLI for them.** Rejected:

@@ -140,13 +140,19 @@ string_enum!(
     /// requirement is a warning (`warn`) or an error (`required`).
     VerifyRequirementsVerified { Warn => "warn", Required => "required" }
 );
+string_enum!(
+    /// `verify.requirements.levels`: whether every requirement of the project's own needs a
+    /// place in the tree. `required` refuses a requirement with no level, a tree that does not
+    /// start at level 1, and a functional level 5 with no level 4 directly above it.
+    VerifyRequirementsLevels { Optional => "optional", Required => "required" }
+);
 
 /// The business-rules settings (ADR-0066), from the `rules` and `verify` blocks, each
 /// absent key at its default. Every port reads the same keys with the same defaults.
 /// The rules gate of `cargo meta verify` (`crate::rules_check`) reads them. `create` is the
 /// one nothing here reads: it tunes what a generated create accepts, and no generator
 /// emits one yet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RulesSettings {
     pub permission_names: RulesPermissionNames,
     pub lifecycle_create: RulesLifecycleCreate,
@@ -154,6 +160,24 @@ pub struct RulesSettings {
     pub lifecycle_unreachable: VerifyLifecycleUnreachable,
     pub requirements_missing: VerifyRequirementsMissing,
     pub requirements_verified: VerifyRequirementsVerified,
+    pub requirements_levels: VerifyRequirementsLevels,
+    /// `verify.requirements.levelOne`: how many functional level 1 requirements the project
+    /// has of its own. `None` (default) counts nothing.
+    pub requirements_level_one: Option<u64>,
+    /// `verify.requirements.answered`: the packages whose non-functional requirements at
+    /// level 3 or deeper each need an answer. Empty (default) asks nothing.
+    pub requirements_answered: Vec<String>,
+}
+
+impl RulesSettings {
+    /// Has the project switched on any of `levels`, `levelOne` or `answered`? Then code
+    /// generation writes nothing while the requirement gate reports an error (ADR-0057
+    /// Amendment 3).
+    pub fn refuses_before_generating(&self) -> bool {
+        self.requirements_levels == VerifyRequirementsLevels::Required
+            || self.requirements_level_one.is_some()
+            || !self.requirements_answered.is_empty()
+    }
 }
 
 impl Default for RulesSettings {
@@ -165,6 +189,9 @@ impl Default for RulesSettings {
             lifecycle_unreachable: VerifyLifecycleUnreachable::Warn,
             requirements_missing: VerifyRequirementsMissing::Warn,
             requirements_verified: VerifyRequirementsVerified::Warn,
+            requirements_levels: VerifyRequirementsLevels::Optional,
+            requirements_level_one: None,
+            requirements_answered: Vec::new(),
         }
     }
 }
@@ -1360,7 +1387,7 @@ pub fn parse_config(
                             && let Some(ro) = strict_object(
                                 r,
                                 "verify.requirements",
-                                &["missing", "verified"],
+                                &["missing", "verified", "levels", "levelOne", "answered"],
                                 &mut issues,
                             )
                         {
@@ -1385,6 +1412,33 @@ pub fn parse_config(
                             .and_then(|s| VerifyRequirementsVerified::parse(&s))
                             {
                                 cfg.rules.requirements_verified = v;
+                            }
+                            if let Some(l) = enum_key(
+                                ro,
+                                "verify.requirements",
+                                "levels",
+                                VerifyRequirementsLevels::ALL,
+                                &mut issues,
+                            )
+                            .and_then(|s| VerifyRequirementsLevels::parse(&s))
+                            {
+                                cfg.rules.requirements_levels = l;
+                            }
+                            if let Some(n) = ro.get("levelOne") {
+                                match whole_number(n) {
+                                    Some(f) if f >= 0.0 => {
+                                        cfg.rules.requirements_level_one = Some(f as u64);
+                                    }
+                                    _ => issues.add(
+                                        "verify.requirements.levelOne",
+                                        "\"verify.requirements.levelOne\" must be a whole number, 0 or more",
+                                    ),
+                                }
+                            }
+                            if let Some(a) = ro.get("answered").and_then(|v| {
+                                string_array(v, "verify.requirements.answered", true, &mut issues)
+                            }) {
+                                cfg.rules.requirements_answered = a;
                             }
                         }
                         if let Some(h) = vo.get("handEdits") {

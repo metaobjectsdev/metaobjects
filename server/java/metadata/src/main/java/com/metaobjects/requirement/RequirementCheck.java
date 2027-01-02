@@ -5,6 +5,7 @@ import com.metaobjects.MetaRoot;
 import com.metaobjects.attr.MetaAttribute;
 import com.metaobjects.config.DependencySet;
 import com.metaobjects.config.RulesSettings;
+import com.metaobjects.documentation.DocumentationConstants;
 import com.metaobjects.io.util.IOUtil;
 import com.metaobjects.library.LibrarySources;
 import com.metaobjects.loader.ValidationPhase;
@@ -19,6 +20,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -63,18 +65,36 @@ public final class RequirementCheck {
 
     /**
      * @param measureCoverage force coverage on or off; {@code null} derives it from who authored
-     *                        the requirements (see {@code projectAuthoredRequirements})
+     *                        the requirements (see {@code projectOwned})
      * @param requireImplementers the strict switch: raise {@link #WARN_REQUIREMENT_NOTHING_IMPLEMENTS}
      *                            to an error
      * @param requirementsMissing {@code verify.requirements.missing}; {@code null} reads as the
      *                            default, {@code warn}
      * @param testResults merged JUnit XML test outcomes, or {@code null} when none were supplied
      * @param requireVerified raise {@link #WARN_REQUIREMENT_LIVE_NOT_VERIFIED} to an error
+     * @param levels {@code verify.requirements.levels}; {@code null} reads as the default, {@code optional}
+     * @param levelOne {@code verify.requirements.levelOne}; {@code null} counts nothing
+     * @param answered {@code verify.requirements.answered}; {@code null} reads as none
      */
     public record Options(Boolean measureCoverage, boolean requireImplementers,
                           RulesSettings.RequirementsMissing requirementsMissing,
                           Map<String, RequirementResults.Outcome> testResults,
-                          boolean requireVerified) {
+                          boolean requireVerified,
+                          RulesSettings.RequirementsLevels levels, Long levelOne, List<String> answered) {
+        /** The options a project's settings decide, beside what the command line asked for. */
+        public static Options of(RulesSettings settings, boolean requireImplementers,
+                                 Map<String, RequirementResults.Outcome> testResults, boolean requireVerified) {
+            return new Options(null, requireImplementers, settings.requirementsMissing(), testResults, requireVerified,
+                settings.requirementsLevels(), settings.requirementsLevelOne(), settings.requirementsAnswered());
+        }
+
+        public Options(Boolean measureCoverage, boolean requireImplementers,
+                       RulesSettings.RequirementsMissing requirementsMissing,
+                       Map<String, RequirementResults.Outcome> testResults, boolean requireVerified) {
+            this(measureCoverage, requireImplementers, requirementsMissing, testResults, requireVerified,
+                null, null, null);
+        }
+
         public Options(Boolean measureCoverage, boolean requireImplementers) {
             this(measureCoverage, requireImplementers, RulesSettings.RequirementsMissing.WARN, null, false);
         }
@@ -87,7 +107,9 @@ public final class RequirementCheck {
 
     /**
      * What one run computes once and both the gate and the summary read, so the printed
-     * summary cannot disagree with the diagnostics beneath it.
+     * summary cannot disagree with the diagnostics beneath it. {@code projectOwned} holds the
+     * addressed requirements that are the PROJECT's, not a shipped library's and not a
+     * dependency's; {@code levels} and {@code levelOne} look at those only.
      */
     public record Scan(List<Addressed> addressed, Set<String> claimedObjects, boolean measureCoverage,
                        boolean requireImplementers, SymbolTable symbols,
@@ -95,7 +117,9 @@ public final class RequirementCheck {
                        Map<MetaRequirement, Integer> estateLinks,
                        Map<String, RequirementResults.Outcome> testResults,
                        boolean requireVerified,
-                       Map<MetaRequirement, VerificationState> verificationByReq) {}
+                       Map<MetaRequirement, VerificationState> verificationByReq,
+                       RulesSettings.RequirementsLevels levels, Long levelOne, List<String> answered,
+                       Set<MetaRequirement> projectOwned) {}
 
     /**
      * Counts behind the summary line printed on every run, clean or not.
@@ -112,8 +136,11 @@ public final class RequirementCheck {
     public static final String ERR_REQUIREMENT_DANGLING_REF = "ERR_REQUIREMENT_DANGLING_REF";
     public static final String ERR_REQUIREMENT_BAD_LEVEL = "ERR_REQUIREMENT_BAD_LEVEL";
     public static final String ERR_REQUIREMENT_LEVEL_NESTING = "ERR_REQUIREMENT_LEVEL_NESTING";
-    public static final String ERR_REQUIREMENT_L4_NOT_OBJECT = "ERR_REQUIREMENT_L4_NOT_OBJECT";
-    public static final String ERR_REQUIREMENT_L5_NOT_MEMBER = "ERR_REQUIREMENT_L5_NOT_MEMBER";
+    public static final String ERR_REQUIREMENT_NO_LEVEL = "ERR_REQUIREMENT_NO_LEVEL";
+    public static final String ERR_REQUIREMENT_NO_LEVEL_ONE = "ERR_REQUIREMENT_NO_LEVEL_ONE";
+    public static final String ERR_REQUIREMENT_L5_WITHOUT_L4 = "ERR_REQUIREMENT_L5_WITHOUT_L4";
+    public static final String ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE = "ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE";
+    public static final String ERR_REQUIREMENT_UNANSWERED = "ERR_REQUIREMENT_UNANSWERED";
     public static final String ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS = "ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS";
     public static final String WARN_REQUIREMENT_OBJECT_UNCLAIMED = "WARN_REQUIREMENT_OBJECT_UNCLAIMED";
     public static final String WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE = "WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE";
@@ -176,9 +203,8 @@ public final class RequirementCheck {
     public static Scan scan(MetaRoot root, Options options) {
         List<Addressed> addressed = collectLedger(root);
         SymbolTable symbols = SymbolTable.build(root);
-        boolean measure = options.measureCoverage() != null
-            ? options.measureCoverage()
-            : projectAuthoredRequirements(addressed, root.getDependencySet());
+        Set<MetaRequirement> projectOwned = projectOwned(addressed, root.getDependencySet());
+        boolean measure = options.measureCoverage() != null ? options.measureCoverage() : !projectOwned.isEmpty();
         Map<MetaRequirement, Integer> estateLinks = collectEstateTypedLinkCounts(root);
         Map<MetaRequirement, VerificationState> verificationByReq = options.testResults() != null
             ? verificationStates(root, options.testResults())
@@ -186,7 +212,9 @@ public final class RequirementCheck {
         return new Scan(addressed, claimedObjectKeys(root, symbols, addressed), measure,
             options.requireImplementers(), symbols,
             options.requirementsMissing() != null ? options.requirementsMissing() : RulesSettings.RequirementsMissing.WARN,
-            estateLinks, options.testResults(), options.requireVerified(), verificationByReq);
+            estateLinks, options.testResults(), options.requireVerified(), verificationByReq,
+            options.levels() != null ? options.levels() : RulesSettings.RequirementsLevels.OPTIONAL,
+            options.levelOne(), options.answered() != null ? options.answered() : List.of(), projectOwned);
     }
 
     /** True when a requirement is a live L4/L5 functional requirement subject to test-result verification. */
@@ -348,23 +376,25 @@ public final class RequirementCheck {
     }
 
     /**
-     * Did the ADOPTER author any of these requirements? A library ships its own ledger, and
-     * without this, opting into a library would switch the unclaimed-entity gate on across a
+     * The requirements the ADOPTER authored. Two answers hang on it: object coverage is measured
+     * when there is any, and the level settings ({@code verify.requirements.levels},
+     * {@code levelOne}) look at these only. A library ships its own ledger, and without this, opting into a library would switch the unclaimed-entity gate on across a
      * project that has never written a requirement. Provenance is the library's declared
      * PACKAGE. An overlay on a library requirement stays in the library's package and does not
      * activate coverage.
      */
-    private static boolean projectAuthoredRequirements(List<Addressed> addressed, DependencySet dependencies) {
+    private static Set<MetaRequirement> projectOwned(List<Addressed> addressed, DependencySet dependencies) {
         Set<String> libraryPackages = LibrarySources.libraryPackages();
+        Set<MetaRequirement> out = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Addressed a : addressed) {
             String pkg = effectivePackage(a.node());
             if (libraryPackages.contains(pkg)) continue;
             // FR-023: a dependency's requirement, inherited or not, is the publisher's design for
             // the same reason a library's is, and cannot switch coverage on either.
             if (dependencies.imported(RequirementTestIdentities.addressOf(pkg, a.path()))) continue;
-            return true;
+            out.add(a.node());
         }
-        return false;
+        return out;
     }
 
     /**
@@ -487,6 +517,32 @@ public final class RequirementCheck {
                         + "feature, or set \"verify\": { \"requirements\": { \"missing\": \"off\" } } in .metaobjects/config.json."));
             }
         }
+
+        // -- the two findings about the ledger as a whole ------------------------
+        // Before the early return: a listed package that is not in the ledger is refused, and never
+        // read as "nothing to answer", above all when no requirement loaded at all.
+        for (String pkg : new LinkedHashSet<>(scan.answered())) {
+            if (scan.addressed().stream().anyMatch(a -> effectivePackage(a.node()).equals(pkg))) continue;
+            out.add(error(ERR_REQUIREMENT_UNANSWERED, null,
+                "verify.requirements.answered lists package '" + pkg + "', and this project's ledger holds no "
+                    + "requirement of it. Check the name and that the package is loaded; a dependency's package "
+                    + "must also be named in requirements.inherit."));
+        }
+        if (scan.levelOne() != null) {
+            List<String> levelOnes = scan.addressed().stream()
+                .filter(a -> scan.projectOwned().contains(a.node()) && a.node().isFunctional()
+                    && Integer.valueOf(MetaRequirement.LEVEL_SOLUTION).equals(a.node().getLevel())
+                    && !a.node().isRetired())
+                .map(Addressed::path).sorted().toList();
+            if (levelOnes.size() > scan.levelOne()) {
+                out.add(error(ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE, null,
+                    levelOnes.size() + " functional requirements at level " + MetaRequirement.LEVEL_SOLUTION
+                        + ", and this project declares " + scan.levelOne() + " (verify.requirements.levelOne): "
+                        + String.join(", ", levelOnes) + ". Keep the one that says what the application is for and "
+                        + "move the others under it as level 2, or raise the number if there really are more."));
+            }
+        }
+
         if (scan.addressed().isEmpty()) return out; // opt-in by declaration
 
         Map<String, MetaRequirement> ledger = ledgerIndex(scan.addressed());
@@ -508,7 +564,7 @@ public final class RequirementCheck {
                     out.add(error(ERR_REQUIREMENT_BAD_LEVEL, reqPath,
                         "level must be an integer " + MetaRequirement.MIN_LEVEL + "-" + MetaRequirement.MAX_LEVEL
                             + " (got " + show(level) + "). "
-                            + "L1 solution, L2 segment (app/library), L3 service, L4 object, L5 member."
+                            + "L1 solution, L2 segment (app/library), L3 service, L4 what it does, L5 how it does it."
                             + (architectural
                                 ? " On an architectural requirement the level is optional — omit it for a flat policy."
                                 : "")));
@@ -525,11 +581,23 @@ public final class RequirementCheck {
                 }
             }
 
+            // -- a place in the tree (verify.requirements.levels: required) ------
+            if (scan.levels() == RulesSettings.RequirementsLevels.REQUIRED && scan.projectOwned().contains(req)) {
+                placeErrors(req, reqPath, out);
+            }
+
+            // -- an answer to every default (verify.requirements.answered) --------
+            if (architectural && levelled && level >= MetaRequirement.LEVEL_SERVICE
+                    && scan.answered().contains(effectivePackage(req))) {
+                String message = unansweredMessage(req, scan.estateLinks());
+                if (message != null) out.add(error(ERR_REQUIREMENT_UNANSWERED, reqPath, message));
+            }
+
             // -- the link boundary ----------------------------------------------
             if (!refs.isEmpty() && !req.mayReferenceModel()) {
                 out.add(error(ERR_REQUIREMENT_LINK_ABOVE_FLOOR, reqPath,
-                    "'implementedBy' is legal at L" + MetaRequirement.LINK_FLOOR_LEVEL + " (object) and L"
-                        + MetaRequirement.MAX_LEVEL + " (member) only. L1-L3 are organisational and never reference "
+                    "'implementedBy' is legal at L" + MetaRequirement.LINK_FLOOR_LEVEL + " and L"
+                        + MetaRequirement.MAX_LEVEL + " only. L1-L3 are organisational and never reference "
                         + "the model — move the links to a nested L" + MetaRequirement.LINK_FLOOR_LEVEL + " child."));
                 continue;
             }
@@ -539,21 +607,6 @@ public final class RequirementCheck {
                 RequirementClaims.MemberRef split = RequirementClaims.splitMemberRef(ref);
                 MetaData node = RequirementClaims.resolveClaimTarget(root, scan.symbols(), split.owner(), referrerPkg);
                 boolean isObjectRef = split.path().isEmpty();
-
-                // GRAIN stays functional-only: on a levelled architectural requirement the upper
-                // tiers are a quality taxonomy, so a claim set may legitimately mix grains.
-                if (!architectural && level != null && level == MetaRequirement.LINK_FLOOR_LEVEL && !isObjectRef) {
-                    out.add(error(ERR_REQUIREMENT_L4_NOT_OBJECT, reqPath,
-                        "L" + MetaRequirement.LINK_FLOOR_LEVEL + " references an object; '" + ref + "' names a member. "
-                            + "Move it to a nested L" + MetaRequirement.LEVEL_MEMBER + " child, or reference the object itself."));
-                    continue;
-                }
-                if (!architectural && level != null && level == MetaRequirement.LEVEL_MEMBER && isObjectRef) {
-                    out.add(error(ERR_REQUIREMENT_L5_NOT_MEMBER, reqPath,
-                        "L" + MetaRequirement.LEVEL_MEMBER + " references a member (field, view or identity); '" + ref
-                            + "' names an object. Move it to its L" + MetaRequirement.LINK_FLOOR_LEVEL + " parent."));
-                    continue;
-                }
 
                 boolean resolved = node != null && (isObjectRef || RequirementClaims.resolveMember(node, split.path()) != null);
                 // Severity is CONDITIONAL ON STATUS: on `planned` the nodes do not exist YET.
@@ -657,6 +710,72 @@ public final class RequirementCheck {
             }
         }
         return out;
+    }
+
+    /**
+     * What {@code verify.requirements.levels: required} refuses about one requirement: no level,
+     * no level 1 above it, a functional level 5 with no level 4 directly above it. A requirement
+     * with no level has nothing to place, so it gets that one error; a functional one already has
+     * {@link #ERR_REQUIREMENT_BAD_LEVEL} for it, as has a level outside 1 to 5.
+     *
+     * <p>Nesting is checked on every run, so a requirement with a requirement above it is placed
+     * when its own top entry is: only the top entry is asked.</p>
+     */
+    private static void placeErrors(MetaRequirement req, String reqPath, List<Diagnostic> out) {
+        Integer level = req.getLevel();
+        if (level == null) {
+            if (req.isFunctional()) return;
+            out.add(error(ERR_REQUIREMENT_NO_LEVEL, reqPath,
+                "has no level. This project sets verify.requirements.levels to \"required\": nest it under the "
+                    + "quality it belongs to and give it a level below its parent."));
+            return;
+        }
+        if (level < MetaRequirement.MIN_LEVEL || level > MetaRequirement.MAX_LEVEL) return;
+
+        MetaRequirement parent = req.getParent() instanceof MetaRequirement p ? p : null;
+        if (parent == null && level > MetaRequirement.LEVEL_SOLUTION) {
+            out.add(error(ERR_REQUIREMENT_NO_LEVEL_ONE, reqPath,
+                "is level " + level + " and has no parent. Nest it under the level "
+                    + MetaRequirement.LEVEL_SOLUTION + " it belongs to."));
+        }
+        boolean underLevelFour = parent != null
+            && Integer.valueOf(MetaRequirement.LINK_FLOOR_LEVEL).equals(parent.getLevel());
+        if (req.isFunctional() && level == MetaRequirement.LEVEL_MEMBER && !underLevelFour) {
+            out.add(error(ERR_REQUIREMENT_L5_WITHOUT_L4, reqPath,
+                "says how something works, but no level 4 above it says what. Nest it under the level 4 it "
+                    + "explains, or make it level 4 if it is a feature of its own."));
+        }
+    }
+
+    /**
+     * Why a default from a package in {@code verify.requirements.answered} has no answer yet, or
+     * {@code null} when it has one. It reads THAT there is an answer, never whether the answer is
+     * true. {@code deferred} is an answer (an untracked one keeps its own warning), and so is
+     * {@code retired}.
+     */
+    private static String unansweredMessage(MetaRequirement req, Map<MetaRequirement, Integer> estateLinks) {
+        // ADR-0039: resolving read, as every accessor of MetaRequirement is.
+        String notes = req.hasMetaAttr(DocumentationConstants.DOC_ATTR_NOTES)
+            ? req.getMetaAttr(DocumentationConstants.DOC_ATTR_NOTES).getValueAsString() : null;
+        boolean hasNotes = notes != null && !notes.isBlank();
+        if (req.hasOutstandingWork()) {
+            String disposition = req.getDisposition();
+            if (disposition == null) {
+                return "nobody has answered this default. Set status live with the claim that makes it true, or "
+                    + "disposition deferred with a ticket, or, when it does not apply, disposition accepted with "
+                    + "the reason in notes.";
+            }
+            if (MetaRequirement.DISPOSITION_ACCEPTED.equals(disposition) && !hasNotes) {
+                return "is accepted without a reason. Say in notes why this default does not apply here, or why "
+                    + "the gap stays open.";
+            }
+            return null;
+        }
+        if (MetaRequirement.STATUS_LIVE.equals(req.getStatus()) && !hasNotes && !subtreeHasTypedLink(req, estateLinks)) {
+            return "is live, and nothing says what makes it true. Nest the claim that makes it true under it, "
+                + "with its implementedBy, or name the tool or the person that checks it in notes.";
+        }
+        return null;
     }
 
     private static Diagnostic error(String code, String path, String message) {

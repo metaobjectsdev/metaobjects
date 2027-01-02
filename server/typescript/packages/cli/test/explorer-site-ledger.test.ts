@@ -5,7 +5,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildDocsView } from "@metaobjectsdev/metadata";
+import { DEFAULT_RULES_SETTINGS, buildDocsView } from "@metaobjectsdev/metadata";
 import { loadMemory } from "@metaobjectsdev/sdk";
 import { generateExplorerSite } from "@metaobjectsdev/docs-site";
 import { requirementPayload } from "../src/lib/requirement-payload.js";
@@ -120,7 +120,7 @@ describe("explorer requirement views follow the gate's ledger", () => {
       requirementPayload(root, {
         inCoverage: () => true,
         imported: () => true,
-        rulesSettings: { requirementsMissing },
+        rulesSettings: { ...DEFAULT_RULES_SETTINGS, requirementsMissing },
         files: ["meta.a.yaml"],
       })?.requirements.rows.map((r) => r.code);
     expect(codes("warn")).toContain(WARN_REQUIREMENT_LEDGER_EMPTY);

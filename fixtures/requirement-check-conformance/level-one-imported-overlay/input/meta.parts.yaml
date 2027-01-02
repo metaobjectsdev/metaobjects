@@ -1,0 +1,30 @@
+metadata:
+  package: acme::parts
+  children:
+    # A dependency's requirement: level 1, and a flat policy below it.
+    - requirement.functional:
+        name: Parts
+        level: 1
+        status: planned
+        statement: Anybody can order a spare part.
+        counterexample: A part nobody can order.
+        children:
+          - requirement.functional:
+              name: Stock
+              level: 2
+              status: planned
+              statement: The stock is known.
+              counterexample: A part sold twice.
+              children:
+                - requirement.functional:
+                    name: Counting
+                    level: 3
+                    status: planned
+                    statement: Stock is counted every day.
+                    counterexample: A count from last year.
+
+    - requirement.architectural:
+        name: Units
+        status: planned
+        statement: Every size is metric.
+        counterexample: A size in inches.

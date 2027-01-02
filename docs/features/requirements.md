@@ -70,15 +70,19 @@ Requirements live beside the entities they describe (by default in `metaobjects/
 no `id` and no `parent`: regrouping moves a subtree.
 
 **Five levels, and links only at the bottom two.** L1 solution, L2 segment, L3 service,
-L4 object, L5 member. `@implementedBy` is legal at **L4 and L5 only** — L1–L3 are
+L4 what it does, L5 how it does it. `@implementedBy` is legal at **L4 and L5 only** — L1–L3 are
 organisational and never reference the model.
 
-**What L4 and L5 may name.** L4 names a declared top-level node: an `object.*` **or a
-`template.*`**. A declared prompt is a model node realising a capability in the same sense
-an entity is — and it is the one most in need of a status, because a retired prompt leaves
-no table behind to notice. L5 names a member of one: a field, a view, a validator, an
-identity, a template's child, an operation of an `api.operational`, or a transition of a
-lifecycle ([business rules](business-rules.md)).
+**L4 says WHAT, L5 says HOW.** L4 is a minor feature: what the software does. L5 is how it does
+it: a rule about when it happens, who may use it, or what holds after a step. So an L5 belongs
+directly under the L4 it explains, and a claim that stands on its own is an L4.
+
+**Either may name any part of the model.** An `object.*` or a `template.*`, or a member of one:
+a field, a view, a validator, an identity, a template's child, an operation of an
+`api.operational`, or a transition of a lifecycle ([business rules](business-rules.md)); one
+or several. Name what makes the claim true. A declared prompt is a model node realising a
+capability in the same sense an entity is, and it is the one most in need of a status, because
+a retired prompt leaves no table behind to notice.
 
 ```jsonc
 { "requirement.functional": {
@@ -364,15 +368,21 @@ one of them (`--templates <dir>`, or `--codegen --out <dir>`) runs that gate and
 requirement gate beside it. Maven logs
 the summary at `info`, warnings as warnings and errors as errors.
 
-**What it reports**, checked per requirement in this order:
+**What it reports.** The findings about the ledger as a whole come first; the rest are checked
+per requirement, in the order of this table. Those marked *setting* are reported only when
+the project [switches them on](#refusing-a-wrong-shape-levels-levelone-answered):
 
 | Code | Severity | Fires when |
 |---|---|---|
+| `ERR_REQUIREMENT_UNANSWERED` | error, *setting* | `answered` lists a package the ledger holds no requirement of. No path. The same code is used per entry, below. |
+| `ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE` | error, *setting* | The project has more functional level 1 requirements of its own than `levelOne` declares. Reported once, naming them all, with no path. |
 | `ERR_REQUIREMENT_BAD_LEVEL` | error | The level is outside 1 to 5, on a functional requirement or a levelled architectural one. |
 | `ERR_REQUIREMENT_LEVEL_NESTING` | error | A levelled requirement sits at or above the level of the requirement it is nested under. |
-| `ERR_REQUIREMENT_LINK_ABOVE_FLOOR` | error | `@implementedBy` on a levelled requirement at L1 to L3. Nothing further is reported for that node: the checks below this row are skipped, and the two above it have already run. |
-| `ERR_REQUIREMENT_L4_NOT_OBJECT` | error | A functional L4 names a member. |
-| `ERR_REQUIREMENT_L5_NOT_MEMBER` | error | A functional L5 names an object. |
+| `ERR_REQUIREMENT_NO_LEVEL` | error, *setting* | `levels` is `required` and an architectural requirement of the project's own has no level. (A functional one without a level is always `ERR_REQUIREMENT_BAD_LEVEL`.) |
+| `ERR_REQUIREMENT_NO_LEVEL_ONE` | error, *setting* | `levels` is `required` and a requirement of the project's own at L2 to L5 is nested under no other. |
+| `ERR_REQUIREMENT_L5_WITHOUT_L4` | error, *setting* | `levels` is `required` and a functional L5 of the project's own is not directly under an L4. |
+| `ERR_REQUIREMENT_UNANSWERED` | error, *setting* | An architectural requirement at L3 to L5 in a package `answered` lists has no answer. |
+| `ERR_REQUIREMENT_LINK_ABOVE_FLOOR` | error | `@implementedBy` on a levelled requirement at L1 to L3. Nothing further is reported for that node: the checks below this row are skipped, and those above it have already run. |
 | `ERR_REQUIREMENT_DANGLING_REF` | error | An `@implementedBy` reference does not resolve on `live` or `partial`, or `@supersededBy` does not name a requirement in the ledger. |
 | `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` | error | A `live` or `partial` architectural requirement that may name the model (a flat policy, or one at L4 or L5) has an empty `@implementedBy`. A registry `ref`-facet link does not count here. |
 | `WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE` | warn | `@disposition` on a status other than `planned` or `partial`. |
@@ -501,6 +511,85 @@ suppression keyed on the code still matches. No other warning changes severity. 
 called `--strict`, because `verify` already has `--lax` on a different axis and a `--strict`
 beside it would read as that flag's opposite.
 
+## Refusing a wrong shape: `levels`, `levelOne`, `answered`
+
+By default the gate checks that a ledger is consistent, not that it is well built: a policy may
+be flat, a tree may start at level 3, and nobody has to answer a shared package's defaults. A
+project that wants its requirements in order before anything is built says so in
+`.metaobjects/config.json`:
+
+```json
+{
+  "schema_version": 1,
+  "verify": {
+    "requirements": {
+      "levels": "required",
+      "levelOne": 1,
+      "answered": ["acme::defaults"]
+    }
+  }
+}
+```
+
+| Setting | Values | Absent means |
+|---|---|---|
+| `levels` | `optional`, `required` | `optional`: a level and a parent are not asked for |
+| `levelOne` | a whole number, 0 or more: how many functional level 1 requirements the project has of its own | they are not counted |
+| `answered` | a list of packages whose architectural requirements each need an answer | nothing has to be answered |
+
+Each is off until the project sets it, and each works without the others, so a project can turn
+on the first two the day its tree is right and the third when it has answered the defaults. Any
+other value stops the command and names the key. The settings, codes and messages are the same
+in every port. `meta init` writes `"levels": "required"` and `"levelOne": 1` in a new project.
+
+**`levels: "required"`** asks for a place in the tree. Every requirement has a level, every tree
+starts at level 1, and every functional level 5 sits directly under a level 4.
+
+**`levelOne`** counts the functional requirements at level 1 that are not `retired`. Most
+applications have one: what the application is for. More than declared is an error naming them
+all; fewer is not.
+
+**Both look at the project's own requirements only.** One that comes from a shipped library or a
+dependency is never refused and never counted, whether or not the project overlays it or hangs
+its own entries under it. A requirement hung under a library's or dependency's entry with no
+`package` of its own takes that entry's package, so it is not looked at either. Give it your
+package, or put it in your own tree, to have it checked.
+
+**`answered`** is for a package of default policies that every project loads and each has to
+rule on. For every architectural requirement in a listed package at level 3 or deeper, one of
+these is an answer, written in an overlay of it:
+
+| The default | Answer |
+|---|---|
+| holds | `status: live`, and what makes it true: a claim nested under it with its `@implementedBy`, or the tool or person that checks it, in `notes` |
+| will hold | `disposition: deferred`, with the ticket in `@trackedBy` (missing, it is a warning as everywhere) |
+| does not apply, or the gap stays open | `disposition: accepted`, with the reason in `notes` |
+| must never come back | `status: retired` |
+
+The package name is matched exactly; a package below it is listed on its own. Levels 1 and 2 are
+headings and need no answer. A listed package the ledger holds no requirement of is an error
+too, so a wrong name or a package that stopped loading cannot pass as "all answered"; a
+dependency's package has to be in [`requirements.inherit`](metadata-dependencies.md#inheriting-a-dependencys-requirements)
+as well. The gate reads that there is an answer, never that the answer is true. If you
+**publish** such a package, leave `notes` empty in it and keep your reasoning in `description`:
+a reason you ship cannot be told from a reason the project gave.
+
+### Code generation stops too
+
+With any of the three switched on, the port's generate command (`meta gen`, `metaobjects gen`,
+`mvn metaobjects:generate`, `dotnet meta gen`, `cargo meta gen`) runs the requirement gate
+before it writes. While the gate reports an error, of these codes or any other, the command
+prints the errors, writes no file, its own records included, and exits 1:
+
+```
+  ERR_REQUIREMENT_NO_LEVEL_ONE [ordering]: is level 2 and has no parent. Nest it under the level 1 it belongs to.
+meta gen — requirements: 1 error(s), no file was written.
+```
+
+It looks at the whole model, also when you name one entity, and `--force` does not pass it.
+Whether a live requirement's test has passed (`verified: "required"`, below) is not asked here: no
+test can have run on code that is not generated yet.
+
 ## Verifying against test results (`--requirement-results`)
 
 Pass one or more JUnit XML files to `verify` and the gate checks every `live` functional
@@ -612,6 +701,9 @@ there will be no work.
     "@implementedBy": ["acme::billing::Invoice"]
 }}
 ```
+
+A project can require a decision on every default of a shared package: see
+[`answered`](#refusing-a-wrong-shape-levels-levelone-answered).
 
 **What to do with a `partial` nobody intends to finish:** say so, with
 `@disposition: accepted` — the gap is understood and deliberately not being closed. That is

@@ -469,11 +469,15 @@ public sealed class ImportScope
     }
 
     /// <summary>Construct an import scope marking the named packages as imported (primarily for tests).</summary>
-    public static ImportScope ForImportedPackages(IEnumerable<string> importedPackages, IEnumerable<string>? scopeInclude = null)
+    public static ImportScope ForImportedPackages(
+        IEnumerable<string> importedPackages, IEnumerable<string>? scopeInclude = null, IEnumerable<string>? requirementsInherit = null)
     {
         var pkgs = importedPackages.ToList();
         if (pkgs.Count == 0 && (scopeInclude is null || !scopeInclude.Any())) return None;
-        return new ImportScope([], scopeInclude?.ToList() ?? [], null, null, pkgs);
+        return new ImportScope([], scopeInclude?.ToList() ?? [], null, null, pkgs)
+        {
+            RequirementsInherit = requirementsInherit?.ToList() ?? [],
+        };
     }
 
     /// <summary>

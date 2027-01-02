@@ -29,7 +29,7 @@ export type RequirementSubType = (typeof REQUIREMENT_SUBTYPES)[number];
 // Attrs
 // ---------------------------------------------------------------------------
 
-/** 1 solution · 2 segment · 3 service · 4 object · 5 member — levels of
+/** 1 solution · 2 segment · 3 service · 4 what it does · 5 how it does it — levels of
  *  ABSTRACTION AND OWNERSHIP in the problem domain, never of code structure. */
 export const REQUIREMENT_ATTR_LEVEL = "level";
 export const REQUIREMENT_ATTR_STATUS = "status";

@@ -1,0 +1,24 @@
+metadata:
+  package: shared::requirements
+  children:
+    - requirement.architectural:
+        name: Usable
+        level: 1
+        status: planned
+        statement: Everybody can use the application.
+        counterexample: Somebody who cannot.
+        children:
+          - requirement.architectural:
+              name: Reach
+              level: 2
+              status: planned
+              statement: The application fits the person and the screen.
+              counterexample: A screen that cuts the text off.
+              children:
+                - requirement.architectural:
+                    name: SmallScreens
+                    level: 3
+                    status: live
+                    statement: Every page works on a small screen.
+                    counterexample: A button outside the screen.
+                    notes: The layout test opens every page at 360 pixels.

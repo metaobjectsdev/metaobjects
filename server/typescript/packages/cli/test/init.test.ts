@@ -24,6 +24,7 @@ const PROBE_ENTITY = JSON.stringify({
   },
 }, null, 2);
 import { init, initCommand, nextStepsBlock } from "../src/commands/init.js";
+import { run } from "../src/index.js";
 import { saveConfig, ConfigSchema } from "@metaobjectsdev/sdk";
 
 // A scaffolded project that will run `meta gen` must live INSIDE this package, never in
@@ -204,8 +205,18 @@ describe("init() — happy path", () => {
     await init({ cwd });
     const config = JSON.parse(readFileSync(join(cwd, ".metaobjects", "config.json"), "utf8"));
     expect(config.migrate).toEqual({ foreignKeyIndexes: true });
-    expect(config.verify).toEqual({ handEdits: "fail" });
+    expect(config.verify).toEqual({ handEdits: "fail", requirements: { levels: "required", levelOne: 1 } });
   });
+
+  test("a new project passes its own requirement settings as scaffolded", async () => {
+    const dir = mkGenProjectDir("init-verify-");
+    try {
+      expect(await initCommand([], dir)).toBe(0);
+      expect(await run(["verify", "--cwd", dir])).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   test("a dialect flag keeps the new-project defaults beside migrate.dialect", async () => {
     await init({ cwd, dialect: "postgres" });
@@ -493,6 +504,8 @@ describe("init() --force config preservation", () => {
     expect(reloaded.sources).toEqual([{ package: "@acme/entities" }]);
     // An existing project keeps its page settings: --force must not add a maximum page size.
     expect(reloaded.api).toBeUndefined();
+    // Nor may it start refusing requirement levels: the settings are for new projects.
+    expect(reloaded.verify).toBeUndefined();
   });
 
   test("writes fresh defaults when existing config is invalid (and warns)", async () => {

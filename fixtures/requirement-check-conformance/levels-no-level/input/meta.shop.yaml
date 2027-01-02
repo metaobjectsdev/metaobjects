@@ -1,0 +1,22 @@
+metadata:
+  package: acme::shop
+  children:
+    # No level, at the root and under a quality.
+    - requirement.architectural:
+        name: Keys
+        status: planned
+        statement: Every key is a uuid.
+        counterexample: A key that counts up.
+
+    - requirement.architectural:
+        name: Security
+        level: 1
+        status: planned
+        statement: The shop protects the data it holds.
+        counterexample: A record read by someone with no claim to it.
+        children:
+          - requirement.architectural:
+              name: Passwords
+              status: planned
+              statement: No password is stored as text.
+              counterexample: A password that can be read back.

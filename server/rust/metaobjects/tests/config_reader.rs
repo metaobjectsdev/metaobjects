@@ -398,7 +398,8 @@ fn extract_and_confidence_thresholds_ignore_unknown_keys_as_the_typescript_reade
 fn the_business_rules_settings_default_and_are_kept() {
     use metaobjects::config::{
         RulesLifecycleCommands, RulesLifecycleCreate, RulesPermissionNames, RulesSettings,
-        VerifyLifecycleUnreachable, VerifyRequirementsMissing, VerifyRequirementsVerified,
+        VerifyLifecycleUnreachable, VerifyRequirementsLevels, VerifyRequirementsMissing,
+        VerifyRequirementsVerified,
     };
     let parse = |doc: Value| {
         parse_config(&doc, "c.json", &NamingRegistry::builtin())
@@ -416,7 +417,7 @@ fn the_business_rules_settings_default_and_are_kept() {
     let c = parse(json!({
         "schema_version": 1,
         "rules": {"permissions": {"names": "require"}, "lifecycle": {"create": "any", "commands": "none"}},
-        "verify": {"handEdits": "fail", "lifecycle": {"unreachable": "error"}, "requirements": {"missing": "off", "verified": "required"}}
+        "verify": {"handEdits": "fail", "lifecycle": {"unreachable": "error"}, "requirements": {"missing": "off", "verified": "required", "levels": "required", "levelOne": 2, "answered": ["acme::defaults"]}}
     }));
     assert_eq!(
         c.rules,
@@ -427,6 +428,9 @@ fn the_business_rules_settings_default_and_are_kept() {
             lifecycle_unreachable: VerifyLifecycleUnreachable::Error,
             requirements_missing: VerifyRequirementsMissing::Off,
             requirements_verified: VerifyRequirementsVerified::Required,
+            requirements_levels: VerifyRequirementsLevels::Required,
+            requirements_level_one: Some(2),
+            requirements_answered: vec!["acme::defaults".to_string()],
         }
     );
     assert_eq!(c.hand_edits, Some(HandEditsPolicy::Fail));
@@ -438,6 +442,59 @@ fn the_business_rules_settings_default_and_are_kept() {
     )
     .unwrap();
     assert!(l.warnings.is_empty(), "{:?}", l.warnings);
+}
+
+#[test]
+fn the_requirement_settings_refuse_a_wrong_value_by_key_and_know_when_gen_must_ask() {
+    let parse = |requirements: Value| {
+        parse_config(
+            &json!({"schema_version": 1, "verify": {"requirements": requirements}}),
+            "c.json",
+            &NamingRegistry::builtin(),
+        )
+    };
+    for (key, value) in [
+        ("levels", json!("yes")),
+        ("levels", Value::Null),
+        ("levelOne", json!(-1)),
+        ("levelOne", json!(1.5)),
+        ("levelOne", json!("1")),
+        ("levelOne", json!(true)),
+        ("levelOne", Value::Null),
+        ("answered", json!("x")),
+        ("answered", json!([""])),
+        ("answered", json!([1])),
+    ] {
+        let err = parse(json!({ key: value })).unwrap_err();
+        assert!(
+            err.message.contains(&format!("verify.requirements.{key}")),
+            "{key}: {value}: {}",
+            err.message
+        );
+    }
+    let asks = |requirements| {
+        parse(requirements)
+            .unwrap()
+            .config
+            .rules
+            .refuses_before_generating()
+    };
+    for on in [
+        json!({"levels": "required"}),
+        json!({"levelOne": 0}),
+        json!({"levelOne": 1.0}),
+        json!({"answered": ["a"]}),
+    ] {
+        assert!(asks(on.clone()), "{on}");
+    }
+    for off in [
+        json!({}),
+        json!({"levels": "optional"}),
+        json!({"answered": []}),
+        json!({"missing": "off", "verified": "required"}),
+    ] {
+        assert!(!asks(off.clone()), "{off}");
+    }
 }
 
 #[test]

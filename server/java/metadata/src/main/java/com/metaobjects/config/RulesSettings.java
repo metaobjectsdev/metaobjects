@@ -15,6 +15,7 @@
  */
 package com.metaobjects.config;
 
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -30,14 +31,43 @@ import java.util.Locale;
  * @param lifecycleUnreachable {@code verify.lifecycle.unreachable}
  * @param requirementsMissing  {@code verify.requirements.missing}
  * @param requirementsVerified {@code verify.requirements.verified}
+ * @param requirementsLevels   {@code verify.requirements.levels}
+ * @param requirementsLevelOne {@code verify.requirements.levelOne}: how many functional level 1
+ *                             requirements the project has of its own; {@code null} counts nothing
+ * @param requirementsAnswered {@code verify.requirements.answered}: the packages whose
+ *                             non-functional requirements at level 3 or deeper each need an answer
  */
 public record RulesSettings(PermissionNames permissionNames, LifecycleCreate lifecycleCreate,
                             LifecycleCommands lifecycleCommands, LifecycleUnreachable lifecycleUnreachable,
-                            RequirementsMissing requirementsMissing, RequirementsVerified requirementsVerified) {
+                            RequirementsMissing requirementsMissing, RequirementsVerified requirementsVerified,
+                            RequirementsLevels requirementsLevels, Long requirementsLevelOne,
+                            List<String> requirementsAnswered) {
+
+    public RulesSettings {
+        requirementsAnswered = List.copyOf(requirementsAnswered);
+    }
+
+    /** The settings with {@code levels}, {@code levelOne} and {@code answered} off. */
+    public RulesSettings(PermissionNames permissionNames, LifecycleCreate lifecycleCreate,
+                         LifecycleCommands lifecycleCommands, LifecycleUnreachable lifecycleUnreachable,
+                         RequirementsMissing requirementsMissing, RequirementsVerified requirementsVerified) {
+        this(permissionNames, lifecycleCreate, lifecycleCommands, lifecycleUnreachable, requirementsMissing,
+            requirementsVerified, RequirementsLevels.OPTIONAL, null, List.of());
+    }
 
     public static final RulesSettings DEFAULT = new RulesSettings(
         PermissionNames.DERIVE, LifecycleCreate.INITIAL, LifecycleCommands.UNCLAIMED, LifecycleUnreachable.WARN,
         RequirementsMissing.WARN, RequirementsVerified.WARN);
+
+    /**
+     * Whether the project switched on any of {@code levels}, {@code levelOne} or {@code answered}.
+     * Then code generation writes nothing while the requirement gate reports an error (ADR-0057
+     * Amendment 3).
+     */
+    public boolean refusesBeforeGenerating() {
+        return requirementsLevels == RequirementsLevels.REQUIRED || requirementsLevelOne != null
+            || !requirementsAnswered.isEmpty();
+    }
 
     /** {@code derive} (default) says nothing, {@code advise} warns, {@code require} fails the build. */
     public enum PermissionNames {
@@ -98,6 +128,18 @@ public record RulesSettings(PermissionNames permissionNames, LifecycleCreate lif
         public String wireName() { return name().toLowerCase(Locale.ROOT); }
 
         public static RequirementsVerified of(String s) { return parse(values(), s); }
+    }
+
+    /**
+     * {@code verify.requirements.levels}: whether each requirement of the project's own must have a
+     * place in a tree that starts at level 1 ({@code required}) or need not ({@code optional}, default).
+     */
+    public enum RequirementsLevels {
+        OPTIONAL, REQUIRED;
+
+        public String wireName() { return name().toLowerCase(Locale.ROOT); }
+
+        public static RequirementsLevels of(String s) { return parse(values(), s); }
     }
 
     /** The constant whose wire name is {@code s}, or {@code null}. */

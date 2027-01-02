@@ -23,16 +23,17 @@ import {
   TYPE_REQUIREMENT,
   TypeId,
   composeRegistry,
+  packageOfResolutionKey,
   coreProviders,
   rulesSettingsOf,
   type MetaDataTypeProvider,
   type TypeRegistry,
-  type VerifyRequirementsMissing,
-  type VerifyRequirementsVerified,
+  type RulesSettings,
 } from "@metaobjectsdev/metadata";
 import { ConfigSchema } from "@metaobjectsdev/sdk";
 import {
   checkRequirements,
+  scanOptionsOf,
   scanRequirements,
   summariseRequirements,
   type RequirementSummary,
@@ -123,15 +124,15 @@ interface Expected { diagnostics: Finding[]; summary: RequirementSummary | null 
  *  refused rather than ignored: a misspelt `requireImplementers`, or one written as the
  *  string "true", would otherwise run the case without the strict switch and pin the
  *  wrong severity in every port. */
-const OPTION_KEYS = ["libraries", "providers", "results", "requireImplementers", "requireVerified", "verify"] as const;
+const OPTION_KEYS = ["imported", "libraries", "providers", "results", "requireImplementers", "requireVerified", "verify"] as const;
 interface Options {
+  imported?: string[];
   libraries?: string[];
   providers?: MetaDataTypeProvider[];
   results?: string[];
   requireImplementers?: boolean;
   requireVerified?: boolean;
-  requirementsMissing?: VerifyRequirementsMissing;
-  requirementsVerified?: VerifyRequirementsVerified;
+  settings?: RulesSettings;
 }
 
 /** A case whose `input/` must be, file for file and byte for byte, another case's. The
@@ -140,6 +141,7 @@ interface Options {
 const SAME_INPUT_AS: Readonly<Record<string, string>> = {
   "require-implementers": "nothing-implements-subtree",
   "ledger-empty-off": "ledger-empty-writable-entities",
+  "level-one-exact": "level-one-too-many",
   "results-require-verified": "results-failed-skipped-missing",
   "results-verified-config-required": "results-failed-skipped-missing",
 };
@@ -164,7 +166,11 @@ function readOptions(caseDir: string): Options {
   const unknown = Object.keys(options).filter((k) => !(OPTION_KEYS as readonly string[]).includes(k));
   if (unknown.length > 0) throw new Error(`${file}: unknown option(s) ${unknown.join(", ")}`);
 
-  const { libraries, providers, results, requireImplementers, requireVerified, verify } = options;
+  const { imported, libraries, providers, results, requireImplementers, requireVerified, verify } = options;
+  if (imported !== undefined
+      && !(Array.isArray(imported) && imported.every((p): p is string => typeof p === "string"))) {
+    throw new Error(`${file}: 'imported' must be an array of strings`);
+  }
   if (libraries !== undefined
       && !(Array.isArray(libraries) && libraries.every((l): l is string => typeof l === "string"))) {
     throw new Error(`${file}: 'libraries' must be an array of strings`);
@@ -192,15 +198,13 @@ function readOptions(caseDir: string): Options {
     ? undefined
     : rulesSettingsOf(ConfigSchema.pick({ verify: true }).parse({ verify }));
   return {
+    ...(imported === undefined ? {} : { imported }),
     ...(libraries === undefined ? {} : { libraries }),
     ...(resolvedProviders === undefined ? {} : { providers: resolvedProviders }),
     ...(results === undefined ? {} : { results }),
     ...(requireImplementers === undefined ? {} : { requireImplementers }),
     ...(requireVerified === undefined ? {} : { requireVerified }),
-    ...(parsedSettings === undefined ? {} : {
-      requirementsMissing: parsedSettings.requirementsMissing,
-      requirementsVerified: parsedSettings.requirementsVerified,
-    }),
+    ...(parsedSettings === undefined ? {} : { settings: parsedSettings }),
   };
 }
 
@@ -252,8 +256,10 @@ describe("requirement-check conformance corpus", () => {
       const testResults = options.results === undefined ? undefined : readJUnitResults(options.results, caseDir);
       const scan = scanRequirements(result.root, {
         requireImplementers: options.requireImplementers ?? false,
-        ...(options.requirementsMissing === undefined ? {} : { requirementsMissing: options.requirementsMissing }),
-        requireVerified: (options.requireVerified ?? false) || options.requirementsVerified === "required",
+        ...(options.settings === undefined ? {} : scanOptionsOf(options.settings)),
+        // As `meta verify` derives it from the lock: a name in a dependency's package is imported.
+        imported: (fqn) => (options.imported ?? []).includes(packageOfResolutionKey(fqn)),
+        requireVerified: (options.requireVerified ?? false) || options.settings?.requirementsVerified === "required",
         ...(testResults === undefined ? {} : { testResults }),
       });
       expect(multiset(checkRequirements(result.root, scan))).toEqual(multiset(expected.diagnostics));

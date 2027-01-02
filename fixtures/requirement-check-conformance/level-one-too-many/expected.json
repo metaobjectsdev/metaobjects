@@ -1,0 +1,26 @@
+{
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE",
+      "message": "2 functional requirements at level 1, and this project declares 1 (verify.requirements.levelOne): Advice, Shop. Keep the one that says what the application is for and move the others under it as level 2, or raise the number if there really are more."
+    }
+  ],
+  "summary": {
+    "total": 7,
+    "functional": 6,
+    "architectural": 1,
+    "byStatus": {
+      "planned": 2,
+      "live": 4,
+      "retired": 1
+    },
+    "undecided": 2,
+    "deferredUntracked": 0,
+    "liveLinked": 1,
+    "verificationMeasured": false,
+    "untouchedStubs": 0,
+    "entitiesClaimed": 1,
+    "entitiesTotal": 1
+  }
+}

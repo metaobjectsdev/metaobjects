@@ -26,6 +26,7 @@ import java.nio.file.Path;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertThrows;
@@ -216,6 +217,49 @@ public class NeutralConfigTest {
         assertEquals("derive", RulesSettings.DEFAULT.permissionNames().wireName());
         assertEquals("warn", RulesSettings.DEFAULT.lifecycleUnreachable().wireName());
         assertEquals("warn", RulesSettings.DEFAULT.requirementsMissing().wireName());
+        assertEquals("optional", RulesSettings.DEFAULT.requirementsLevels().wireName());
+        assertNull(RulesSettings.DEFAULT.requirementsLevelOne());
+        assertEquals(java.util.List.of(), RulesSettings.DEFAULT.requirementsAnswered());
+        assertFalse(RulesSettings.DEFAULT.refusesBeforeGenerating());
+    }
+
+    private RulesSettings requirements(String settings) throws IOException {
+        Path dir = writeConfig("{ \"schema_version\": 1, \"verify\": { \"requirements\": { " + settings + " } } }");
+        return NeutralConfig.read(dir).orElseThrow().getRulesSettings();
+    }
+
+    /** ADR-0057 Amendment 3: each one alone also stops code generation. */
+    @Test
+    public void requirementLevelSettingsAreRead() throws IOException {
+        RulesSettings levels = requirements("\"levels\": \"required\"");
+        assertEquals("required", levels.requirementsLevels().wireName());
+        assertTrue(levels.refusesBeforeGenerating());
+
+        assertEquals(Long.valueOf(0), requirements("\"levelOne\": 0").requirementsLevelOne());
+        assertEquals(Long.valueOf(2), requirements("\"levelOne\": 2.0").requirementsLevelOne());
+        assertTrue(requirements("\"levelOne\": 0").refusesBeforeGenerating());
+
+        RulesSettings answered = requirements("\"answered\": [\"acme::defaults\"]");
+        assertEquals(java.util.List.of("acme::defaults"), answered.requirementsAnswered());
+        assertTrue(answered.refusesBeforeGenerating());
+
+        assertFalse(requirements("\"levels\": \"optional\", \"answered\": []").refusesBeforeGenerating());
+        assertFalse(requirements("\"verified\": \"required\"").refusesBeforeGenerating());
+    }
+
+    @Test
+    public void aWrongRequirementLevelSettingIsRefusedByName() throws IOException {
+        String[][] mistakes = {
+            {"levels", "\"yes\""}, {"levels", "true"}, {"levels", "null"},
+            {"levelOne", "-1"}, {"levelOne", "1.5"}, {"levelOne", "true"}, {"levelOne", "\"1\""}, {"levelOne", "null"},
+            {"answered", "\"x\""}, {"answered", "[\"\"]"}, {"answered", "[1]"}, {"answered", "null"},
+        };
+        for (String[] m : mistakes) {
+            MetaDataException ex = assertThrows(m[0] + ": " + m[1], MetaDataException.class,
+                    () -> requirements("\"" + m[0] + "\": " + m[1]));
+            assertEquals(ErrorCode.ERR_BAD_ATTR_VALUE, ex.getCode().orElseThrow());
+            assertTrue(ex.getMessage(), ex.getMessage().contains("\"verify.requirements." + m[0] + "\""));
+        }
     }
 
     @Test

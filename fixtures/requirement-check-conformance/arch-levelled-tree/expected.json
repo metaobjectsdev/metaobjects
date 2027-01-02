@@ -4,7 +4,7 @@
       "severity": "error",
       "code": "ERR_REQUIREMENT_LINK_ABOVE_FLOOR",
       "path": "Security",
-      "message": "'implementedBy' is legal at L4 (object) and L5 (member) only. L1-L3 are organisational and never reference the model — move the links to a nested L4 child."
+      "message": "'implementedBy' is legal at L4 and L5 only. L1-L3 are organisational and never reference the model — move the links to a nested L4 child."
     },
     {
       "severity": "error",
@@ -16,7 +16,7 @@
       "severity": "error",
       "code": "ERR_REQUIREMENT_BAD_LEVEL",
       "path": "Portability",
-      "message": "level must be an integer 1-5 (got 7). L1 solution, L2 segment (app/library), L3 service, L4 object, L5 member. On an architectural requirement the level is optional — omit it for a flat policy."
+      "message": "level must be an integer 1-5 (got 7). L1 solution, L2 segment (app/library), L3 service, L4 what it does, L5 how it does it. On an architectural requirement the level is optional — omit it for a flat policy."
     }
   ],
   "summary": {

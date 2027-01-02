@@ -1,0 +1,32 @@
+{
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_UNANSWERED",
+      "path": "Usable.Reach.SmallScreens",
+      "message": "is accepted without a reason. Say in notes why this default does not apply here, or why the gap stays open."
+    },
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_UNANSWERED",
+      "path": "Usable.Reach.Languages",
+      "message": "is accepted without a reason. Say in notes why this default does not apply here, or why the gap stays open."
+    }
+  ],
+  "summary": {
+    "total": 4,
+    "functional": 0,
+    "architectural": 4,
+    "byStatus": {
+      "planned": 3,
+      "partial": 1
+    },
+    "undecided": 0,
+    "deferredUntracked": 0,
+    "liveLinked": 0,
+    "verificationMeasured": false,
+    "untouchedStubs": 0,
+    "entitiesClaimed": 0,
+    "entitiesTotal": 0
+  }
+}

@@ -41,7 +41,7 @@ public static class RequirementConstants
     // Attrs
     // -----------------------------------------------------------------------
 
-    /// <summary>1 solution · 2 segment (app/library) · 3 service · 4 object · 5 member.</summary>
+    /// <summary>1 solution · 2 segment (app/library) · 3 service · 4 what it does · 5 how it does it.</summary>
     public const string REQUIREMENT_ATTR_LEVEL = "level";
     public const string REQUIREMENT_ATTR_STATUS = "status";
 

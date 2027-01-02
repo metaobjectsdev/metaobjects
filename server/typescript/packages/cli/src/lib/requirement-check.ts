@@ -33,7 +33,12 @@ import {
   REQUIREMENT_LINK_FLOOR_LEVEL,
   REQUIREMENT_MIN_LEVEL,
   REQUIREMENT_MAX_LEVEL,
+  REQUIREMENT_LEVEL_SOLUTION,
+  REQUIREMENT_LEVEL_SERVICE,
   REQUIREMENT_LEVEL_MEMBER,
+  REQUIREMENT_STATUS_RETIRED,
+  REQUIREMENT_DISPOSITION_ACCEPTED,
+  DOC_ATTR_NOTES,
   REQUIREMENT_DISPOSITION_DEFERRED,
   REQUIREMENT_STATUSES_REQUIRING_LIVE_NODES,
   // One shared resolver (FR-038): codegen's requirement-test fan-out needs the same
@@ -48,6 +53,8 @@ import {
   isWritableSource,
   type MetaAttr,
   type MetaData,
+  type RulesSettings,
+  type VerifyRequirementsLevels,
   type VerifyRequirementsMissing,
   type MetaRequirement,
   type RequirementStatus,
@@ -92,8 +99,11 @@ export const ERR_REQUIREMENT_LINK_ABOVE_FLOOR = "ERR_REQUIREMENT_LINK_ABOVE_FLOO
 export const ERR_REQUIREMENT_DANGLING_REF = "ERR_REQUIREMENT_DANGLING_REF";
 export const ERR_REQUIREMENT_BAD_LEVEL = "ERR_REQUIREMENT_BAD_LEVEL";
 export const ERR_REQUIREMENT_LEVEL_NESTING = "ERR_REQUIREMENT_LEVEL_NESTING";
-export const ERR_REQUIREMENT_L4_NOT_OBJECT = "ERR_REQUIREMENT_L4_NOT_OBJECT";
-export const ERR_REQUIREMENT_L5_NOT_MEMBER = "ERR_REQUIREMENT_L5_NOT_MEMBER";
+export const ERR_REQUIREMENT_NO_LEVEL = "ERR_REQUIREMENT_NO_LEVEL";
+export const ERR_REQUIREMENT_NO_LEVEL_ONE = "ERR_REQUIREMENT_NO_LEVEL_ONE";
+export const ERR_REQUIREMENT_L5_WITHOUT_L4 = "ERR_REQUIREMENT_L5_WITHOUT_L4";
+export const ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE = "ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE";
+export const ERR_REQUIREMENT_UNANSWERED = "ERR_REQUIREMENT_UNANSWERED";
 export const ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS = "ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS";
 export const WARN_REQUIREMENT_OBJECT_UNCLAIMED = "WARN_REQUIREMENT_OBJECT_UNCLAIMED";
 export const WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE = "WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE";
@@ -294,6 +304,76 @@ function subtreeHasTypedLink(
     if (subtreeHasTypedLink(child as MetaRequirement, estateLinks)) return true;
   }
   return false;
+}
+
+/**
+ * What `verify.requirements.levels: required` refuses about one requirement: no level, no
+ * level 1 above it, a functional level 5 with no level 4 directly above it. A requirement with
+ * no level has nothing to place, so it gets that one error; a functional one already has
+ * `ERR_REQUIREMENT_BAD_LEVEL` for it, as has a level outside 1 to 5.
+ *
+ * Nesting is checked on every run (`ERR_REQUIREMENT_LEVEL_NESTING`), so a requirement with a
+ * requirement above it is placed when its own top entry is: only the top entry is asked.
+ */
+function placeErrors(req: MetaRequirement): { code: string; message: string }[] {
+  const level = req.level();
+  if (level === undefined) {
+    if (req.isFunctional()) return [];
+    return [{
+      code: ERR_REQUIREMENT_NO_LEVEL,
+      message: `has no level. This project sets verify.requirements.levels to "required": nest it under ` +
+        `the quality it belongs to and give it a level below its parent.`,
+    }];
+  }
+  if (!Number.isInteger(level) || level < REQUIREMENT_MIN_LEVEL || level > REQUIREMENT_MAX_LEVEL) return [];
+
+  const out: { code: string; message: string }[] = [];
+  const parent = req.parent?.type === TYPE_REQUIREMENT ? (req.parent as MetaRequirement) : undefined;
+  if (parent === undefined && level > REQUIREMENT_LEVEL_SOLUTION) {
+    out.push({
+      code: ERR_REQUIREMENT_NO_LEVEL_ONE,
+      message: `is level ${level} and has no parent. Nest it under the level ${REQUIREMENT_LEVEL_SOLUTION} it belongs to.`,
+    });
+  }
+  if (req.isFunctional() && level === REQUIREMENT_LEVEL_MEMBER && parent?.level() !== REQUIREMENT_LINK_FLOOR_LEVEL) {
+    out.push({
+      code: ERR_REQUIREMENT_L5_WITHOUT_L4,
+      message: `says how something works, but no level 4 above it says what. Nest it under the level 4 it ` +
+        `explains, or make it level 4 if it is a feature of its own.`,
+    });
+  }
+  return out;
+}
+
+/**
+ * Why a default from a package in `verify.requirements.answered` has no answer yet, or
+ * undefined when it has one. It reads THAT there is an answer, never whether the answer is
+ * true. `deferred` is an answer (an untracked one keeps its own warning), and so is `retired`.
+ */
+function unansweredMessage(
+  req: MetaRequirement,
+  estateLinks: ReadonlyMap<MetaRequirement, number>,
+): string | undefined {
+  const notes = req.attr(DOC_ATTR_NOTES);
+  const hasNotes = typeof notes === "string" && notes.trim() !== "";
+  if (req.hasOutstandingWork()) {
+    const disposition = req.disposition();
+    if (disposition === undefined) {
+      return `nobody has answered this default. Set status live with the claim that makes it true, or ` +
+        `disposition deferred with a ticket, or, when it does not apply, disposition accepted with the ` +
+        `reason in notes.`;
+    }
+    if (disposition === REQUIREMENT_DISPOSITION_ACCEPTED && !hasNotes) {
+      return `is accepted without a reason. Say in notes why this default does not apply here, or why the ` +
+        `gap stays open.`;
+    }
+    return undefined;
+  }
+  if (req.status() === REQUIREMENT_STATUS_LIVE && !hasNotes && !subtreeHasTypedLink(req, estateLinks)) {
+    return `is live, and nothing says what makes it true. Nest the claim that makes it true under it, with ` +
+      `its implementedBy, or name the tool or the person that checks it in notes.`;
+  }
+  return undefined;
 }
 
 /** True when `req` has at least one typed link AND every `@implementedBy` ref on it resolves. */
@@ -543,7 +623,7 @@ export interface RequirementScan {
    *  summary) inherit the same narrowing — see `coverableEntities`. */
   readonly coverable?: (fqn: string) => boolean;
   /** FR-043 §5.4 — whether object coverage applies at all on this run. See
-   *  {@link projectAuthoredRequirements}. Read by BOTH the gate and the summary from
+   *  {@link isProjectOwned}. Read by BOTH the gate and the summary from
    *  this one scan, for the same reason `claimedObjects` is shared: a summary that
    *  printed a ratio the gate had not enforced would be a measurement nobody could
    *  reconcile with the diagnostics beneath it. */
@@ -556,6 +636,18 @@ export interface RequirementScan {
   /** `verify.requirements.missing` — `warn` (default) reports `WARN_REQUIREMENT_LEDGER_EMPTY`
    *  on a project with writable entities and no requirement of its own; `off` does not. */
   readonly requirementsMissing: VerifyRequirementsMissing;
+  /** `verify.requirements.levels` — `required` refuses a requirement of the project's own that
+   *  has no place in the tree. */
+  readonly levels: VerifyRequirementsLevels;
+  /** `verify.requirements.levelOne` — how many functional level 1s the project has of its own.
+   *  Undefined counts nothing. */
+  readonly levelOne: number | undefined;
+  /** `verify.requirements.answered` — the packages whose non-functional requirements at level 3
+   *  or deeper each need an answer. */
+  readonly answered: readonly string[];
+  /** The addressed requirements that are the PROJECT's: not a shipped library's and not a
+   *  dependency's. See {@link isProjectOwned}. The level settings look at these only. */
+  readonly projectOwned: ReadonlySet<MetaRequirement>;
   /** Estate typed links per requirement, read from the loader's resolved `ref`-facet
    *  attributes in both directions (excluding requirement-to-requirement references). */
   readonly estateLinks: ReadonlyMap<MetaRequirement, number>;
@@ -574,7 +666,11 @@ export interface RequirementScan {
 }
 
 /**
- * Did the ADOPTER author any of these requirements?
+ * Did the ADOPTER author this requirement?
+ *
+ * Two answers hang on it. Object coverage is measured when any requirement is the
+ * adopter's, and the level settings (`verify.requirements.levels`, `levelOne`) look at the
+ * adopter's only, so a library or a dependency never fails a project for its own shape.
  *
  * FR-043 §5.4, and the rule exists because `checkRequirements` activates object
  * coverage on the presence of any requirement at all. A library ships its own ledger
@@ -595,17 +691,15 @@ export interface RequirementScan {
  * what the adopter's own model is for. Treating it as activation would mean correcting
  * one library entry silently acquired a coverage gate over the whole estate.
  */
-function projectAuthoredRequirements(
-  addressed: readonly AddressedRequirement[],
+function isProjectOwned(
+  r: AddressedRequirement,
+  libPkgs: ReadonlySet<string>,
   imported?: (fqn: string) => boolean,
 ): boolean {
-  const libPkgs = libraryPackages();
-  return addressed.some((r) => {
-    const pkg = effectiveRequirementPackage(r.node);
-    // FR-023 — a dependency's requirement, inherited or not, is the publisher's design for
-    // the same reason a library's is, and cannot switch coverage on either.
-    return !libPkgs.has(pkg) && !(imported?.(requirementFqn(pkg, r.path)) ?? false);
-  });
+  const pkg = effectiveRequirementPackage(r.node);
+  // FR-023 — a dependency's requirement, inherited or not, is the publisher's design for
+  // the same reason a library's is, and cannot switch coverage on either.
+  return !libPkgs.has(pkg) && !(imported?.(requirementFqn(pkg, r.path)) ?? false);
 }
 
 /** The key a collection predicate reads for a requirement: its effective package and its
@@ -628,6 +722,12 @@ export function scanRequirements(
     requireImplementers?: boolean;
     /** `verify.requirements.missing`. Default `warn`. */
     requirementsMissing?: VerifyRequirementsMissing;
+    /** `verify.requirements.levels`. Default `optional`. */
+    levels?: VerifyRequirementsLevels;
+    /** `verify.requirements.levelOne`. Undefined counts nothing. */
+    levelOne?: number | undefined;
+    /** `verify.requirements.answered`. Default none. */
+    answered?: readonly string[];
     /** Parsed JUnit XML test outcomes (`name -> outcome`). Undefined when no results file
      *  was supplied. */
     testResults?: ReadonlyMap<string, TestOutcome>;
@@ -650,6 +750,10 @@ export function scanRequirements(
   const addressed = collectAddressedRequirements(root).filter(
     (r) => inLedger === undefined || inLedger(requirementFqn(effectiveRequirementPackage(r.node), r.path)),
   );
+  const libPkgs = libraryPackages();
+  const projectOwned = new Set(
+    addressed.filter((r) => isProjectOwned(r, libPkgs, opts?.imported)).map((r) => r.node),
+  );
   const estateLinks = collectEstateTypedLinkCounts(root);
   const verificationByReq =
     opts?.testResults === undefined
@@ -658,9 +762,13 @@ export function scanRequirements(
   return {
     addressed,
     claimedObjects: claimedObjectKeys(root, addressed.map((r) => r.node)),
-    measureCoverage: opts?.measureCoverage ?? projectAuthoredRequirements(addressed, opts?.imported),
+    measureCoverage: opts?.measureCoverage ?? projectOwned.size > 0,
     requireImplementers: opts?.requireImplementers ?? false,
     requirementsMissing: opts?.requirementsMissing ?? "warn",
+    levels: opts?.levels ?? "optional",
+    levelOne: opts?.levelOne,
+    answered: opts?.answered ?? [],
+    projectOwned,
     estateLinks,
     requireVerified: opts?.requireVerified ?? false,
     untouchedStubs: opts?.untouchedStubs ?? new Set<string>(),
@@ -669,6 +777,47 @@ export function scanRequirements(
     ...(opts?.testResults !== undefined ? { testResults: opts.testResults } : {}),
     ...(opts?.coverable !== undefined ? { coverable: opts.coverable } : {}),
   };
+}
+
+/**
+ * Format one `Diagnostic` as a printed TEXT line. Named `formatDiagnostic`, not
+ * `fmt`: `fmt` is the commands' OUTPUT FORMAT parameter, and a shadow of it
+ * anywhere near this code is how a structured run quietly reverts to text.
+ * Shared by the requirement gate/lint, `meta gen`'s stop on it AND the overlay lint — every advisory or
+ * gate pass that speaks in `Diagnostic` prints it identically.
+ */
+export function formatDiagnostic(d: Diagnostic): string {
+  return `  ${d.code}${d.path !== undefined ? ` [${d.path}]` : ""}: ${d.message}`;
+}
+
+/** The options a project's settings decide, as every reader of them passes them on: `meta
+ *  verify`, `meta gen` and the explorer's ledger. One place, so a new setting reaches all three. */
+export function scanOptionsOf(settings: RequirementSettings): {
+  requirementsMissing: VerifyRequirementsMissing;
+  levels: VerifyRequirementsLevels;
+  levelOne: number | undefined;
+  answered: readonly string[];
+} {
+  return {
+    requirementsMissing: settings.requirementsMissing,
+    levels: settings.requirementsLevels,
+    levelOne: settings.requirementsLevelOne,
+    answered: settings.requirementsAnswered,
+  };
+}
+
+/** The `verify.requirements` settings the gate reads from a project's config. */
+export type RequirementSettings = Pick<
+  RulesSettings,
+  "requirementsMissing" | "requirementsLevels" | "requirementsLevelOne" | "requirementsAnswered"
+>;
+
+/** Has the project switched on any of `levels`, `levelOne` or `answered`? Then code generation
+ *  writes nothing while the requirement gate reports an error (ADR-0057 Amendment 3). */
+export function refusesBeforeGenerating(settings: RequirementSettings): boolean {
+  return settings.requirementsLevels === "required"
+    || settings.requirementsLevelOne !== undefined
+    || settings.requirementsAnswered.length > 0;
 }
 
 /**
@@ -790,6 +939,38 @@ export function checkRequirements(root: MetaData, scan: RequirementScan = scanRe
       });
     }
   }
+  // -- the two findings about the ledger as a whole ----------------------------
+  // Before the early return: a listed package that is not in the ledger is refused, and never
+  // read as "nothing to answer", above all when no requirement loaded at all.
+  for (const pkg of new Set(scan.answered)) {
+    if (addressed.some((r) => effectiveRequirementPackage(r.node) === pkg)) continue;
+    out.push({
+      severity: "error", code: ERR_REQUIREMENT_UNANSWERED,
+      message:
+        `verify.requirements.answered lists package '${pkg}', and this project's ledger holds no requirement ` +
+        `of it. Check the name and that the package is loaded; a dependency's package must also be named in ` +
+        `requirements.inherit.`,
+    });
+  }
+  if (scan.levelOne !== undefined) {
+    const levelOnes = addressed
+      .filter(({ node }) =>
+        scan.projectOwned.has(node) && node.subType === REQUIREMENT_SUBTYPE_FUNCTIONAL
+        && node.level() === REQUIREMENT_LEVEL_SOLUTION && node.status() !== REQUIREMENT_STATUS_RETIRED)
+      .map((r) => r.path)
+      .sort();
+    if (levelOnes.length > scan.levelOne) {
+      out.push({
+        severity: "error", code: ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE,
+        message:
+          `${levelOnes.length} functional requirements at level ${REQUIREMENT_LEVEL_SOLUTION}, and this project ` +
+          `declares ${scan.levelOne} (verify.requirements.levelOne): ${levelOnes.join(", ")}. Keep the one that ` +
+          `says what the application is for and move the others under it as level 2, or raise the number if ` +
+          `there really are more.`,
+      });
+    }
+  }
+
   if (addressed.length === 0) return out; // opt-in by declaration — no requirements, nothing more to say
 
   const formerNameHint = formerNameHints(root);
@@ -815,7 +996,7 @@ export function checkRequirements(root: MetaData, scan: RequirementScan = scanRe
         report({
           severity: "error", code: ERR_REQUIREMENT_BAD_LEVEL, path: reqPath,
           message: `level must be an integer ${REQUIREMENT_MIN_LEVEL}-${REQUIREMENT_MAX_LEVEL} (got ${String(level)}). ` +
-            `L1 solution, L2 segment (app/library), L3 service, L4 object, L5 member.` +
+            `L1 solution, L2 segment (app/library), L3 service, L4 what it does, L5 how it does it.` +
             (architectural ? ` On an architectural requirement the level is optional — omit it for a flat policy.` : ``),
         });
       }
@@ -833,12 +1014,26 @@ export function checkRequirements(root: MetaData, scan: RequirementScan = scanRe
       }
     }
 
+    // -- a place in the tree (verify.requirements.levels: required) -------------
+    if (scan.levels === "required" && scan.projectOwned.has(req)) {
+      for (const d of placeErrors(req)) report({ severity: "error", ...d, path: reqPath });
+    }
+
+    // -- an answer to every default (verify.requirements.answered) --------------
+    if (architectural && level !== undefined && level >= REQUIREMENT_LEVEL_SERVICE
+        && scan.answered.includes(effectiveRequirementPackage(req))) {
+      const message = unansweredMessage(req, scan.estateLinks);
+      if (message !== undefined) {
+        report({ severity: "error", code: ERR_REQUIREMENT_UNANSWERED, path: reqPath, message });
+      }
+    }
+
     // -- the link boundary ----------------------------------------------------
     if (refs.length > 0 && !req.mayReferenceModel()) {
       report({
         severity: "error", code: ERR_REQUIREMENT_LINK_ABOVE_FLOOR, path: reqPath,
-        message: `'implementedBy' is legal at L${REQUIREMENT_LINK_FLOOR_LEVEL} (object) and ` +
-          `L${REQUIREMENT_MAX_LEVEL} (member) only. L1-L3 are organisational and never reference ` +
+        message: `'implementedBy' is legal at L${REQUIREMENT_LINK_FLOOR_LEVEL} and ` +
+          `L${REQUIREMENT_MAX_LEVEL} only. L1-L3 are organisational and never reference ` +
           `the model — move the links to a nested L${REQUIREMENT_LINK_FLOOR_LEVEL} child.`,
       });
       continue;
@@ -852,33 +1047,6 @@ export function checkRequirements(root: MetaData, scan: RequirementScan = scanRe
       const referrerPkg = effectiveRequirementPackage(req);
       const node = resolveClaimTarget(root, owner, referrerPkg);
       const isObjectRef = path.length === 0;
-
-      // GRAIN, and it stays functional-only DELIBERATELY. On a functional
-      // requirement L4 and L5 MEAN "an object" and "a member" — that is what the
-      // allocation step allocates. On a levelled architectural one the upper
-      // tiers are a quality taxonomy and L4/L5 retain only their link-floor
-      // meaning, so a policy whose claim set legitimately mixes grains ("every
-      // money FIELD declares its currency", claimed alongside the entities that
-      // hold them) must not be forced to split by grain to say so. Extending
-      // this to architectural would be a new rule, not the missing half of an
-      // existing one — unlike the level checks above, which `@level` already
-      // promised.
-      if (!architectural && level === REQUIREMENT_LINK_FLOOR_LEVEL && !isObjectRef) {
-        report({
-          severity: "error", code: ERR_REQUIREMENT_L4_NOT_OBJECT, path: reqPath,
-          message: `L${REQUIREMENT_LINK_FLOOR_LEVEL} references an object; '${ref}' names a member. ` +
-            `Move it to a nested L${REQUIREMENT_LEVEL_MEMBER} child, or reference the object itself.`,
-        });
-        continue;
-      }
-      if (!architectural && level === REQUIREMENT_LEVEL_MEMBER && isObjectRef) {
-        report({
-          severity: "error", code: ERR_REQUIREMENT_L5_NOT_MEMBER, path: reqPath,
-          message: `L${REQUIREMENT_LEVEL_MEMBER} references a member (field, view or identity); ` +
-            `'${ref}' names an object. Move it to its L${REQUIREMENT_LINK_FLOOR_LEVEL} parent.`,
-        });
-        continue;
-      }
 
       const resolved = node !== undefined && (isObjectRef || resolveMember(node, path) !== undefined);
       if (!resolved) {
@@ -1051,7 +1219,7 @@ export function checkRequirements(root: MetaData, scan: RequirementScan = scanRe
   //
   // So a green run means "every entity is claimed by something", not "every node is
   // described". The stronger reading would be false.
-  //   ADOPTER-AUTHORED ONLY. FR-043 §5.4 — see `projectAuthoredRequirements`. A library's
+  //   ADOPTER-AUTHORED ONLY. FR-043 §5.4 — see `isProjectOwned`. A library's
   //   ledger is counted and checked, but it cannot volunteer you for coverage.
   for (const ent of measureCoverage ? coverableEntities(root, coverable) : []) {
     const key = ent.resolutionKey();

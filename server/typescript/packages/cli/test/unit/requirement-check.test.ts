@@ -33,8 +33,6 @@ import {
   ERR_REQUIREMENT_DANGLING_REF,
   ERR_REQUIREMENT_BAD_LEVEL,
   ERR_REQUIREMENT_LEVEL_NESTING,
-  ERR_REQUIREMENT_L4_NOT_OBJECT,
-  ERR_REQUIREMENT_L5_NOT_MEMBER,
   ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS,
   WARN_REQUIREMENT_OBJECT_UNCLAIMED,
   WARN_REQUIREMENT_LEDGER_EMPTY,
@@ -368,17 +366,17 @@ describe("requirement.* — the link boundary", () => {
     expect(codes(r.diags)).toContain(ERR_REQUIREMENT_LINK_ABOVE_FLOOR);
   });
 
-  test(`L${REQUIREMENT_LINK_FLOOR_LEVEL} references an object, not a member`, async () => {
+  test(`L${REQUIREMENT_LINK_FLOOR_LEVEL} may name a member as well as an object`, async () => {
     const r = await run(caps(COVER + `
           - requirement.functional:
-              name: WrongGrain
+              name: Referenced
               level: 4
               status: live
-              statement: "Wrong grain"
-              counterexample: "An object-grain entry naming a field"
+              statement: "An order carries a reference"
+              counterexample: "An order nobody can quote back"
               implementedBy: ["acme::shop::Order.reference"]
 `), OTHER);
-    expect(codes(r.diags)).toContain(ERR_REQUIREMENT_L4_NOT_OBJECT);
+    expect(r.diags).toEqual([]);
   });
 
   test(`L${REQUIREMENT_MAX_LEVEL} references a member and resolves it`, async () => {
@@ -394,17 +392,17 @@ describe("requirement.* — the link boundary", () => {
     expect(r.diags).toEqual([]);
   });
 
-  test(`L${REQUIREMENT_MAX_LEVEL} naming an object is an error`, async () => {
+  test(`L${REQUIREMENT_MAX_LEVEL} may name an object as well as a member`, async () => {
     const r = await run(caps(COVER + `
           - requirement.functional:
-              name: WrongGrain5
+              name: Recorded
               level: 5
               status: live
-              statement: "Wrong grain"
-              counterexample: "A member-grain entry naming an object"
+              statement: "An order is one row"
+              counterexample: "An order spread over two rows"
               implementedBy: ["acme::shop::Order"]
 `), OTHER);
-    expect(codes(r.diags)).toContain(ERR_REQUIREMENT_L5_NOT_MEMBER);
+    expect(r.diags).toEqual([]);
   });
 
   test("a dangling MEMBER on a live entry is caught", async () => {

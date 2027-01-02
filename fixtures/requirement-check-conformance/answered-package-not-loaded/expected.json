@@ -1,0 +1,15 @@
+{
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_UNANSWERED",
+      "message": "verify.requirements.answered lists package 'shared::requirements', and this project's ledger holds no requirement of it. Check the name and that the package is loaded; a dependency's package must also be named in requirements.inherit."
+    },
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_UNANSWERED",
+      "message": "verify.requirements.answered lists package 'shared::safety', and this project's ledger holds no requirement of it. Check the name and that the package is loaded; a dependency's package must also be named in requirements.inherit."
+    }
+  ],
+  "summary": null
+}

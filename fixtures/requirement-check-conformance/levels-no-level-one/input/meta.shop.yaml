@@ -1,0 +1,32 @@
+metadata:
+  package: acme::shop
+  children:
+    # Only the top entry is asked: Refunds has a parent and nests correctly.
+    - requirement.functional:
+        name: Returns
+        level: 3
+        status: planned
+        statement: A customer can send an order back.
+        counterexample: An order that cannot be returned.
+        children:
+          - requirement.functional:
+              name: Refunds
+              level: 4
+              status: planned
+              statement: A returned order is paid back.
+              counterexample: A returned order that stays paid.
+
+    - requirement.architectural:
+        name: Backups
+        level: 2
+        status: planned
+        statement: The shop can be restored from a backup.
+        counterexample: A backup that cannot be restored.
+
+    # Retired is refused too: it still has a place in the tree.
+    - requirement.functional:
+        name: Fax
+        level: 2
+        status: retired
+        statement: Customers could order by fax.
+        counterexample: A fax that was not read.

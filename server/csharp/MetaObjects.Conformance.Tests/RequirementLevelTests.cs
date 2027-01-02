@@ -64,7 +64,7 @@ public class RequirementLevelTests
 
         var diagnostic = Assert.Single(RequirementCheck.Check(root, scan), d => d.Code == RequirementCheck.ERR_REQUIREMENT_BAD_LEVEL);
         Assert.Equal(
-            $"level must be an integer 1-5 (got {authored}). L1 solution, L2 segment (app/library), L3 service, L4 object, L5 member.",
+            $"level must be an integer 1-5 (got {authored}). L1 solution, L2 segment (app/library), L3 service, L4 what it does, L5 how it does it.",
             diagnostic.Message);
     }
 
@@ -99,7 +99,7 @@ public class RequirementLevelTests
             var messages = RequirementCheck.Check(root, scan).Select(d => d.Message).ToList();
 
             Assert.Contains(
-                "level must be an integer 1-5 (got -1). L1 solution, L2 segment (app/library), L3 service, L4 object, L5 member.",
+                "level must be an integer 1-5 (got -1). L1 solution, L2 segment (app/library), L3 service, L4 what it does, L5 how it does it.",
                 messages);
             Assert.Contains(
                 "nested under \"Orders\" (level -1) but declares level -2. Nesting is the hierarchy — a child sits strictly below its parent.",

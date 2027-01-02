@@ -8,6 +8,12 @@ metadata:
           - field.string: { name: reference }
           - identity.primary: { name: pk, fields: [id] }
 
+    - object.entity:
+        name: Refund
+        children:
+          - field.uuid: { name: id }
+          - identity.primary: { name: pk, fields: [id] }
+
     - requirement.functional:
         name: Quotable
         level: 4
@@ -16,11 +22,11 @@ metadata:
         counterexample: An order nobody can quote back.
         implementedBy: [Order.reference]
 
-    # Order has no member named total. The grain error is reported and the dangling check is skipped.
+    # What it does can take two objects.
     - requirement.functional:
-        name: Totalled
+        name: Refunded
         level: 4
         status: live
-        statement: An order carries the total the customer pays.
-        counterexample: An order with no total.
-        implementedBy: [Order.total]
+        statement: A customer gets the money back for an order.
+        counterexample: A returned order that stays paid.
+        implementedBy: [Order, Refund]

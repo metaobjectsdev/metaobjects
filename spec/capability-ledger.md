@@ -94,9 +94,9 @@ where it can be resolved and checked.
 
 L1 is usually a single entry: for one solution in one repository it is the root and carries
 nothing else, and it earns its keep at enterprise scale where several solutions sit side by
-side. **L5 is optional** — a ledger may stop at L4 and link only at object grain. Splitting
-L4 from L5 exists so "this capability is about *this field*" does not have to masquerade as
-an object-level claim.
+side. **L5 is optional** — a ledger may stop at L4. L4 says what the software does and L5 how it does
+it, so an L5 sits directly under the L4 it explains. Both may name any part of the model, an
+object or a member of one.
 
 **Hierarchy is nesting.** A requirement contains its child requirements, so an L1 solution
 contains its L2 segments, which contain L3 services. There is no `id` and no `parent`

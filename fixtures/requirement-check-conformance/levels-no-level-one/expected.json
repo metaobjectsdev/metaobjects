@@ -1,0 +1,38 @@
+{
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_NO_LEVEL_ONE",
+      "path": "Returns",
+      "message": "is level 3 and has no parent. Nest it under the level 1 it belongs to."
+    },
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_NO_LEVEL_ONE",
+      "path": "Backups",
+      "message": "is level 2 and has no parent. Nest it under the level 1 it belongs to."
+    },
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_NO_LEVEL_ONE",
+      "path": "Fax",
+      "message": "is level 2 and has no parent. Nest it under the level 1 it belongs to."
+    }
+  ],
+  "summary": {
+    "total": 4,
+    "functional": 3,
+    "architectural": 1,
+    "byStatus": {
+      "planned": 3,
+      "retired": 1
+    },
+    "undecided": 2,
+    "deferredUntracked": 0,
+    "liveLinked": 0,
+    "verificationMeasured": false,
+    "untouchedStubs": 0,
+    "entitiesClaimed": 0,
+    "entitiesTotal": 0
+  }
+}

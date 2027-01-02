@@ -522,6 +522,11 @@ lint in its own section: names that are not addressable, prose slots holding one
 sentence twice, content written where no surface reads it. Warnings only — it can
 never fail the build. Opt out with --no-requirement-lint or META_NO_REQUIREMENT_LINT=1.
 The requirements GATE itself (dangling refs, link floor, levels) always runs.
+Three settings in .metaobjects/config.json make it refuse more: under
+verify.requirements, "levels": "required" (a requirement with no level, or no level 1
+above it), "levelOne": <number> (more functional level 1s than that) and "answered":
+[<package>] (a default of that package nobody answered). With any of them on, meta gen
+writes no file while the gate reports an error.
 One of its findings is a warning you can raise: a live functional requirement that
 nothing implements fails the build under --require-implementers or
 META_REQUIRE_IMPLEMENTERS=1. The diagnostic keeps its code; only its severity moves.

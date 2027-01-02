@@ -677,6 +677,9 @@ public sealed class NeutralConfig
         string unreachable = RulesSettings.Default.LifecycleUnreachable;
         string requirementsMissing = RulesSettings.Default.RequirementsMissing;
         string requirementsVerified = RulesSettings.Default.RequirementsVerified;
+        string requirementsLevels = RulesSettings.Default.RequirementsLevels;
+        long? requirementsLevelOne = RulesSettings.Default.RequirementsLevelOne;
+        IReadOnlyList<string> requirementsAnswered = RulesSettings.Default.RequirementsAnswered;
 
         static JsonElement.ObjectEnumerator Block(JsonElement owner, string name, string path)
         {
@@ -693,6 +696,33 @@ public sealed class NeutralConfig
                     $"{path}: \"{name}\" must be one of {string.Join(", ", allowed.Select(a => $"\"{a}\""))}",
                     ErrorCode.ERR_BAD_ATTR_VALUE);
             return raw;
+        }
+
+        // A whole number, 0 or more, however JSON spells it (1, 1.0). One beyond `long` is a count no
+        // ledger reaches, so it saturates.
+        static long LevelOne(JsonElement value, string path)
+        {
+            if (value.ValueKind == JsonValueKind.Number)
+            {
+                if (value.TryGetInt64(out var whole) && whole >= 0) return whole;
+                if (value.TryGetDouble(out var number) && number >= 0 && Math.Floor(number) == number)
+                    return number >= long.MaxValue ? long.MaxValue : (long)number;
+            }
+            throw new MetaModelException(
+                $"{path}: \"verify.requirements.levelOne\" must be a whole number, 0 or more, got {value.GetRawText()}",
+                ErrorCode.ERR_BAD_ATTR_VALUE);
+        }
+
+        static IReadOnlyList<string> Answered(JsonElement value, string path)
+        {
+            if (value.ValueKind != JsonValueKind.Array
+                || value.EnumerateArray().Any(p => p.ValueKind != JsonValueKind.String || p.GetString()!.Length == 0))
+            {
+                throw new MetaModelException(
+                    $"{path}: \"verify.requirements.answered\" must be a list of package names, got {value.GetRawText()}",
+                    ErrorCode.ERR_BAD_ATTR_VALUE);
+            }
+            return value.EnumerateArray().Select(p => p.GetString()!).ToList();
         }
 
         static MetaModelException Unknown(string path, string block, string key, string expected) =>
@@ -758,8 +788,18 @@ public sealed class NeutralConfig
                             case "verified":
                                 requirementsVerified = Choice(q.Value, "verify.requirements.verified", RulesSettings.RequirementsVerifiedValues, path);
                                 break;
+                            case "levels":
+                                requirementsLevels = Choice(q.Value, "verify.requirements.levels", RulesSettings.RequirementsLevelsValues, path);
+                                break;
+                            case "levelOne":
+                                requirementsLevelOne = LevelOne(q.Value, path);
+                                break;
+                            case "answered":
+                                requirementsAnswered = Answered(q.Value, path);
+                                break;
                             default:
-                                throw Unknown(path, "verify.requirements", q.Name, "\"missing\" and/or \"verified\"");
+                                throw Unknown(path, "verify.requirements", q.Name,
+                                    "\"missing\", \"verified\", \"levels\", \"levelOne\" and/or \"answered\"");
                         }
                     }
                     continue;
@@ -772,7 +812,12 @@ public sealed class NeutralConfig
                 }
             }
         }
-        return new RulesSettings(permissionNames, create, commands, unreachable, requirementsMissing, requirementsVerified);
+        return new RulesSettings(permissionNames, create, commands, unreachable, requirementsMissing, requirementsVerified)
+        {
+            RequirementsLevels = requirementsLevels,
+            RequirementsLevelOne = requirementsLevelOne,
+            RequirementsAnswered = requirementsAnswered,
+        };
     }
 
     /// The `wire` block (ADR-0019 Amendment 2): an unknown key, an unknown value, or a

@@ -33,8 +33,8 @@ use metaobjects::node::{NodeId, Tree};
 use metaobjects::providers::Provider;
 use metaobjects::renames_check::{RenamesCheckOptions, check_renames};
 use metaobjects::requirement_check::{
-    RequirementCheckResult, RequirementScanOptions, check_requirements, scan_requirements,
-    summarise_requirements,
+    RequirementCheckResult, RequirementDiagnostic, RequirementScanOptions, check_requirements,
+    scan_requirements, summarise_requirements,
 };
 use metaobjects::requirement_results::read_junit_results;
 use metaobjects::rules_check::{Diagnostic, RulesCheckResult, Severity, check_rules};
@@ -275,6 +275,9 @@ pub enum RunError {
     /// Existing files are not what a previous run left (hand-edited, or unrecorded), so
     /// they were left alone. The rest of the run completed, and no skip key was stored.
     Refused(Refusal),
+    /// The project switched on `verify.requirements.levels`, `levelOne` or `answered`, and the
+    /// requirement gate reports these errors (ADR-0057 Amendment 3). Nothing was written.
+    Requirements(Vec<RequirementDiagnostic>),
     /// The project's generator list (`metaobjects.config.json`) is wrong.
     GeneratorList(String),
     /// A file could not be read or written.
@@ -294,6 +297,15 @@ impl std::fmt::Display for RunError {
                 Ok(())
             }
             RunError::Generator(e) => write!(f, "{e}"),
+            RunError::Requirements(errors) => {
+                for (i, d) in errors.iter().enumerate() {
+                    if i > 0 {
+                        writeln!(f)?;
+                    }
+                    write!(f, "{d}")?;
+                }
+                Ok(())
+            }
             RunError::Refused(r) => {
                 if !r.edited.is_empty() {
                     write!(
@@ -1103,6 +1115,9 @@ fn provenance(generated_by: &str, source_node: Option<&str>) -> Value {
 pub fn run(opts: &RunOptions, generators: &[Box<dyn Generator>]) -> Result<RunReport, RunError> {
     let mut p = prepare(opts, generators)?;
     p.warnings.extend(port_gaps::word_warnings(&p.loaded));
+    // Before the skip (a run with nothing to render must not pass either) and with the stored
+    // key kept, so nothing on disk changes, records included.
+    refuse_requirement_errors(&p.loaded)?;
     let load_timings = p.loaded.result.timings.clone();
 
     // skip
@@ -1493,6 +1508,38 @@ pub fn verify_requirements(opts: &RunOptions) -> Result<RequirementCheckResult, 
     Ok(requirements_of(&loaded, opts))
 }
 
+/// Refuse a run while the requirement gate reports an error, in a project that switched on
+/// `verify.requirements.levels`, `levelOne` or `answered` (ADR-0057 Amendment 3). The WHOLE
+/// model is checked, whatever entities were named. Whether a live requirement's test has passed
+/// is `verify`'s question: no test can have run on code that is not generated yet.
+fn refuse_requirement_errors(loaded: &LoadedProject) -> Result<(), RunError> {
+    let collection = &loaded.collection;
+    let settings = &collection.config.rules;
+    if !settings.refuses_before_generating() {
+        return Ok(());
+    }
+    let (tree, root) = (&loaded.result.tree, loaded.result.root);
+    let scan = scan_requirements(
+        tree,
+        root,
+        &RequirementScanOptions {
+            in_ledger: Some(&|fqn| collection.in_ledger(fqn)),
+            imported: Some(&|fqn| collection.imported(fqn)),
+            ..RequirementScanOptions::of(settings)
+        },
+    );
+    let errors: Vec<RequirementDiagnostic> =
+        check_requirements(tree, root, &scan, Some(&|key| collection.in_scope(key)))
+            .into_iter()
+            .filter(|d| d.severity == Severity::Error)
+            .collect();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(RunError::Requirements(errors))
+    }
+}
+
 /// The requirement gate (ADR-0057 + Amendment 2) over a loaded project.
 fn requirements_of(loaded: &LoadedProject, opts: &RunOptions) -> RequirementCheckResult {
     let result = &loaded.result;
@@ -1519,13 +1566,12 @@ fn requirements_of(loaded: &LoadedProject, opts: &RunOptions) -> RequirementChec
         &result.tree,
         result.root,
         &RequirementScanOptions {
-            measure_coverage: None,
             require_implementers: opts.require_implementers,
-            requirements_missing: collection.config.rules.requirements_missing,
             test_results: test_results.as_ref(),
             require_verified,
             in_ledger: Some(&in_ledger),
             imported: Some(&imported),
+            ..RequirementScanOptions::of(&collection.config.rules)
         },
     );
     let summary = summarise_requirements(&result.tree, result.root, &scan, Some(&in_scope));

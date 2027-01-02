@@ -1,0 +1,31 @@
+{
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_NO_LEVEL",
+      "path": "Keys",
+      "message": "has no level. This project sets verify.requirements.levels to \"required\": nest it under the quality it belongs to and give it a level below its parent."
+    },
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_NO_LEVEL",
+      "path": "Security.Passwords",
+      "message": "has no level. This project sets verify.requirements.levels to \"required\": nest it under the quality it belongs to and give it a level below its parent."
+    }
+  ],
+  "summary": {
+    "total": 3,
+    "functional": 0,
+    "architectural": 3,
+    "byStatus": {
+      "planned": 3
+    },
+    "undecided": 2,
+    "deferredUntracked": 0,
+    "liveLinked": 0,
+    "verificationMeasured": false,
+    "untouchedStubs": 0,
+    "entitiesClaimed": 0,
+    "entitiesTotal": 0
+  }
+}

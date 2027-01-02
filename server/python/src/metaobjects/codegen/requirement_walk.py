@@ -51,7 +51,7 @@ class RequirementView:
 
     #: ``functional`` or ``architectural`` — the check-polarity axis.
     sub_type: str
-    #: 1 solution, 2 segment, 3 service, 4 object, 5 member. ``None`` on an unlevelled
+    #: 1 solution, 2 segment, 3 service, 4 what it does, 5 how it does it. ``None`` on an unlevelled
     #: architectural requirement (the flat policy form): absent is not a number.
     level: int | None
     status: str | None

@@ -1,0 +1,44 @@
+metadata:
+  package: acme::shop
+  children:
+    # What the three levels-* cases refuse, in one model.
+    - requirement.architectural:
+        name: Keys
+        status: planned
+        statement: Every key is a uuid.
+        counterexample: A key that counts up.
+
+    - requirement.functional:
+        name: Returns
+        level: 3
+        status: planned
+        statement: A customer can send an order back.
+        counterexample: An order that cannot be returned.
+
+    - requirement.functional:
+        name: Shop
+        level: 1
+        status: planned
+        statement: Customers buy from the shop.
+        counterexample: A customer cannot place an order.
+        children:
+          - requirement.functional:
+              name: Sales
+              level: 2
+              status: planned
+              statement: The shop takes orders and keeps them.
+              counterexample: An order is lost after it is placed.
+              children:
+                - requirement.functional:
+                    name: Orders
+                    level: 3
+                    status: planned
+                    statement: Every order can be found again.
+                    counterexample: An order cannot be looked up.
+                    children:
+                      - requirement.functional:
+                          name: ByReference
+                          level: 5
+                          status: planned
+                          statement: The reference is unique.
+                          counterexample: Two orders with one reference.

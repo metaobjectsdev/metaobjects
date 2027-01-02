@@ -40,6 +40,13 @@ export type VerifyRequirementsMissing = (typeof VERIFY_REQUIREMENTS_MISSING)[num
 export const VERIFY_REQUIREMENTS_VERIFIED = ["warn", "required"] as const;
 export type VerifyRequirementsVerified = (typeof VERIFY_REQUIREMENTS_VERIFIED)[number];
 
+/** `verify.requirements.levels`: whether every requirement of the project's own needs a place in
+ *  the tree. `optional` (default) asks nothing new; `required` refuses a requirement with no
+ *  level, a tree that does not start at level 1, and a functional level 5 with no level 4
+ *  directly above it. */
+export const VERIFY_REQUIREMENTS_LEVELS = ["optional", "required"] as const;
+export type VerifyRequirementsLevels = (typeof VERIFY_REQUIREMENTS_LEVELS)[number];
+
 /** The resolved settings, every absent key at its default. */
 export interface RulesSettings {
   readonly permissionNames: RulesPermissionNames;
@@ -48,6 +55,13 @@ export interface RulesSettings {
   readonly lifecycleUnreachable: VerifyLifecycleUnreachable;
   readonly requirementsMissing: VerifyRequirementsMissing;
   readonly requirementsVerified: VerifyRequirementsVerified;
+  readonly requirementsLevels: VerifyRequirementsLevels;
+  /** `verify.requirements.levelOne`: how many functional level 1 requirements the project has of
+   *  its own. `undefined` (default) counts nothing. */
+  readonly requirementsLevelOne: number | undefined;
+  /** `verify.requirements.answered`: the packages whose non-functional requirements at level 3
+   *  or deeper each need an answer. Empty (default) asks nothing. */
+  readonly requirementsAnswered: readonly string[];
 }
 
 export const DEFAULT_RULES_SETTINGS: RulesSettings = {
@@ -57,6 +71,9 @@ export const DEFAULT_RULES_SETTINGS: RulesSettings = {
   lifecycleUnreachable: "warn",
   requirementsMissing: "warn",
   requirementsVerified: "warn",
+  requirementsLevels: "optional",
+  requirementsLevelOne: undefined,
+  requirementsAnswered: [],
 };
 
 /** The `rules` and `verify` config blocks as written; every key optional. */
@@ -73,6 +90,9 @@ export interface RulesConfigBlocks {
     readonly requirements?: {
       readonly missing?: VerifyRequirementsMissing | undefined;
       readonly verified?: VerifyRequirementsVerified | undefined;
+      readonly levels?: VerifyRequirementsLevels | undefined;
+      readonly levelOne?: number | undefined;
+      readonly answered?: readonly string[] | undefined;
     } | undefined;
   } | undefined;
 }
@@ -96,5 +116,8 @@ export function rulesSettingsOf(cfg: RulesConfigBlocks): RulesSettings {
     lifecycleUnreachable: cfg.verify?.lifecycle?.unreachable ?? DEFAULT_RULES_SETTINGS.lifecycleUnreachable,
     requirementsMissing: cfg.verify?.requirements?.missing ?? DEFAULT_RULES_SETTINGS.requirementsMissing,
     requirementsVerified: cfg.verify?.requirements?.verified ?? DEFAULT_RULES_SETTINGS.requirementsVerified,
+    requirementsLevels: cfg.verify?.requirements?.levels ?? DEFAULT_RULES_SETTINGS.requirementsLevels,
+    requirementsLevelOne: cfg.verify?.requirements?.levelOne,
+    requirementsAnswered: cfg.verify?.requirements?.answered ?? DEFAULT_RULES_SETTINGS.requirementsAnswered,
   };
 }

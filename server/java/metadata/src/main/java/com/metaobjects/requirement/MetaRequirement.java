@@ -68,7 +68,7 @@ public abstract class MetaRequirement extends MetaData {
     // Attrs
     // ------------------------------------------------------------------
 
-    /** 1 solution · 2 segment (application/library) · 3 service · 4 object · 5 member. */
+    /** 1 solution · 2 segment (application/library) · 3 service · 4 what it does · 5 how it does it. */
     public static final String ATTR_LEVEL = "level";
 
     /** Lifecycle state — a closed enum ({@link #STATUSES}). */
@@ -224,7 +224,7 @@ public abstract class MetaRequirement extends MetaData {
     }
 
     /**
-     * 1 solution · 2 segment · 3 service · 4 object · 5 member. An architectural
+     * 1 solution · 2 segment · 3 service · 4 what it does · 5 how it does it. An architectural
      * requirement carries it OPTIONALLY: absent means a flat, object-independent policy,
      * present opts the node into a levelled tree (a quality taxonomy, for example).
      *

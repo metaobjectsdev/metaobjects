@@ -29,7 +29,7 @@ public class RequirementCheckConformanceTests
     /// string "true", would otherwise run the case without the strict switch and pin the wrong
     /// severity.
     /// </summary>
-    private static readonly string[] OptionKeys = ["libraries", "providers", "requireImplementers", "results", "requireVerified", "verify"];
+    private static readonly string[] OptionKeys = ["libraries", "providers", "requireImplementers", "results", "requireVerified", "imported", "verify"];
 
     /// <summary>A case whose <c>input/</c> must be, file for file and byte for byte, another case's.</summary>
     private static readonly Dictionary<string, string> SameInputAs = new()
@@ -37,6 +37,7 @@ public class RequirementCheckConformanceTests
         ["require-implementers"] = "nothing-implements-subtree",
         ["results-require-verified"] = "results-failed-skipped-missing",
         ["results-verified-config-required"] = "results-failed-skipped-missing",
+        ["level-one-exact"] = "level-one-too-many",
     };
 
     private sealed class EstateNode(TypeId typeId, string name) : MetaData(typeId, name);
@@ -181,22 +182,19 @@ public class RequirementCheckConformanceTests
 
     public static IEnumerable<object[]> Fixtures() => Cases().Select(n => new object[] { n });
 
-    private const string Options_Default_Missing = "warn";
-    private const string Options_Default_Verified = "warn";
-
     private sealed record Options(
         string[] Libraries,
         string[] Providers,
         bool RequireImplementers,
         string[] Results,
         bool RequireVerified,
-        string RequirementsMissing = Options_Default_Missing,
-        string RequirementsVerified = Options_Default_Verified);
+        string[] Imported,
+        RulesSettings Rules);
 
     private static Options ReadOptions(string caseDir)
     {
         var file = Path.Combine(caseDir, "options.json");
-        if (!File.Exists(file)) return new Options([], [], false, [], false);
+        if (!File.Exists(file)) return new Options([], [], false, [], false, [], RulesSettings.Default);
 
         using var doc = JsonDocument.Parse(File.ReadAllText(file));
         Assert.Equal(JsonValueKind.Object, doc.RootElement.ValueKind);
@@ -230,6 +228,15 @@ public class RequirementCheckConformanceTests
             results = res.EnumerateArray().Select(x => x.GetString()!).ToArray();
         }
 
+        var imported = Array.Empty<string>();
+        if (doc.RootElement.TryGetProperty("imported", out var imp))
+        {
+            Assert.True(
+                imp.ValueKind == JsonValueKind.Array && imp.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String),
+                $"{file}: 'imported' must be an array of strings");
+            imported = imp.EnumerateArray().Select(x => x.GetString()!).ToArray();
+        }
+
         var require = false;
         if (doc.RootElement.TryGetProperty("requireImplementers", out var req))
         {
@@ -250,8 +257,7 @@ public class RequirementCheckConformanceTests
 
         // `verify` is the config block exactly as a project writes it, run through the port's OWN config
         // reader, so a key that reader does not know fails the case instead of being ignored.
-        var missing = Options_Default_Missing;
-        var verified = Options_Default_Verified;
+        var rules = RulesSettings.Default;
         if (doc.RootElement.TryGetProperty("verify", out var verify))
         {
             var cfg = Directory.CreateTempSubdirectory("mo-req-verify-opt-").FullName;
@@ -260,16 +266,14 @@ public class RequirementCheckConformanceTests
                 Directory.CreateDirectory(Path.Combine(cfg, ".metaobjects"));
                 File.WriteAllText(Path.Combine(cfg, ".metaobjects", "config.json"),
                     "{ \"schema_version\": 1, \"verify\": " + verify.GetRawText() + " }");
-                var rules = NeutralConfig.Read(cfg)!.Rules;
-                missing = rules.RequirementsMissing;
-                verified = rules.RequirementsVerified;
+                rules = NeutralConfig.Read(cfg)!.Rules;
             }
             finally
             {
                 Directory.Delete(cfg, recursive: true);
             }
         }
-        return new Options(libraries, providers, require, results, requireVerified, missing, verified);
+        return new Options(libraries, providers, require, results, requireVerified, imported, rules);
     }
 
     private static Dictionary<string, string> InputFiles(string name) =>
@@ -462,15 +466,18 @@ public class RequirementCheckConformanceTests
             : MetaDataLoader.FromDirectory(inputDir, registry, options.Libraries, strict: true);
         Assert.Empty(load.Errors.Select(e => e.Code + ": " + e.Message));
 
-        // No scope predicate and no forced coverage answer: both are the port's defaults.
+        // No forced coverage answer: the port's default. `imported` names the packages a dependency owns,
+        // and the project inherits their requirements, so they are in its ledger and not its own.
+        if (options.Imported.Length > 0)
+            load.Root.ImportScope = ImportScope.ForImportedPackages(options.Imported, requirementsInherit: options.Imported.Select(p => p + "::**"));
         var testResults = options.Results.Length > 0
             ? RequirementResults.ReadJUnitResults(options.Results, caseDir)
             : null;
-        var requireVerified = options.RequireVerified || options.RequirementsVerified == "required";
+        var requireVerified = options.RequireVerified || options.Rules.RequirementsVerified == "required";
         var scan = RequirementCheck.Scan(
             load.Root,
+            options.Rules,
             requireImplementers: options.RequireImplementers,
-            requirementsMissing: options.RequirementsMissing,
             testResults: testResults,
             requireVerified: requireVerified);
 

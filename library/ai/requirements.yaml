@@ -9,11 +9,10 @@
 # declares the ENVELOPE and the adopter declares the typed VO columns. Recording that seam
 # in the ledger is where an agent meets it, before adding a fourth trace column.
 #
-# HIERARCHY IS NESTING, and the L4/L5 split is grain. An L4 names the OBJECT it is about;
-# the fields that carry it hang off it as an L5 child. Writing the fields at L4 is
-# ERR_REQUIREMENT_L4_NOT_OBJECT, and writing the concerns as SIBLINGS of the L2 leaves the
-# L2 claiming nothing — both of which this file did until the standalone verify gate
-# existed (`cli/test/shipped-library-verify.test.ts`).
+# HIERARCHY IS NESTING. An L4 says WHAT the library does, and an L5 under it says HOW. Here
+# the L4 names the object and the L5 the fields that carry it; that is this file's own choice,
+# not a rule. Writing the concerns as SIBLINGS of the L2 leaves the L2 claiming nothing, which
+# the standalone verify gate reports (`cli/test/shipped-library-verify.test.ts`).
 metadata:
   package: metaobjects::ai
   children:

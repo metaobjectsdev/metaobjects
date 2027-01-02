@@ -505,6 +505,8 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
         MetaDataLoader loader = createLoader(projectClassLoader);
         warnAboutMissingFeatures( loader, projectClassLoader );
 
+        refuseBeforeGenerating( loader );
+
         // ADR-0064: the metadata is loaded (the model key is made of it), and nothing has
         // rendered yet: decide from the model and the generator identity whether this run can
         // change anything.
@@ -547,6 +549,11 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
 
     // ---------------------------------------------------------------------------------
     // ADR-0064: skip the whole run when none of its inputs changed
+
+    /** Called with the loaded model before anything is decided, rendered or written. A goal that
+     *  must not generate from this model throws here, so nothing on disk changes, records included. */
+    protected void refuseBeforeGenerating( MetaDataLoader loader ) throws MojoFailureException {
+    }
 
     /** Whether this goal skips a run whose fingerprint matches the stored one. */
     protected boolean skipsWhenUnchanged() {
