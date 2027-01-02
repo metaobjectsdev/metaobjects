@@ -60,7 +60,7 @@ chooses what is set up for it:
 |---|---|
 | `product` | For a `resource.rdb`: `postgres`, a database in the PostgreSQL cluster already on the host, or `sqlite`, a file. Any other product is listed as unexpressed, to set up by hand. A `resource.volume` is a directory and takes none: one that states a product is refused |
 | `name` | Physical database or SQLite file name in this environment, overriding the default from `names.json` |
-| `provision` | `"create"` (default) or `"existing"`. When `"existing"`, this pack creates no directory, `provision.sh`, `backup.sh` or backup timer and skips pre-migration dumps, while still wiring the app's physical name and `app.env` connection variables |
+| `provision` | `"create"` (default) or `"existing"`. When `"existing"`, this pack creates no directory, `provision.sh`, `backup.sh` or backup timer and skips pre-migration backups, while still wiring the app's physical name and `app.env` connection variables |
 | `hostPath` | For a volume with `"provision": "existing"`: the absolute path of the directory that is already there. Needed once an app uses the volume |
 | `mountPath` | For a volume an image uses: its path in the container, `/mnt/<volume>` unless set. A command runs on the host's own files, so there it has no effect |
 | `version` | For `postgres`: below 16 the database is unexpressed, since its provisioning script grants `WITH INHERIT, SET` |
@@ -474,8 +474,8 @@ which may serve other apps' databases; the shared cluster is the case it is buil
 - **An app reaches the database on `127.0.0.1`, at the cluster's port.** Those two values are written in
   its units, so `app.env` holds only the password. The cluster's `pg_hba.conf` has to accept a password
   login from there; configuring the cluster is left to whoever runs it.
-- **The database is dumped before each migration.** A deployment of an app that migrates it runs the
-  database's `backup.sh` first, a `pg_dump -Fc` of that database alone. If the dump fails, nothing is
+- **A PostgreSQL database is dumped before each migration.** A deployment of an app that migrates it runs the
+  database's `backup.sh` first, a `pg_dump -Fc` of that database alone. (A SQLite file is covered in the next item.) If the dump fails, nothing is
   migrated. The README says how to restore with `pg_restore`.
 - **A SQLite file or a volume gets a directory and a backup timer.** `provision.sh` creates `data/`
   (owned by `user` on system units) and `backups/`, installs the timer and starts it. A SQLite file is
@@ -524,7 +524,7 @@ runs a PostgreSQL 18 cluster on a tmpfs that already serves another app's databa
 `provision.sh` scripts add the estate's database to it, and a SQLite file and a volume beside the
 apps, each run twice. The second run changes nothing, and the other database is not touched. The app then
 writes and reads its database as its own role, with a password only `app.env` holds, and every
-migration is dumped first. The
+migration is preceded by a backup. The
 container gets no privilege and no mount from the machine; it needs Docker's
 `writable-cgroups` option (Docker 28 or later). Three things are not run there: `DynamicUser=` and
 `ReadOnlyPaths=`, which need a privilege the container is not given (the test's reader is refused by the files' owner), and a real image, for which a script stands in for Docker.

@@ -569,7 +569,7 @@ bash $D/web/control.sh status
   included. You choose that password; `provision.sh` gives it to the database.
 - **Later deployments** need `deploy.sh` alone. `bash $D/web/deploy.sh <commit or tag>` deploys that one.
 - **Tables**: name the command that makes them as the app's `migrate` in the settings
-  (`"apps": { "acme::shop::Shop.web": { "migrate": "sh migrate.sh" } }`). `deploy.sh` then dumps the database and runs it
+  (`"apps": { "acme::shop::Shop.web": { "migrate": "sh migrate.sh" } }`). `deploy.sh` then backs up the database and runs it
   before each new release starts. `beforeMigrate` and `afterMigrate` name [scripts of your own](../../packs/systemd/README.md#scripts-around-the-database-change)
   to run around it.
 - **A failed health check goes back by itself** to the release that ran before, and `deploy.sh` exits 1. The database is
@@ -615,7 +615,7 @@ it [stop instead](../../packs/systemd/README.md#undo-looks-at-the-database) when
 
 1. **Add first, remove later.** Add a column or a table in one release. Rename or drop the old one only in a later
    release, once you will not go back past the one that stopped using it. The older release then still works.
-2. **Back up before a migration that renames or drops something.** On systemd, `deploy.sh` dumps the database first when
+2. **Back up before a migration that renames or drops something.** On systemd, `deploy.sh` backs up the database first when
    it runs the app's `migrate`. On Compose, the generated `README.md` has the command.
 3. **If the older release cannot use the changed table**, its health page may still answer 200 while other pages fail, so
    look at the app itself. The safest way out is a fixed newer release. The other is to stop the app, put the backup back
