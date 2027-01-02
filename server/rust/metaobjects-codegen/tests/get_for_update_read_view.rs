@@ -8,7 +8,9 @@ mod common;
 
 use std::process::Command;
 
-use common::{Scratch, assert_builds, assert_formatted, assert_pinned, generate_all, generated_workspace};
+use common::{
+    Scratch, assert_builds, assert_formatted, assert_pinned, generate_all, generated_workspace,
+};
 use metaobjects_codegen::generator_list::GENERATOR_LIST_FILE;
 
 const MODEL: &str = r#"{
