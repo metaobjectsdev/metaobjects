@@ -333,12 +333,34 @@ public final class EjectSupport {
     }
 
     /**
+     * Top-level {@code @Deprecated(..., forRemoval = true)} on a retiring stock generator class,
+     * and the {@code @deprecated} Javadoc tag block directly above it. An ejected copy belongs to
+     * its project and is not scheduled for removal, so eject drops both.
+     */
+    private static final Pattern STOCK_DEPRECATED_JAVADOC = Pattern.compile(
+            "(?m)(?:^\\s*\\*\\s*\\R)?^\\s*\\*\\s*@deprecated\\b[\\s\\S]*?(?=^\\s*\\*/\\s*\\R@Deprecated\\([^)]*forRemoval\\s*=\\s*true[^)]*\\))");
+    private static final Pattern STOCK_DEPRECATED_ANNOTATION = Pattern.compile(
+            "(?m)^@Deprecated\\([^)]*forRemoval\\s*=\\s*true[^)]*\\)\\s*\\R");
+
+    /**
+     * Remove a retiring stock generator's top-level {@code @Deprecated(..., forRemoval = true)}
+     * annotation and its matching {@code @deprecated} Javadoc block. Non-deprecated generators
+     * and member-level annotations are left unchanged.
+     */
+    public static String stripStockDeprecation(String source) {
+        String out = STOCK_DEPRECATED_JAVADOC.matcher(source).replaceFirst("");
+        return STOCK_DEPRECATED_ANNOTATION.matcher(out).replaceFirst("");
+    }
+
+    /**
      * The owned copy of {@code reference}, the source of one of {@code entry}'s
-     * {@link Entry#sources()}: its package renamed to {@code ownedPackage}, and its imports
-     * of the classes copied with it pointed at those copies.
+     * {@link Entry#sources()}: its package renamed to {@code ownedPackage}, its imports
+     * of the classes copied with it pointed at those copies, and any stock-removal deprecation
+     * notice stripped because the owned copy belongs to its project.
      */
     public static String ownedSource(Entry entry, String reference, String ownedPackage) {
-        return rewriteCopiedImports(rewritePackage(reference, ownedPackage), entry.sources(), ownedPackage);
+        return stripStockDeprecation(
+                rewriteCopiedImports(rewritePackage(reference, ownedPackage), entry.sources(), ownedPackage));
     }
 
     // ------------------------------------------------------------------------------------
@@ -512,7 +534,7 @@ public final class EjectSupport {
      *  not drift. */
     private static List<String> normalizedLines(String source) {
         List<String> out = new ArrayList<>();
-        for (String line : source.split("\n", -1)) {
+        for (String line : stripStockDeprecation(source).split("\n", -1)) {
             String t = line.strip();
             if (t.isEmpty()) continue;
             if (PACKAGE_LINE.matcher(t).matches()) continue;

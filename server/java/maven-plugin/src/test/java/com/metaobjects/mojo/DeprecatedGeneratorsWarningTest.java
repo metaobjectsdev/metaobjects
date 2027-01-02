@@ -252,6 +252,17 @@ public class DeprecatedGeneratorsWarningTest {
             sources = s.filter(p -> p.toString().endsWith(".java")).map(Path::toFile).collect(Collectors.toList());
         }
         assertFalse(sources.isEmpty());
+        for (String simpleName : List.of("PlantUMLGenerator", "MetaDataHtmlDocumentationGenerator",
+                "MetaDataAIDocumentationGenerator")) {
+            Path ejectedFile = ejectProject.resolve("codegen/src/main/java/com/acme/codegen/" + simpleName + ".java");
+            String ejectedSource = Files.readString(ejectedFile, StandardCharsets.UTF_8);
+            assertFalse(simpleName + " ejected copy must not carry @Deprecated: " + ejectedSource,
+                    ejectedSource.contains("@Deprecated"));
+            assertFalse(simpleName + " ejected copy must not carry @deprecated Javadoc: " + ejectedSource,
+                    ejectedSource.contains("@deprecated"));
+            assertFalse(simpleName + " ejected copy must not say scheduled for removal in Maven 8.5.0",
+                    ejectedSource.contains("scheduled for removal in Maven 8.5.0"));
+        }
         Path classes = tmp.newFolder("ejected-classes").toPath();
         JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
