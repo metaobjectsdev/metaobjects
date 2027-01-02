@@ -594,7 +594,7 @@ public static class CheckConstraints
 
     private static string Literal(string s) => "'" + s.Replace("'", "''") + "'";
 
-    private static bool IsNumber(object v) => v is sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal;
+    private static bool IsNumber(object v) => v is sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal or System.Numerics.BigInteger;
 
     private static string Number(object v) => v switch
     {

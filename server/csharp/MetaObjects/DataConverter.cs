@@ -5,11 +5,12 @@
 // AttrValue contract (locked):
 //   C# stores attr values as object? constrained at runtime to exactly:
 //     - string
-//     - long   (all integers; never int)
+//     - long   (integers that fit 64 bits; never int)
+//     - BigInteger (wider whole numbers, from untyped and object-valued attrs)
 //     - double (non-integer numbers)
 //     - bool
 //     - IReadOnlyList<string>
-//   This single-path number model keeps the canonical serializer correct.
+//   This number model keeps the canonical serializer correct.
 //   Callers that receive object? MUST test type before use; casting to int
 //   or float is forbidden.
 
@@ -175,7 +176,7 @@ public static class DataConverter
     /// <summary>
     /// Recursively convert a JSON object element to
     /// <see cref="IReadOnlyDictionary{string, object?}"/>, with values
-    /// converted to the same attr-safe types (string, long, double, bool,
+    /// converted to the same attr-safe types (string, long, BigInteger, double, bool,
     /// IReadOnlyList&lt;string&gt;, or nested dict).
     /// </summary>
     internal static IReadOnlyDictionary<string, object?> JsonElementToAttrObject(JsonElement obj)

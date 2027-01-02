@@ -1468,6 +1468,7 @@ public class EntityGenerator : IGenerator
 
         static string InvariantNumber(object v)
         {
+            if (v is System.Numerics.BigInteger big) v = (double)big;
             if (v is not double d) return Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "0";
             var t = d.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
             return t.Contains('.') || t.Contains('E') ? t : t + ".0";
@@ -1493,7 +1494,7 @@ public class EntityGenerator : IGenerator
             {
                 switch (kind)
                 {
-                    case CrossKind.Numeric when lit is long or int or double:
+                    case CrossKind.Numeric when lit is long or int or double or System.Numerics.BigInteger:
                         return (numTarget.Length > 0 ? $"(({numTarget}){InvariantNumber(lit)})" : InvariantNumber(lit), false);
                     case CrossKind.Str or CrossKind.Enum when lit is string s:
                         return (CsLiteral(s), false);
@@ -1562,7 +1563,7 @@ public class EntityGenerator : IGenerator
                                     if (lf.SubType is FIELD_SUBTYPE_DECIMAL) numTarget = "decimal";
                                     else if (lf.SubType is FIELD_SUBTYPE_DOUBLE or FIELD_SUBTYPE_FLOAT && numTarget != "decimal") numTarget = "double";
                                 }
-                                else if (ln.GetValueOrDefault("value") is double && numTarget.Length == 0) numTarget = "double";
+                                else if (ln.GetValueOrDefault("value") is double or System.Numerics.BigInteger && numTarget.Length == 0) numTarget = "double";
                             }
                             break;
                         case CrossKind.Str or CrossKind.Enum:

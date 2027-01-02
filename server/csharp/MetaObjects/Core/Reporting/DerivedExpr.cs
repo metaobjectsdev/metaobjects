@@ -52,7 +52,7 @@ public static class DerivedExpr
 
     private static bool IsFiniteNumber(object? v) => v switch
     {
-        int or long or short or decimal => true,
+        int or long or short or decimal or System.Numerics.BigInteger => true,
         double d => double.IsFinite(d),
         float f => float.IsFinite(f),
         _ => false,

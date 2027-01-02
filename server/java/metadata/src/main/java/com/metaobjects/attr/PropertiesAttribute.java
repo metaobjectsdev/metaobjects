@@ -135,7 +135,7 @@ public class PropertiesAttribute extends MetaAttribute<Map<String, Object>> {
         return out;
     }
 
-    private static Object jsonElementToJava(JsonElement el) {
+    static Object jsonElementToJava(JsonElement el) {
         if (el == null || el.isJsonNull()) {
             return null;
         }
