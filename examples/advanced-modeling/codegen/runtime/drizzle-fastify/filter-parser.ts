@@ -85,6 +85,7 @@ export function parseFilterParams(opts: ParseFilterOpts): ParseFilterResult {
     hasColumn: (name) => col(name) !== undefined,
     jsonNames: opts.jsonNames,
     enumValuesOf: (name) => columnEnumValues(col(name)),
+    dialect: opts.dialect,
     ...(opts.maxNesting !== undefined ? { maxNesting: opts.maxNesting } : {}),
     ...(opts.maxInListSize !== undefined ? { maxInListSize: opts.maxInListSize } : {}),
   });

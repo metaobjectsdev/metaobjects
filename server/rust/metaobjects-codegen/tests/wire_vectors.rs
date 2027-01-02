@@ -296,3 +296,41 @@ fn floats_serialize_with_their_own_digits_across_shapes() {
     );
     assert_eq!(serde_json::from_value::<Patch>(patch_val).unwrap(), patch);
 }
+
+#[test]
+fn float_f64_and_decimal_from_f32_use_shortest_digits() {
+    use metaobjects_codegen::emitted::wire::float_f64;
+
+    assert_eq!(float_f64(0.7_f32), 0.7_f64);
+    assert_eq!(float_f64(0.3_f32), 0.3_f64);
+    assert_eq!(float_f64(0.0_f32), 0.0_f64);
+    assert_eq!(float_f64(-0.0_f32), 0.0_f64);
+    assert_eq!(float_f64(1e-20_f32), 1e-20_f64);
+    assert!(float_f64(f32::NAN).is_nan());
+    assert_eq!(float_f64(f32::INFINITY), f64::INFINITY);
+    assert_eq!(float_f64(f32::NEG_INFINITY), f64::NEG_INFINITY);
+
+    assert_eq!(
+        Decimal::from_f32(0.7_f32),
+        Some(Decimal::parse("0.7").unwrap())
+    );
+    assert_eq!(
+        Decimal::from_f32(0.3_f32),
+        Some(Decimal::parse("0.3").unwrap())
+    );
+    assert_eq!(
+        Decimal::from_f32(0.0_f32),
+        Some(Decimal::parse("0").unwrap())
+    );
+    assert_eq!(
+        Decimal::from_f32(-0.0_f32),
+        Some(Decimal::parse("0").unwrap())
+    );
+    assert_eq!(
+        Decimal::from_f32(1e-20_f32),
+        Some(Decimal::parse("1e-20").unwrap())
+    );
+    assert_eq!(Decimal::from_f32(f32::NAN), None);
+    assert_eq!(Decimal::from_f32(f32::INFINITY), None);
+    assert_eq!(Decimal::from_f32(f32::NEG_INFINITY), None);
+}

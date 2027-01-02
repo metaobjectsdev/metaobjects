@@ -112,6 +112,9 @@ export interface ParseListQueryOpts {
   /** The enum members of a field whose rule carries none (an allowlist generated before
    *  `enumValues` existed: the Drizzle column's own members). */
   readonly enumValuesOf?: (name: string) => readonly string[] | undefined;
+  /** Database dialect, when known: MySQL `TIME` cannot hold a UTC offset, so a `field.time`
+   *  filter refuses an offset on MySQL (matching generated write checks). */
+  readonly dialect?: SqlDialect | undefined;
   readonly maxNesting?: number;
   readonly maxInListSize?: number;
 }
@@ -414,13 +417,13 @@ function operandOf(value: unknown, rule: FilterFieldRule, field: string, op: str
     throw invalidValue(field, op, s, `one of: ${members.join(", ")}`, { allowed: [...members] });
   }
   if (rule.format !== undefined) {
-    if (!matchesFormat(rule.format, s)) {
+    if (!matchesFormat(rule.format, s, opts.dialect)) {
       // `filter[dueAt][lt]=2026-10-06T00:00:00+00:00` sent unencoded arrives with a space
       // where the `+` was; the answer names the fix.
       const hint = rule.format === FIELD_SUBTYPE_TIMESTAMP && looksLikeUnencodedPlusOffset(s) ? { hint: PLUS_OFFSET_HINT } : {};
       throw invalidValue(field, op, s, FORMAT_EXPECTED[rule.format], hint);
     }
-  } else if (rule.subType === "datetime" && !matchesAnyTemporal(s)) {
+  } else if (rule.subType === "datetime" && !matchesAnyTemporal(s, opts.dialect)) {
     throw invalidValue(field, op, s, ANY_TEMPORAL_EXPECTED);
   }
   if (rule.format === FIELD_SUBTYPE_DECIMAL) return canonicalDecimal(s) as string;

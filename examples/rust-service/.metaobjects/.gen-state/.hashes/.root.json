@@ -14,7 +14,7 @@
   "generated/meta_support/src/lib.rs": "48397b06b5a48dbf43fcbd0294931c8351b9c94727bc7ebcd623feef3701f4c0",
   "generated/meta_support/src/pattern.rs": "0af639d4fe2c9a355aff93924a7098a3c328382724cc98639002dea73c267d4c",
   "generated/meta_support/src/validation.rs": "593e2d366a41bdc6a8f2ff5208f9834693371d132c1b9f4851b81b70973efd97",
-  "generated/meta_support/src/wire.rs": "6fac85c1b816cca61ed05be6ac23890a3ce692d3b2998ccef1b92f8d4ab1606d",
+  "generated/meta_support/src/wire.rs": "0efa90b722d27fa1edb683de3641b98f8365484a0e49a2a3d059071fdbd4bf0c",
   "generated/tasks/Cargo.toml": "5d6eada3ccbbb971449345ed065efce177dd1e55073edd0bfbbc41d2e8b1c54a",
   "generated/tasks/rustfmt.toml": "a39741a789bf73773b1a51c47541e53f3009d7c100c3f12d3e6bf6249c8e886d",
   "generated/tasks/src/lib.rs": "82371bd28282482cf1c67b19962c35907d201e8cdfc7ce284b4d6dcde711d89f",
