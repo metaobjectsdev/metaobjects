@@ -1,8 +1,8 @@
 // `"loadKeys": true`: what the tree holds for an app that loads its own keys. load-keys-live.test.ts
 // runs it on a host, and pack-config's own tests run the start script itself.
 import { expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ERR_SYSTEMD_SETTING, SystemdError, systemdTree, type SystemdTreeOptions } from "../src/index.js";
@@ -167,3 +167,198 @@ test("a process with no check counts as up only after the store had its time to 
   expect(file(infisical, "beacon-01/api/host.sh")).toContain('[ "$steady" -lt 15 ]');
   expect(file(infisical, "unexpressed.md")).toContain("stays up for 15 seconds");
 });
+
+const RUNS_USER_HOST = spawnSync("flock", ["--version"]).status === 0 && process.getuid?.() !== 0;
+
+test.if(RUNS_USER_HOST)("a health command wait loads keys once across several checks, passes the keys, keeps the per-check limit, and leaks no value", async () => {
+  const secretPass = "made-up-db-password-secret";
+  const clientSecret = "made-up-client-secret";
+  const accessToken = "made-up-access-token";
+  const stats = { logins: 0, asked: [] as string[], loginDelayMs: 0 };
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(req) {
+      const url = new URL(req.url);
+      if (url.pathname === "/api/v1/auth/universal-auth/login") {
+        stats.logins++;
+        await Bun.sleep(stats.loginDelayMs);
+        const body = (await req.json()) as { clientId: string; clientSecret: string };
+        if (body.clientId !== "buoy" || body.clientSecret !== clientSecret) return Response.json({ message: "no" }, { status: 401 });
+        return Response.json({ accessToken });
+      }
+      if (req.headers.get("authorization") !== `Bearer ${accessToken}`) return Response.json({ message: "no" }, { status: 401 });
+      const key = decodeURIComponent(url.pathname.replace("/api/v3/secrets/raw/", ""));
+      stats.asked.push(key);
+      if (key === "BEACON_API_DB_PASSWORD") return Response.json({ secret: { secretKey: key, secretValue: secretPass } });
+      return Response.json({ message: "Secret not found." }, { status: 404 });
+    },
+  });
+  const scratch = mkdtempSync(join(process.env["DEV_SCRATCH"] ?? tmpdir(), "pack-systemd-health-wait-"));
+  try {
+    const withHealth = YAML.replace(
+      "                    healthPath: /health\n                    healthTimeoutSeconds: 10\n",
+      "                    healthCommand:\n                      - python3\n                      - check.py\n                    healthTimeoutSeconds: 15\n",
+    ).replace(
+      '                - runtime.process:\n                    name: worker\n                    command: exec python3 -u dist/worker.py "100%" "$DB_USERNAME"\n                    restart: onFailure\n                    pausable: true\n',
+      "",
+    );
+    expect(withHealth).toContain("healthCommand:");
+    expect(withHealth).not.toContain("healthPath: /health");
+    const files = await tree({ product: "infisical", project: "beacon", env: "dev", url: `http://127.0.0.1:${server.port}` }, () => {}, undefined, withHealth);
+    const prefix = "deploy/host/development/beacon/workstation/api/";
+    const hostSh = files.get(`${prefix}host.sh`)!;
+    const loadKeysSh = files.get(`${prefix}release/load-keys.sh`)!;
+    const unitText = files.get(`${prefix}release/units/beacon-development-api.service`)!;
+    const healthText = files.get(`${prefix}release/health`)!;
+
+    // Also confirm shellcheck passes on the generated host.sh (with and without loadCredentials holding a login).
+    if (has("shellcheck") || LIVE) {
+      const scFile = join(scratch, "host-check.sh");
+      writeFileSync(scFile, hostSh);
+      const sc = spawnSync("shellcheck", ["--shell=bash", "--severity=style", scFile], { encoding: "utf8" });
+      expect(sc.stdout).toBe("");
+      expect(sc.status).toBe(0);
+      const handedFiles = await tree(
+        { product: "infisical", project: "beacon", env: "dev", url: `http://127.0.0.1:${server.port}` },
+        (s) => {
+          (s.environments.Production.apps[API] as Record<string, unknown>)["loadCredentials"] = "KEYS_VAULT_CLIENT_SECRET:/etc/beacon/login";
+        },
+        undefined,
+        withHealth,
+      );
+      const scHanded = join(scratch, "host-handed.sh");
+      writeFileSync(scHanded, handedFiles.get("deploy/host/production/beacon/beacon-01/api/host.sh")!);
+      const sc2 = spawnSync("shellcheck", ["--shell=bash", "--severity=style", scHanded], { encoding: "utf8" });
+      expect(sc2.stdout).toBe("");
+      expect(sc2.status).toBe(0);
+    }
+
+    const name = "beacon-development-api";
+    const appDir = join(scratch, "apps", name);
+    const binDir = join(scratch, "bin");
+    const cmdLog = join(scratch, "cmd.log");
+    const countFile = join(scratch, "attempts");
+    mkdirSync(binDir, { recursive: true });
+    mkdirSync(join(appDir, "releases"), { recursive: true });
+    writeFileSync(join(appDir, "app.env"), `KEYS_VAULT_CLIENT_ID=buoy\nKEYS_VAULT_CLIENT_SECRET=${clientSecret}\n`, { mode: 0o600 });
+    chmodSync(join(appDir, "app.env"), 0o600);
+    writeFileSync(countFile, "0");
+
+    // Stub systemctl, journalctl, sleep (fast), and systemd-run (parses --property and execs command).
+    writeFileSync(join(binDir, "systemctl"), `#!/usr/bin/env bash
+case "$*" in
+  *MainPID*) echo 42 ;;
+  *is-active*) exit 0 ;;
+  *) exit 0 ;;
+esac
+`, { mode: 0o755 });
+    writeFileSync(join(binDir, "journalctl"), "#!/usr/bin/env bash\n", { mode: 0o755 });
+    writeFileSync(join(binDir, "sleep"), "#!/usr/bin/env bash\n/bin/sleep 0.05\n", { mode: 0o755 });
+    writeFileSync(join(binDir, "systemd-run"), `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\\n' "$*" >> ${JSON.stringify(cmdLog)}
+workdir=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --) shift; break ;;
+    --property=WorkingDirectory=*) workdir="\${1#--property=WorkingDirectory=}" ;;
+    --property=EnvironmentFile=*)
+      f="\${1#--property=EnvironmentFile=}"
+      f="\${f#-}"
+      if [ -f "$f" ]; then
+        set -a
+        # shellcheck disable=SC1090
+        source "$f"
+        set +a
+      fi ;;
+    --property=Environment=*)
+      kv="\${1#--property=Environment=}"
+      kv="\${kv#\\"}"
+      kv="\${kv%\\"}"
+      export "$kv" ;;
+  esac
+  shift
+done
+[ -z "$workdir" ] || cd "$workdir"
+args=()
+for a in "$@"; do args+=("\${a//\\$\\$/\\$}"); done
+exec "\${args[@]}"
+`, { mode: 0o755 });
+
+    const stage = (sha: string, checkPy: string, customHealth?: string) => {
+      const incoming = join(appDir, "releases", `.incoming-${sha}`);
+      const rel = join(incoming, ".release");
+      mkdirSync(join(rel, "units"), { recursive: true });
+      writeFileSync(join(rel, "load-keys.sh"), loadKeysSh);
+      writeFileSync(join(rel, "units", `${name}.service`), unitText);
+      writeFileSync(join(rel, "health"), customHealth ?? healthText);
+      writeFileSync(join(rel, "release.env"), `RELEASE_VERSION=${sha}\n`);
+      writeFileSync(join(incoming, "check.py"), checkPy);
+      return incoming;
+    };
+
+    const runHost = (args: readonly string[]): Promise<{ code: number | null; out: string }> =>
+      new Promise((resolve) => {
+        const child = spawn("bash", [join(scratch, "host.sh"), ...args], {
+          env: { PATH: `${binDir}:${process.env["PATH"] ?? ""}`, HOME: scratch, XDG_RUNTIME_DIR: scratch, ATTEMPTS_FILE: countFile },
+        });
+        let out = "";
+        child.stdout.on("data", (d) => (out += d));
+        child.stderr.on("data", (d) => (out += d));
+        child.on("close", (code) => resolve({ code, out }));
+      });
+
+    writeFileSync(join(scratch, "host.sh"), hostSh);
+    const incoming = stage("one", `import os, sys
+assert os.environ.get("DB_PASSWORD") == ${JSON.stringify(secretPass)}, "missing DB_PASSWORD"
+assert not any(k.startswith(("KEYS_", "mo_")) for k in os.environ), "leaked internal vars"
+p = os.environ["ATTEMPTS_FILE"]
+n = int(open(p).read().strip()) + 1
+open(p, "w").write(str(n))
+sys.exit(0 if n >= 4 else 1)
+`);
+
+    const res = await runHost(["activate", "one", incoming]);
+    expect({ code: res.code, out: res.out }).toMatchObject({ code: 0 });
+    expect(Number(readFileSync(countFile, "utf8").trim())).toBe(4);
+    expect(stats.logins).toBe(1);
+    expect(stats.asked).toEqual(["BEACON_API_DB_PASSWORD"]);
+
+    // No secret value appeared in output or recorded command lines.
+    const seen = res.out + readFileSync(cmdLog, "utf8");
+    for (const secret of [secretPass, clientSecret, accessToken]) expect(seen).not.toContain(secret);
+
+    // Per-check 5-second limit still holds: a hanging health command is cut off around 5s, not 30s,
+    // with 1 login for the failing wait and 1 for the automatic rollback to release one.
+    stats.logins = 0;
+    stats.asked.length = 0;
+    const hanging = stage("hang", "import time; time.sleep(30)\n", `${name}.service 3 cmd 'python3' 'check.py'\n`);
+    const began = Date.now();
+    const hung = await runHost(["activate", "hang", hanging]);
+    const elapsedMs = Date.now() - began;
+    expect(hung.code).toBe(1);
+    expect(hung.out).toContain("was not healthy within 3 seconds (health command failed)");
+    expect(hung.out).toContain("rolling back to one");
+    expect(elapsedMs).toBeLessThan(12_000);
+    expect(stats.logins).toBe(2);
+
+    // Fast-failing store login fails cleanly with the health timeout message (no unbound-variable crash).
+    writeFileSync(join(appDir, "app.env"), "KEYS_VAULT_CLIENT_ID=buoy\nKEYS_VAULT_CLIENT_SECRET=wrong\n", { mode: 0o600 });
+    chmodSync(join(appDir, "app.env"), 0o600);
+    const badLogin = stage("badlogin", "import sys; sys.exit(0)\n", `${name}.service 1 cmd 'python3' 'check.py'\n`);
+    const refused = await runHost(["activate", "badlogin", badLogin]);
+    expect(refused.code).toBe(1);
+    expect(refused.out).toContain("was not healthy within 1 seconds (health command failed)");
+
+    // A store slower than the health timeout still gets the keys to one check.
+    writeFileSync(join(appDir, "app.env"), `KEYS_VAULT_CLIENT_ID=buoy\nKEYS_VAULT_CLIENT_SECRET=${clientSecret}\n`, { mode: 0o600 });
+    stats.loginDelayMs = 3_000;
+    const slow = stage("slow", "import sys; sys.exit(0)\n", `${name}.service 1 cmd 'python3' 'check.py'\n`);
+    const waited = await runHost(["activate", "slow", slow]);
+    expect({ code: waited.code, out: waited.out }).toMatchObject({ code: 0 });
+  } finally {
+    server.stop(true);
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}, 60_000);

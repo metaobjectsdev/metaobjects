@@ -4,6 +4,14 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [Unreleased]
 
+- **Fixed: a `@healthCommand` wait with `loadKeys` loads keys once per wait** instead of logging in and fetching every key on each
+  one-second check. Each check keeps its 5-second limit, receives the loaded keys in its environment, and writes no secret to a file,
+  log or command line.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **Fixed: an app with no `migrate` setting gets no migration wording** in its generated `README.md`, `deploy.sh`, `rollback.sh`, and
+  `host.sh`. Apps with a `migrate` setting keep all migration steps and rollback notes unchanged.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
 - **Fixed: `deploy.sh` copies `release/` aside before running `BUILD_COMMAND`.** A build command that tidies the exported source folder (for example removing `deploy/`) no longer removes `release/` before `deploy.sh` copies it into `.release`.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 

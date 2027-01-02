@@ -11,6 +11,7 @@ import type { MetaReferenceIdentity } from "../identity/meta-identity.js";
 import { refTarget } from "../../naming-refs.js";
 import { IDENTITY_REFERENCE_ATTR_REFERENCES } from "../identity/identity-constants.js";
 import { collectionNameOf } from "../../naming.js";
+import { entityLineage } from "../transition/lifecycle.js";
 
 export interface ReferenceLookup {
   /** The entity whose identity.reference points at `other`. */
@@ -23,9 +24,9 @@ export interface ReferenceLookup {
 
 /**
  * Every identity.reference on `a` or `b` whose @references targets the other
- * side, `a` walked first. Comparison is package-insensitive: `@references` may
- * be a bare entity name ("User") or a fully-qualified one ("pkg::User"); both
- * match `other.name`.
+ * side, `a` walked first. Only when neither side has one: each holder's references
+ * onto the nearest `extends` ancestor of the other side that it does target.
+ * Comparison binds by resolved target identity (ADR-0059 R7), never by short name.
  *
  * #368: an entity may legally declare more than one identity.reference onto
  * the same target (e.g. Match.homeTeamRef and Match.awayTeamRef both -> Team).
@@ -38,16 +39,22 @@ export function findReferencesBetween(
   a: MetaObject,
   b: MetaObject,
 ): ReferenceLookup[] {
-  const found: ReferenceLookup[] = [];
+  const exact: ReferenceLookup[] = [];
+  const inherited: ReferenceLookup[] = [];
   for (const [holder, other] of [[a, b], [b, a]] as const) {
-    for (const ref of holder.referenceIdentities()) {
+    // ADR-0039: an extending entity may share its base's rows, so a reference targeting
+    // an ancestor in `other`'s lineage can join to `other`; the caller checks the table.
+    for (const level of entityLineage(other)) {
       // ADR-0059 R7: compare the bound target, never a short name.
-      if (refTarget(ref, IDENTITY_REFERENCE_ATTR_REFERENCES) === other) {
-        found.push({ holder, other, referenceIdentity: ref });
-      }
+      const refs = holder
+        .referenceIdentities()
+        .filter((ref) => refTarget(ref, IDENTITY_REFERENCE_ATTR_REFERENCES) === level);
+      if (refs.length === 0) continue;
+      (level === other ? exact : inherited).push(...refs.map((referenceIdentity) => ({ holder, other, referenceIdentity })));
+      break;
     }
   }
-  return found;
+  return exact.length > 0 ? exact : inherited;
 }
 
 /**

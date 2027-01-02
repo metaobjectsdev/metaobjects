@@ -601,3 +601,37 @@ test("write: job-units still refuses an invalid schedule or time zone", async ()
   expect(e.code).toBe(ERR_SYSTEMD_SCHEDULE);
   expect(e.message).toContain('app.job Beacon.tidy: @timeZone "Mars/Base"');
 });
+
+test("an app without a migrate setting has no migration wording in its generated files, while one with migrate keeps it", async () => {
+  const files = await tree(YAML, SETTINGS);
+  for (const app of ["tidy", "reindex"]) {
+    const appFiles = files.filter((f) => f.path.includes(`/beacon-01/${app}/`));
+    expect(appFiles.length).toBeGreaterThan(0);
+    for (const f of appFiles) {
+      expect(f.content, `${f.path} should not mention migration`).not.toMatch(/migrat/i);
+      expect(f.content, `${f.path} should not include migration rollback note`).not.toContain("When the newer release changed a table");
+      expect(f.content, `${f.path} should not include ROLLBACK_NOTE`).not.toContain("ROLLBACK_NOTE");
+      expect(f.content, `${f.path} should not include BACKUPS`).not.toContain("BACKUPS=");
+      expect(f.content, `${f.path} should not include NEEDS_MIGRATE_ENV`).not.toContain("NEEDS_MIGRATE_ENV");
+    }
+  }
+
+  // A service with no migrate setting also gets no migration wording.
+  const noMigrateSettings = edit(SETTINGS, '"migrate": "python3 dist/migrate.py", ', "");
+  const noMigrateFiles = await tree(YAML, noMigrateSettings);
+  for (const f of noMigrateFiles.filter((x) => x.path.includes("/beacon-01/api/"))) {
+    expect(f.content, `${f.path} should not mention migration`).not.toMatch(/migrat/i);
+    expect(f.content).not.toContain("When the newer release changed a table");
+  }
+
+  // An app with migrate keeps its migration steps and rollback guidance.
+  const apiReadme = files.find((f) => f.path.endsWith("/beacon-01/api/README.md"))!.content;
+  expect(apiReadme).toContain("Migrates:");
+  expect(apiReadme).toContain("### When the newer release changed a table");
+  const apiDeploy = files.find((f) => f.path.endsWith("/beacon-01/api/deploy.sh"))!.content;
+  expect(apiDeploy).toContain("migrates, swaps");
+  expect(apiDeploy).toContain("migrating and restarting it");
+  const apiHost = files.find((f) => f.path.endsWith("/beacon-01/api/host.sh"))!.content;
+  expect(apiHost).toContain("ROLLBACK_NOTE=");
+  expect(apiHost).toContain("BACKUPS=(");
+});

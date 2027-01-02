@@ -84,12 +84,15 @@ type Filter =
   | { field: null }                               // IS NULL
   | { field: [v1, v2] }                           // IN (...)
   | { field: { $eq | $ne | $gt | $gte | $lt | $lte | $like | $ilike | $in | $isNull: ... } }
-  | { $and: [...] }                               // explicit AND
-  | { $or: [...] };                               // explicit OR
+  | { $and: [...] }                               // explicit AND (may combine with sibling fields)
+  | { $or: [...] };                               // explicit OR (may combine with sibling fields)
 ```
 
-`$ilike` is a case-insensitive LIKE; it is not a wire operator (the REST `like` stays
-case-sensitive). Nested operators are not yet shipped.
+Multiple operators on one field (for example `{ age: { $gte: 5, $lte: 10 } }`) and
+`$and` / `$or` alongside sibling field keys (`{ $or: [...], status: "open" }`) are all
+ANDed together; an unrecognized operator key is refused with `MetadataError`. `$ilike` is
+a case-insensitive LIKE; it is not a wire operator (the REST `like` stays case-sensitive).
+Nested field-path operators are not yet shipped.
 
 ## What is core here, and what `meta eject` hands you
 
