@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { mkdtempSync, rmSync, existsSync, readFileSync, readdirSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import ts from "typescript";
 
 /** The minimal persistable entity both `meta gen` probes below author into a freshly
@@ -206,6 +206,28 @@ describe("init() — happy path", () => {
     const config = JSON.parse(readFileSync(join(cwd, ".metaobjects", "config.json"), "utf8"));
     expect(config.migrate).toEqual({ foreignKeyIndexes: true });
     expect(config.verify).toEqual({ handEdits: "fail", requirements: { levels: "required" } });
+  });
+
+  test("written .metaobjects/config.json matches the shared fixtures/init-config.json contract", async () => {
+    let dir = import.meta.dirname;
+    while (!existsSync(join(dir, "fixtures", "init-config.json"))) {
+      const parent = dirname(dir);
+      if (parent === dir) throw new Error("Could not locate fixtures/init-config.json");
+      dir = parent;
+    }
+    const spec = JSON.parse(readFileSync(join(dir, "fixtures", "init-config.json"), "utf8")) as {
+      shared: Record<string, unknown>;
+      portSpecific?: Record<string, { extra?: Record<string, unknown> }>;
+    };
+    const extra = spec.portSpecific?.typescript?.extra ?? {};
+    for (const key of Object.keys(extra)) {
+      expect(Object.prototype.hasOwnProperty.call(spec.shared, key)).toBe(false);
+    }
+    const expected = { ...spec.shared, ...extra };
+
+    await init({ cwd });
+    const actual = JSON.parse(readFileSync(join(cwd, ".metaobjects", "config.json"), "utf8"));
+    expect(actual).toEqual(expected);
   });
 
   test("a new project passes its own requirement settings as scaffolded", async () => {

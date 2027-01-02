@@ -1641,14 +1641,18 @@ def _init_neutral_config() -> str:
     """The port-neutral ``.metaobjects/config.json`` a new project starts with: the same
     new-project settings TypeScript ``meta init`` writes. ``migrate.foreignKeyIndexes`` on (read by
     the TypeScript ``meta migrate`` that owns the schema), ``verify.handEdits`` "fail" (this port's
-    ``verify --codegen`` already fails on a hand edit), a page size on every generated list route,
-    ``api.unknownFields`` spelled out at its default so the choice is visible, and
+    ``verify --codegen`` already fails on a hand edit), ``verify.requirements.levels`` "required"
+    (so every requirement of the project's own declares its level), a page size on every generated
+    list route, ``api.unknownFields`` spelled out at its default so the choice is visible, and
     ``api.guard: "required"`` so generated routes start guarded (ADR-0066 Amendment 1). Never
     written over an existing file, so an upgraded project gains none of them."""
     body = {
         "schema_version": 1,
         "migrate": {"foreignKeyIndexes": True},
-        "verify": {"handEdits": "fail"},
+        "verify": {
+            "handEdits": "fail",
+            "requirements": {"levels": "required"},
+        },
         "api": {
             API_KEY_PAGINATION: {
                 PAGINATION_KEY_DEFAULT_LIMIT: INIT_DEFAULT_LIMIT,

@@ -1,0 +1,48 @@
+{
+  "$comment": "The .metaobjects/config.json settings every port's init command writes for a new project. Each language's init test merges `shared` with its own `portSpecific.<port>.extra` (when present) and compares the parsed JSON object for exact deep equality against what its init wrote. Any setting added to one port without the others — or left out by one port — fails the test.",
+  "shared": {
+    "schema_version": 1,
+    "migrate": {
+      "foreignKeyIndexes": true
+    },
+    "verify": {
+      "handEdits": "fail",
+      "requirements": {
+        "levels": "required"
+      }
+    },
+    "api": {
+      "pagination": {
+        "defaultLimit": 50,
+        "maxLimit": 1000
+      },
+      "unknownFields": "reject",
+      "guard": "required"
+    }
+  },
+  "portSpecific": {
+    "typescript": {
+      "$reason": "TypeScript `meta init` writes its ConfigSchema defaults explicitly so every top-level key is visible on disk.",
+      "extra": {
+        "pending_in_git": true,
+        "confidence_thresholds": {
+          "pending_promote": 0.8,
+          "drift_warn": 0.7
+        },
+        "sources": [],
+        "dependencies": [],
+        "libraries": [],
+        "extract": {}
+      }
+    },
+    "csharp": {
+      "$reason": "C# has no separate metaobjects.config.* file, so its package layout and namespace opt-ins live under `csharp` in .metaobjects/config.json.",
+      "extra": {
+        "csharp": {
+          "outputLayout": "package",
+          "packageNamespaces": true
+        }
+      }
+    }
+  }
+}

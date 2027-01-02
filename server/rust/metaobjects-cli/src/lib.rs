@@ -1202,7 +1202,7 @@ fn init_files(transport: bool) -> [(&'static str, String); 4] {
     [
         (
             ".metaobjects/config.json",
-            "{\n  \"schema_version\": 1,\n  \"migrate\": {\n    \"foreignKeyIndexes\": true\n  },\n  \"verify\": {\n    \"handEdits\": \"fail\"\n  },\n  \"api\": {\n    \"guard\": \"required\",\n    \"pagination\": {\n      \"defaultLimit\": 50,\n      \"maxLimit\": 1000\n    },\n    \"unknownFields\": \"reject\"\n  }\n}\n".to_string(),
+            "{\n  \"schema_version\": 1,\n  \"migrate\": {\n    \"foreignKeyIndexes\": true\n  },\n  \"verify\": {\n    \"handEdits\": \"fail\",\n    \"requirements\": {\n      \"levels\": \"required\"\n    }\n  },\n  \"api\": {\n    \"guard\": \"required\",\n    \"pagination\": {\n      \"defaultLimit\": 50,\n      \"maxLimit\": 1000\n    },\n    \"unknownFields\": \"reject\"\n  }\n}\n".to_string(),
         ),
         (
             ".metaobjects/.gitignore",

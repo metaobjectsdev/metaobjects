@@ -21,10 +21,10 @@ import java.util.List;
  *
  * <p>It writes the port-neutral {@code .metaobjects/config.json} (the same new-project settings
  * {@code meta init} and {@code metaobjects init} write: a page size on every generated list route,
- * {@code api.unknownFields: reject}, {@code api.guard: required}, {@code verify.handEdits: fail}
- * and {@code migrate.foreignKeyIndexes: true}) and an empty, loadable {@code metaobjects/meta.app.json}
- * to author into. It never overwrites a file it finds: it says it kept it, so re-running it on a
- * project that has them changes nothing.</p>
+ * {@code api.unknownFields: reject}, {@code api.guard: required}, {@code verify.handEdits: fail},
+ * {@code verify.requirements.levels: required} and {@code migrate.foreignKeyIndexes: true}) and an
+ * empty, loadable {@code metaobjects/meta.app.json} to author into. It never overwrites a file it
+ * finds: it says it kept it, so re-running it on a project that has them changes nothing.</p>
  *
  * <p>The generator list of a Maven project is the {@code <generators>} element of the plugin in the
  * pom, which is the project's own file; this goal never edits it. It prints the plugin entry to add
@@ -54,7 +54,10 @@ public class InitMojo extends AbstractMojo {
         "{\n"
         + "  \"schema_version\": 1,\n"
         + "  \"migrate\": {\n    \"foreignKeyIndexes\": true\n  },\n"
-        + "  \"verify\": {\n    \"handEdits\": \"fail\"\n  },\n"
+        + "  \"verify\": {\n"
+        + "    \"handEdits\": \"fail\",\n"
+        + "    \"requirements\": {\n      \"levels\": \"required\"\n    }\n"
+        + "  },\n"
         + "  \"api\": {\n"
         + "    \"pagination\": {\n      \"defaultLimit\": " + DEFAULT_LIMIT + ",\n      \"maxLimit\": " + MAX_LIMIT + "\n    },\n"
         + "    \"unknownFields\": \"reject\",\n"
