@@ -942,6 +942,18 @@ function primaryKeyColumn(entity: MetaObject, ctx: ExtractContext): string | und
 }
 
 /**
+ * Whether step 0 of a path written against `head` should resolve against `base` instead:
+ * only when `base` extends `head` AND stores its rows in a different table from `head`
+ * (its own table, or `head` is abstract). When `base` shares `head`'s table, step 0 keeps
+ * the meaning written on `head` so inherited fields agree across views on that table.
+ */
+function stepZeroFromBase(head: MetaObject, base: MetaObject | undefined): boolean {
+  if (base === undefined || base === head || !entityLineage(base).includes(head)) return false;
+  const headTable = storedTableOf(head);
+  return headTable === undefined || storedTableOf(base) !== headTable;
+}
+
+/**
  * Walk a `@via` dotted path to its terminal (related) entity through `resolvePathStep`,
  * so any/all and whole-object collect always agree with `walkViaPath` on every step while
  * still naming the target entity when a relationship hop lacks an `identity.reference`.
@@ -957,14 +969,13 @@ function viaTerminalEntity(
   if (!rawEntity) return undefined;
   const head = resolveEntityRef(root, rawEntity, referrerPkg);
   if (!head) return undefined;
+  const useBaseAtZero = stepZeroFromBase(head, base);
   let currentObj = head;
-  if (base !== undefined && entityLineage(base).includes(currentObj)) {
-    currentObj = base;
-  }
   for (let i = 0; i < segments.length - 1; i++) {
     const relName = segments[i + 1]!;
-    const step = resolvePathStep(currentObj, relName, root, false)
-      ?? (i === 0 && currentObj !== head ? resolvePathStep(head, relName, root, false) : undefined);
+    const step = i === 0 && useBaseAtZero
+      ? (resolvePathStep(base!, relName, root, false) ?? resolvePathStep(head, relName, root, false))
+      : resolvePathStep(currentObj, relName, root, false);
     if (!step) return undefined;
     currentObj = step.target;
   }
@@ -1450,28 +1461,32 @@ export function walkViaPath(
   // package can't win — the passthrough @from lookups key on the same FQN (#244).
   const head = resolveEntityRef(root, rawEntity, referrerPkg);
   if (!head) return [];
+  // Step 0 keeps the meaning written on `head` when `options.base` shares `head`'s table;
+  // it resolves on `options.base` only when `options.base` has its own table (or `head` is abstract).
+  const extendsHead = options?.base !== undefined && entityLineage(options.base).includes(head);
+  const useBaseAtZero = stepZeroFromBase(head, options?.base);
+  const step0RowEntity = extendsHead ? options.base! : head;
   let currentObj = head;
-  // When a view reads from `options.base` and an inherited origin's `@via` starts at an
-  // ancestor of `base`, hop 0 joins against `base`'s real table, never the ancestor's.
-  if (options?.base !== undefined && entityLineage(options.base).includes(currentObj)) {
-    currentObj = options.base;
-  }
 
   const path: Path = [];
-  for (const relName of relSegments) {
-    // An inherited reverse hop names a reference onto the head, which the base does not match.
-    const step = resolvePathStep(currentObj, relName, root)
-      ?? (path.length === 0 && currentObj !== head ? resolvePathStep(head, relName, root) : undefined);
+  for (let i = 0; i < relSegments.length; i++) {
+    const relName = relSegments[i]!;
+    // When `base` has its own table, try `base` first and fall back to `head` so an inherited
+    // reverse hop targeting `head` reaches `assertJoinsReferencedTable` and is refused by name.
+    const step = i === 0 && useBaseAtZero
+      ? (resolvePathStep(options!.base!, relName, root) ?? resolvePathStep(head, relName, root))
+      : resolvePathStep(currentObj, relName, root);
     if (!step?.reference) break;
     const { target, cardinality, reference, referenceHolder } = step;
 
     const fkField = reference.fields[0];
     if (!fkField) break;
 
+    const rowEntity = i === 0 ? step0RowEntity : currentObj;
     // FK lives on the holder; PK on the entity it references. Resolve both to
     // physical columns now so the ON clause is naming-strategy correct.
-    const fkHolder = referenceHolder === "source" ? currentObj : target;
-    const pkHolder = referenceHolder === "source" ? target : currentObj;
+    const fkHolder = referenceHolder === "source" ? rowEntity : target;
+    const pkHolder = referenceHolder === "source" ? target : rowEntity;
 
     // rc.19 R62 (review item 9): every generated view join is LEFT OUTER. #209 made a belongs-to
     // hop over a NOT NULL key INNER, which silently dropped a base row whose reference names no
@@ -1482,7 +1497,7 @@ export function walkViaPath(
     const joinType = "left" as const;
 
     path.push({
-      entity: currentObj,
+      entity: rowEntity,
       relationship: relName,
       cardinality,
       ...joinKeyOf(reference, fkHolder, pkHolder, root, ctx, options?.where),
@@ -1496,17 +1511,31 @@ export function walkViaPath(
   return path;
 }
 
+/**
+ * Identity key of a join step in a JoinTree trie: step name plus target, direction, key
+ * columns, and TPH scope. Two steps with the same relationship name over different keys
+ * (e.g. inherited reverse hops `Account.notes` and `Vip.notes`) stay separate joins.
+ */
+export function joinStepKey(
+  step: Pick<JoinNode, "relationship" | "targetEntity" | "referenceHolder" | "fkColumn" | "pkColumn" | "moreKeys" | "tphScope">,
+): string {
+  const cols = joinKeyColumns(step).map((k) => `${k.fkColumn}=${k.pkColumn}`).join(",");
+  const scope = step.tphScope !== undefined ? `|${step.tphScope.column}:${step.tphScope.values.join(",")}` : "";
+  return `${step.relationship}|${step.targetEntity}|${step.referenceHolder}|${cols}${scope}`;
+}
+
 /** Prefix-dedupe paths into JoinNodes, assigning aliases. */
 export function pathsToJoins(paths: readonly Path[], usedAliases: Set<string>): JoinNode[] {
-  // Dedupe by prefix: paths sharing a prefix collapse into one join branch.
+  // Dedupe by prefix: paths sharing step name, target, direction, key columns, and TPH scope collapse.
   const trieRoot: TrieNode = { children: new Map() };
   for (const path of paths) {
     let node = trieRoot;
     for (const step of path) {
-      let child = node.children.get(step.relationship);
+      const key = joinStepKey(step);
+      let child = node.children.get(key);
       if (!child) {
         child = { children: new Map(), step };
-        node.children.set(step.relationship, child);
+        node.children.set(key, child);
       }
       node = child;
     }
@@ -1616,7 +1645,7 @@ function originSourceAlias(
     if (path.length !== via.split(".").length - 1) return undefined;
     // Only when the hop chain ends on the entity the origin reads (an aggregate's @of names it).
     if (path.length > 0 && path[path.length - 1]!.targetEntity === entityName) {
-      const alias = aliasForHops(joinTree, path.map((step) => step.relationship));
+      const alias = aliasForPath(joinTree, path);
       if (alias !== undefined) return alias;
     }
   }
@@ -1642,20 +1671,20 @@ function findAliasInTree(
 }
 
 /**
- * The alias of the join a walked `@via` path ends on: follow its hops down the join tree by
- * relationship name (pathsToJoins collapsed every path into this trie, so the walk is exact).
- * Undefined when the path is empty or does not end on `targetEntity` — the caller then refuses.
+ * The join alias a walked `@via` path ends on: follow its steps down the join tree matching
+ * each step by `joinStepKey` (the exact key `pathsToJoins` uses to build the trie).
  */
-function aliasForVia(joinTree: JoinTree, path: Path, targetEntity: string): string | undefined {
-  if (path.length === 0) return joinTree.baseEntity === targetEntity ? joinTree.baseAlias : undefined;
+function aliasForPath(joinTree: JoinTree, path: Path): string | undefined {
   let nodes: readonly JoinNode[] = joinTree.joins;
-  let node: JoinNode | undefined;
+  let alias: string | undefined;
   for (const step of path) {
-    node = nodes.find((n) => n.relationship === step.relationship);
+    const key = joinStepKey(step);
+    const node = nodes.find((n) => joinStepKey(n) === key);
     if (node === undefined) return undefined;
+    alias = node.alias;
     nodes = node.children;
   }
-  return node !== undefined && node.targetEntity === targetEntity ? node.alias : undefined;
+  return alias;
 }
 
 /**
@@ -2216,19 +2245,6 @@ function filterKeysOf(filter: unknown, out: string[] = []): string[] {
   return out;
 }
 
-/** The join alias the hop chain `hops` (relationship names from the base) landed on. */
-function aliasForHops(joinTree: JoinTree, hops: readonly string[]): string | undefined {
-  let nodes = joinTree.joins;
-  let alias: string | undefined;
-  for (const hop of hops) {
-    const node = nodes.find((n) => n.relationship === hop);
-    if (node === undefined) return undefined;
-    alias = node.alias;
-    nodes = node.children;
-  }
-  return alias;
-}
-
 /**
  * The column a view @filter compares for a field of `entity` read on `alias` (the base, or the
  * end of a to-one path): its stored column, or — entity-derived — its derivation inlined there.
@@ -2420,22 +2436,34 @@ export function extractViewSpec(
       if (path !== undefined && typeof path !== "string") refPaths.set(key, path);
     }
   }
-  const filterJoinPaths = [
-    ...[...filterPaths.entries()].map(([key, p]) => ({
-      via: `${base.resolutionKey()}.${p.hops.join(".")}`,
+  const walkedFilterPaths = new Map<string, Path>();
+  const walkedRefPaths = new Map<string, Path>();
+  const filterJoinPaths: Path[] = [];
+  for (const [key, p] of filterPaths) {
+    const walked = walkViaPath(`${base.resolutionKey()}.${p.hops.join(".")}`, root, packageOf(projection), ctx, {
+      base,
       where: { entity: projection.name, field: key, path: `@filter "${key}"` },
-    })),
-    ...[...refPaths.entries()].map(([key, p]) => ({
-      via: `${base.resolutionKey()}.${p.hops.join(".")}`,
+    });
+    if (walked.length > 0) {
+      walkedFilterPaths.set(key, walked);
+      filterJoinPaths.push(walked);
+    }
+  }
+  for (const [key, p] of refPaths) {
+    const walked = walkViaPath(`${base.resolutionKey()}.${p.hops.join(".")}`, root, packageOf(projection), ctx, {
+      base,
       where: { entity: projection.name, field: key, path: `"${key}"` },
-    })),
-  ]
-    .map(({ via, where }) => walkViaPath(via, root, packageOf(projection), ctx, { base, where }))
-    .filter((p) => p.length > 0);
+    });
+    if (walked.length > 0) {
+      walkedRefPaths.set(key, walked);
+      filterJoinPaths.push(walked);
+    }
+  }
   const joinTree = buildJoinTree(projection, base, root, usedAliases, baseAlias, ctx, filterJoinPaths);
   const pathRefs = new Map<string, PathRef>();
   for (const [key, path] of refPaths) {
-    const alias = aliasForHops(joinTree, path.hops);
+    const walked = walkedRefPaths.get(key);
+    const alias = walked !== undefined ? aliasForPath(joinTree, walked) : undefined;
     if (alias === undefined) throw new Error(`Projection ${projection.name}: the path "${key}" did not join.`);
     pathRefs.set(key, { alias, field: path.field as MetaField, entity: path.entity });
   }
@@ -2477,7 +2505,8 @@ export function extractViewSpec(
       }
       // G7 (joined): a path key reads the reached entity's column on the alias its joins gave it.
       for (const [key, path] of filterPaths) {
-        const alias = aliasForHops(joinTree, path.hops);
+        const walked = walkedFilterPaths.get(key);
+        const alias = walked !== undefined ? aliasForPath(joinTree, walked) : undefined;
         if (alias === undefined) {
           throw new Error(`Projection ${projection.name}: view @filter path "${key}" did not join.`);
         }
