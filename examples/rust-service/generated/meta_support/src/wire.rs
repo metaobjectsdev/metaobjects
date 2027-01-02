@@ -64,6 +64,13 @@ impl Decimal {
         canonical_decimal(&format!("{value:.14e}")).map(Decimal)
     }
 
+    /// The decimal an `f32` prints as using its own shortest decimal digits (`0.7_f32`
+    /// becomes `0.7`, not its raw `f64` widening `0.699999988079071`). `None` for a value
+    /// that is not finite.
+    pub fn from_f32(value: f32) -> Option<Self> {
+        Self::from_f64(float_f64(value))
+    }
+
     /// The canonical text.
     pub fn as_str(&self) -> &str {
         &self.0
@@ -435,6 +442,13 @@ pub fn set<T>(member: &Option<Option<T>>) -> Option<&T> {
     member.as_ref().and_then(Option::as_ref)
 }
 
+/// Widens an `f32` to the `f64` of its own shortest decimal digits (`0.7_f32` becomes
+/// `0.7_f64`, not its raw `f64::from` widening `0.699999988079071`). Non-finite values stay
+/// non-finite.
+pub fn float_f64(value: f32) -> f64 {
+    value.to_string().parse::<f64>().unwrap_or(f64::from(value))
+}
+
 /// Serializes a `field.float` (`f32`) — single, optional (including a patch's
 /// `Option<Option<T>>`), a list (`Vec<f32>`) or a map (`BTreeMap<String, f32>`) — with the
 /// shortest decimal text of each `f32` rather than its raw `f64` widening.
@@ -464,7 +478,7 @@ impl<T: FloatWire + ?Sized> serde::Serialize for FloatElement<'_, T> {
 
 impl FloatWire for f32 {
     fn serialize_float<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_f64(self.to_string().parse::<f64>().unwrap_or(f64::from(*self)))
+        serializer.serialize_f64(float_f64(*self))
     }
 }
 

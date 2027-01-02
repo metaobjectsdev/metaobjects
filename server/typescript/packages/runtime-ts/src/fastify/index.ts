@@ -173,6 +173,7 @@ export function mountListRoute(opts: SingleVerbOptions): void {
             allowlist: opts.filterAllowlist,
             sortAllowlist: opts.sortAllowlist ?? {},
             ...withNames,
+            ...(om.dialect !== "memory" ? { dialect: om.dialect } : {}),
             isField: (name) => om.fieldNames(opts.entity).includes(name),
           })
         : parseListQuery({ query: pageAndSortOnly(parsed, opts.sortAllowlist !== undefined), allowlist: {}, sortAllowlist: opts.sortAllowlist ?? {}, ...withNames });
