@@ -1464,18 +1464,24 @@ pub async fn get_for_update<T: DeserializeOwned, C: Conn + ?Sized>(
     key: impl Serialize,
 ) -> Result<Option<T>, StoreError> {
     let key = serde_json::to_value(key).map_err(|e| bad(table.object, e.to_string()))?;
+    if let Some(read) = table.read {
+        // Lock the base row without reading columns we will discard, then read through the view.
+        let mut sql = Sql::new(c.engine());
+        sql.push(&format!("SELECT 1 FROM {}", table_ref(table)));
+        key_where(&mut sql, table, &key)?;
+        if sql.engine == Engine::Postgres {
+            sql.push(" FOR UPDATE");
+        }
+        let rows = c.rows(&sql.text, sql.binds, &[]).await?;
+        return if rows.is_empty() { Ok(None) } else { get_value(c, read, &key).await };
+    }
     let mut sql = select(c.engine(), table);
     key_where(&mut sql, table, &key)?;
     if sql.engine == Engine::Postgres {
         sql.push(" FOR UPDATE");
     }
     let rows = c.rows(&sql.text, sql.binds, table.columns).await?;
-    let row = rows_into(table, rows)?.into_iter().next();
-    match table.read {
-        // Locked through the table; read, with what it derives, through the view.
-        Some(read) if row.is_some() => get_value(c, read, &key).await,
-        _ => Ok(row),
-    }
+    Ok(rows_into(table, rows)?.into_iter().next())
 }
 
 /// The `target` rows related through `through` to the row whose key is `key`, ordered by

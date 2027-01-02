@@ -122,9 +122,33 @@ const MODEL = {
         },
       },
       {
+        "object.value": {
+          name: "OrderInspectResult",
+          children: [
+            { "field.long": { name: "orderId", "@required": true } },
+            { "field.string": { name: "customerName", "@required": true } },
+          ],
+        },
+      },
+      {
         "api.operational": {
           name: "Shop",
           children: [
+            {
+              "operation.query": {
+                name: "inspectOrder",
+                "@inputRef": "OrderKeyInput",
+                "@outputRef": "OrderInspectResult",
+                "@public": true,
+              },
+            },
+            {
+              "operation.query": {
+                name: "peekOrder",
+                "@inputRef": "OrderKeyInput",
+                "@outputRef": "OrderInspectResult",
+              },
+            },
             {
               "operation.command": {
                 name: "approveOrder",
@@ -244,8 +268,12 @@ describe("commands on an object with a read view — SQLite end-to-end", () => {
     expect(result.warnings.filter((w) => !w.includes("two api-layer frameworks"))).toEqual([]);
     const readGen = (rel: string) => readFileSync(join(out, rel), "utf8");
     rendered = {
+      "acme/shop/service/inspectOrder.ts": readGen("acme/shop/service/inspectOrder.ts"),
+      "acme/shop/service/peekOrder.ts": readGen("acme/shop/service/peekOrder.ts"),
       "acme/shop/service/approveOrder.ts": readGen("acme/shop/service/approveOrder.ts"),
       "acme/shop/service/adjustAmount.ts": readGen("acme/shop/service/adjustAmount.ts"),
+      "acme/shop/service/purgeOrder.ts": readGen("acme/shop/service/purgeOrder.ts"),
+      "acme/shop/service/recordReceipt.ts": readGen("acme/shop/service/recordReceipt.ts"),
       "acme/shop/service/cancelOrder.ts": readGen("acme/shop/service/cancelOrder.ts"),
       "acme/shop/transport/fastify.ts": readGen("acme/shop/transport/fastify.ts"),
       "acme/shop/transport/hono.ts": readGen("acme/shop/transport/hono.ts"),
@@ -264,7 +292,16 @@ describe("commands on an object with a read view — SQLite end-to-end", () => {
 
     service = createShopService({
       db,
+      policy: { allows: () => true },
       bodies: {
+        inspectOrder: async (_input: { orderId: number }, ctx: { row: { id: number; customerName?: string } }) => ({
+          orderId: ctx.row.id,
+          customerName: ctx.row.customerName ?? "<missing>",
+        }),
+        peekOrder: async (_input: { orderId: number }, ctx: { row: { id: number; customerName?: string } }) => ({
+          orderId: ctx.row.id,
+          customerName: ctx.row.customerName ?? "<missing>",
+        }),
         // Updates the joined customer name inside the same tx so reading back through the view
         // inside tx observes the uncommitted write.
         approveOrder: async (input: { orderId: number; note?: string }, ctx: { tx: typeof db; row: { id: number; customerId: number } }) => {
@@ -483,6 +520,58 @@ describe("commands on an object with a read view — SQLite end-to-end", () => {
       expect(transport).toContain("orderWriteToWire");
     }
   });
+
+  test("keyed query with rowCheck off loads ctx.row from the read view (SQLite)", async () => {
+    sqlite.run("UPDATE customers SET name = 'Ada Lovelace' WHERE id = 1");
+    const created = await service.createOrder({ customerId: 1, amount: 42 });
+    const id = created.value.id;
+
+    // Both @public and guarded keyed queries read from orderView when rowCheck is off.
+    const pub = await service.inspectOrder(id, {});
+    expect(pub).toEqual({ ok: true, value: { orderId: id, customerName: "Ada Lovelace" } });
+
+    const guarded = await service.peekOrder(id, {}, { actor: { id: "u1" } });
+    expect(guarded).toEqual({ ok: true, value: { orderId: id, customerName: "Ada Lovelace" } });
+
+    for (const rel of ["acme/shop/service/inspectOrder.ts", "acme/shop/service/peekOrder.ts"]) {
+      const src = rendered[rel]!;
+      expect(src, rel).toContain("readOne(tx, orderView, cond)");
+      expect(src, rel).not.toContain("orders");
+    }
+  });
+
+  test("commands without transitions omit unused outcome local and compile cleanly under noUnusedLocals", () => {
+    const adjust = rendered["acme/shop/service/adjustAmount.ts"]!;
+    expect(adjust).not.toContain("outcome");
+    expect(adjust).not.toContain("@ts-");
+
+    const purge = rendered["acme/shop/service/purgeOrder.ts"]!;
+    expect(purge).not.toContain("outcome");
+
+    // Commands with transitions and commands returning a value object still bind outcome.
+    expect(rendered["acme/shop/service/approveOrder.ts"]!).toContain("const outcome = await deps.bodies.approveOrder(");
+    expect(rendered["acme/shop/service/recordReceipt.ts"]!).toContain("const outcome = await deps.bodies.recordReceipt(");
+
+    for (const rel of [
+      "acme/shop/service/inspectOrder.ts",
+      "acme/shop/service/peekOrder.ts",
+      "acme/shop/service/approveOrder.ts",
+      "acme/shop/service/adjustAmount.ts",
+      "acme/shop/service/purgeOrder.ts",
+      "acme/shop/service/recordReceipt.ts",
+      "acme/shop/service/cancelOrder.ts",
+    ]) {
+      const text = rendered[rel]!;
+      const source = ts.createSourceFile(rel, text, ts.ScriptTarget.ES2022, true);
+      const host = ts.createCompilerHost({});
+      host.getSourceFile = (name) => (name === rel ? source : undefined);
+      const program = ts.createProgram([rel], { noUnusedLocals: true, noLib: true, noResolve: true }, host);
+      const unused = program
+        .getSemanticDiagnostics(source)
+        .filter((d) => d.code === 6133 || d.code === 6192 || d.code === 6196);
+      expect(unused.map((d) => ts.flattenDiagnosticMessageText(d.messageText, " ")), rel).toEqual([]);
+    }
+  });
 });
 
 describe("objects without a read view — byte-for-byte unchanged & rowCheck/tenancy hygiene", () => {
@@ -589,15 +678,25 @@ describe("objects without a read view — byte-for-byte unchanged & rowCheck/ten
         dryRun: true,
       });
       const files = Object.fromEntries([...(r.rendered ?? new Map<string, string>())].map(([p, c]) => [p.slice(out.length + 1), c]));
-      for (const rel of ["acme/shop/service/approveOrder.ts", "acme/shop/service/adjustAmount.ts", "acme/shop/service/cancelOrder.ts"]) {
+      for (const rel of [
+        "acme/shop/service/inspectOrder.ts",
+        "acme/shop/service/peekOrder.ts",
+        "acme/shop/service/approveOrder.ts",
+        "acme/shop/service/adjustAmount.ts",
+        "acme/shop/service/purgeOrder.ts",
+        "acme/shop/service/cancelOrder.ts",
+      ]) {
         const text = files[rel]!;
         const source = ts.createSourceFile(rel, text, ts.ScriptTarget.ES2022, true);
         const host = ts.createCompilerHost({});
         host.getSourceFile = (name) => (name === rel ? source : undefined);
         const program = ts.createProgram([rel], { noUnusedLocals: true, noLib: true, noResolve: true }, host);
-        const unused = program.getSemanticDiagnostics(source).filter((d) => d.code === 6192 || d.code === 6196);
+        const unused = program.getSemanticDiagnostics(source).filter((d) => d.code === 6133 || d.code === 6192 || d.code === 6196);
         expect(unused.map((d) => ts.flattenDiagnosticMessageText(d.messageText, " ")), rel).toEqual([]);
       }
+      // Both rowCheck on and off read keyed queries from the same view source.
+      expect(files["acme/shop/service/inspectOrder.ts"]!).toContain("readOne(tx, orderView, cond)");
+      expect(files["acme/shop/service/peekOrder.ts"]!).toContain("readOne(tx, orderView, cond)");
     } finally {
       removeTree(tmp);
     }
