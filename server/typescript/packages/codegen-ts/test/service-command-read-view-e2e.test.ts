@@ -205,6 +205,13 @@ const MODEL = {
                 "@public": true,
               },
             },
+            {
+              "operation.command": {
+                name: "stampOrder",
+                "@inputRef": "OrderKeyInput",
+                "@outputRef": "OrderInspectResult",
+              },
+            },
           ],
         },
       },
@@ -245,6 +252,8 @@ describe("commands on an object with a read view — SQLite end-to-end", () => {
   let fastify: FastifyInstance;
   let hono: Hono;
   let rendered: Record<string, string>;
+  const seenApproveRows: Record<string, unknown>[] = [];
+  const seenBatchCalls: (readonly Record<string, unknown>[])[] = [];
   // biome-ignore lint/suspicious/noExplicitAny: dynamically imported generated service
   let service: any;
 
@@ -274,6 +283,8 @@ describe("commands on an object with a read view — SQLite end-to-end", () => {
       "acme/shop/service/adjustAmount.ts": readGen("acme/shop/service/adjustAmount.ts"),
       "acme/shop/service/purgeOrder.ts": readGen("acme/shop/service/purgeOrder.ts"),
       "acme/shop/service/recordReceipt.ts": readGen("acme/shop/service/recordReceipt.ts"),
+      "acme/shop/service/batchApprove.ts": readGen("acme/shop/service/batchApprove.ts"),
+      "acme/shop/service/stampOrder.ts": readGen("acme/shop/service/stampOrder.ts"),
       "acme/shop/service/cancelOrder.ts": readGen("acme/shop/service/cancelOrder.ts"),
       "acme/shop/transport/fastify.ts": readGen("acme/shop/transport/fastify.ts"),
       "acme/shop/transport/hono.ts": readGen("acme/shop/transport/hono.ts"),
@@ -304,7 +315,8 @@ describe("commands on an object with a read view — SQLite end-to-end", () => {
         }),
         // Updates the joined customer name inside the same tx so reading back through the view
         // inside tx observes the uncommitted write.
-        approveOrder: async (input: { orderId: number; note?: string }, ctx: { tx: typeof db; row: { id: number; customerId: number } }) => {
+        approveOrder: async (input: { orderId: number; note?: string }, ctx: { tx: typeof db; row: { id: number; customerId: number; customerName?: string } }) => {
+          seenApproveRows.push({ ...ctx.row });
           if (input.note) {
             await ctx.tx.update(customers).set({ name: input.note }).where(eq(customers.id, ctx.row.customerId));
           }
@@ -317,7 +329,8 @@ describe("commands on an object with a read view — SQLite end-to-end", () => {
           orderId: input.orderId,
           note: input.note,
         }),
-        batchApprove: async (input: { orderIds: number[] }, ctx: { tx: typeof db; rows: readonly { id: number }[] }) => {
+        batchApprove: async (input: { orderIds: number[] }, ctx: { tx: typeof db; rows: readonly { id: number; customerName?: string }[] }) => {
+          seenBatchCalls.push(ctx.rows.map((r) => ({ ...r })));
           for (const r of ctx.rows) {
             await ctx.tx.update(orders).set({ status: "approved" }).where(eq(orders.id, r.id));
           }
@@ -333,6 +346,10 @@ describe("commands on an object with a read view — SQLite end-to-end", () => {
           const rows = await ctx.tx.select().from(customers).where(eq(customers.id, ctx.row.customerId));
           return rows[0]!;
         },
+        stampOrder: async (_input: { orderId: number }, ctx: { row: { id: number; customerName?: string } }) => ({
+          orderId: ctx.row.id,
+          customerName: ctx.row.customerName ?? "<missing>",
+        }),
       },
     });
 
@@ -507,17 +524,184 @@ describe("commands on an object with a read view — SQLite end-to-end", () => {
     expect(await service.getOrder(idB)).toEqual({ ok: false, status: 404, error: { error: "not_found" } });
   });
 
-  test("initial load stays on the base table under lock while read-back reads the view in the same tx", () => {
+  test("initial load stays on the base table under lock then reads the view inside the same tx", () => {
     const approve = rendered["acme/shop/service/approveOrder.ts"]!;
     const adjust = rendered["acme/shop/service/adjustAmount.ts"]!;
+    const stamp = rendered["acme/shop/service/stampOrder.ts"]!;
+    const batch = rendered["acme/shop/service/batchApprove.ts"]!;
+    for (const src of [approve, adjust, stamp, batch]) {
+      const lockAt = src.indexOf('loadForWrite(tx, orders, cond, "sqlite")');
+      const notFoundAt = src.indexOf("if (locked === undefined) notFound();");
+      const viewAt = src.indexOf('readThroughView(tx, orderView, "id", locked)');
+      expect(lockAt).toBeGreaterThan(-1);
+      expect(notFoundAt).toBeGreaterThan(lockAt);
+      expect(viewAt).toBeGreaterThan(notFoundAt);
+    }
     for (const src of [approve, adjust]) {
-      expect(src).toContain('loadForWrite(tx, orders, cond, "sqlite")');
       expect(src).toContain('readOne(tx, orderView, keyCondition(orderView, "id", id))');
     }
     const fastifyCode = rendered["acme/shop/transport/fastify.ts"]!;
     const honoCode = rendered["acme/shop/transport/hono.ts"]!;
     for (const transport of [fastifyCode, honoCode]) {
       expect(transport).toContain("orderWriteToWire");
+    }
+  });
+
+  test("declared command with rowCheck off loads ctx.row and ctx.rows with view-only columns", async () => {
+    sqlite.run("UPDATE customers SET name = 'Ada Lovelace' WHERE id = 1");
+    sqlite.run("UPDATE customers SET name = 'Grace Hopper' WHERE id = 2");
+    const c1 = await service.createOrder({ customerId: 1, amount: 110 });
+    const c2 = await service.createOrder({ customerId: 2, amount: 220 });
+    const id1 = c1.value.id;
+    const id2 = c2.value.id;
+
+    // Guarded command (with api.rowCheck off): ctx.row has view-only customerName.
+    const stamped = await service.stampOrder(id1, {}, { actor: { id: "u1" } });
+    expect(stamped).toEqual({ ok: true, value: { orderId: id1, customerName: "Ada Lovelace" } });
+
+    // @public command with @transitions: ctx.row has view-only customerName and stored status.
+    seenApproveRows.length = 0;
+    const approved = await service.approveOrder(id1, {});
+    expect(approved).toEqual({
+      ok: true,
+      value: { id: id1, customerId: 1, amount: 110, status: "approved", customerName: "Ada Lovelace" },
+    });
+    expect(seenApproveRows).toEqual([{
+      id: id1,
+      customerId: 1,
+      amount: 110,
+      status: "open",
+      customerName: "Ada Lovelace",
+    }]);
+
+    // Re-running transition command checks stored base-table state -> 409 invalid_transition.
+    const again = await service.approveOrder(id1, {});
+    expect(again).toEqual({ ok: false, status: 409, error: { error: "invalid_transition" } });
+
+    // Key-list command: every row in ctx.rows carries the view-only column.
+    seenBatchCalls.length = 0;
+    const batched = await service.batchApprove({ orderIds: [id1, id2] });
+    expect(batched).toEqual({ ok: true, value: { approvedIds: [id1, id2] } });
+    expect(seenBatchCalls).toEqual([[
+      { id: id1, customerId: 1, amount: 110, status: "approved", customerName: "Ada Lovelace" },
+      { id: id2, customerId: 2, amount: 220, status: "open", customerName: "Grace Hopper" },
+    ]]);
+  });
+
+  test("declared command on a row filtered out of the view falls back to the locked base-table row and still checks transitions", async () => {
+    sqlite.run("UPDATE customers SET name = 'Grace Hopper' WHERE id = 2");
+    const created = await service.createOrder({ customerId: 2, amount: 333 });
+    const id = created.value.id;
+    // Archive moves the row out of v_order_with_customer (WHERE o.status != 'archived').
+    const archived = await service.archiveOrder(id);
+    expect(archived.ok).toBe(true);
+
+    // Command without transition: readThroughView falls back to locked base row (no 404).
+    const stamped = await service.stampOrder(id, {}, { actor: { id: "u1" } });
+    expect(stamped).toEqual({ ok: true, value: { orderId: id, customerName: "<missing>" } });
+
+    // Command with @transitions: still sees stored status 'archived' from base table -> 409 invalid_transition (not 404).
+    const approved = await service.approveOrder(id, {});
+    expect(approved).toEqual({ ok: false, status: 409, error: { error: "invalid_transition" } });
+
+    // Missing row on the base table still answers 404 not_found.
+    const missing = await service.stampOrder(999999, {}, { actor: { id: "u1" } });
+    expect(missing).toEqual({ ok: false, status: 404, error: { error: "not_found" } });
+  });
+
+  test("declared command receives identical ctx.row columns with api.rowCheck off and on", async () => {
+    const genTmpRoot = join(dirname(fileURLToPath(import.meta.url)), "..", ".gen-tmp");
+    const pairTmp = mkdtempSync(join(genTmpRoot, "cmd-rc-parity-"));
+    const pairSqlite = new Database(":memory:");
+    try {
+      pairSqlite.exec(DDL);
+      pairSqlite.run("INSERT INTO customers (id, name) VALUES (1, 'Ada Lovelace')");
+      const pairDb = drizzle(pairSqlite);
+
+      const results: Record<"off" | "on", { visible: unknown; filtered: unknown; missing: unknown }> = {
+        off: { visible: null, filtered: null, missing: null },
+        on: { visible: null, filtered: null, missing: null },
+      };
+
+      for (const rowCheck of ["off", "on"] as const) {
+        const sub = join(pairTmp, `rc-${rowCheck}`);
+        const out = join(sub, "gen");
+        const root = await load(MODEL, (r) => {
+          r.apiGuard = "required";
+          r.apiRowCheck = rowCheck;
+        });
+        const r = await runGen({
+          config: defineConfig({
+            outDir: out,
+            extStyle: "none",
+            dialect: "sqlite",
+            outputLayout: "package",
+            generators: [entityFile(), contractTypes(), serviceFile()],
+          }),
+          metadata: root,
+          projectRoot: sub,
+        });
+        expect(r.warnings).toEqual([]);
+
+        const { createShopService } = await import(pathToFileURL(join(out, "acme/shop/service/index.ts")).href);
+        const captured: Record<string, Record<string, unknown>> = {};
+        const svc = createShopService({
+          db: pairDb,
+          policy: { allows: () => true },
+          bodies: {
+            inspectOrder: async (_i: { orderId: number }, ctx: { row: { id: number; customerName?: string } }) => ({
+              orderId: ctx.row.id,
+              customerName: ctx.row.customerName ?? "<missing>",
+            }),
+            peekOrder: async (_i: { orderId: number }, ctx: { row: { id: number; customerName?: string } }) => ({
+              orderId: ctx.row.id,
+              customerName: ctx.row.customerName ?? "<missing>",
+            }),
+            approveOrder: async () => "approve",
+            adjustAmount: async () => {},
+            recordReceipt: async (i: { orderId: number; note: string }) => ({ orderId: i.orderId, note: i.note }),
+            batchApprove: async (i: { orderIds: number[] }) => ({ approvedIds: i.orderIds }),
+            purgeOrder: async () => {},
+            deleteReturningOrder: async () => {},
+            resolveCustomer: async () => ({ id: 1, name: "Ada Lovelace" }),
+            stampOrder: async (_i: { orderId: number }, ctx: { row: Record<string, unknown> }) => {
+              captured[String(ctx.row.id)] = { ...ctx.row };
+              return {
+                orderId: ctx.row.id as number,
+                customerName: (ctx.row.customerName as string | undefined) ?? "<missing>",
+              };
+            },
+          },
+        });
+
+        const visible = await svc.createOrder({ customerId: 1, amount: 50 }, { actor: { id: "u1" } });
+        const visId = visible.value.id;
+        await svc.stampOrder(visId, {}, { actor: { id: "u1" } });
+
+        const hidden = await svc.createOrder({ customerId: 1, amount: 60 }, { actor: { id: "u1" } });
+        const hidId = hidden.value.id;
+        await svc.archiveOrder(hidId, { actor: { id: "u1" } });
+        await svc.stampOrder(hidId, {}, { actor: { id: "u1" } });
+
+        const missing = await svc.stampOrder(999999, {}, { actor: { id: "u1" } });
+        results[rowCheck] = {
+          visible: { ...captured[String(visId)], id: 0 },
+          filtered: { ...captured[String(hidId)], id: 0 },
+          missing,
+        };
+      }
+
+      expect(results.off.visible).toEqual({
+        id: 0,
+        customerId: 1,
+        amount: 50,
+        status: "open",
+        customerName: "Ada Lovelace",
+      });
+      expect(results.off).toEqual(results.on);
+    } finally {
+      pairSqlite.close();
+      removeTree(pairTmp);
     }
   });
 
@@ -559,6 +743,8 @@ describe("commands on an object with a read view — SQLite end-to-end", () => {
       "acme/shop/service/adjustAmount.ts",
       "acme/shop/service/purgeOrder.ts",
       "acme/shop/service/recordReceipt.ts",
+      "acme/shop/service/batchApprove.ts",
+      "acme/shop/service/stampOrder.ts",
       "acme/shop/service/cancelOrder.ts",
     ]) {
       const text = rendered[rel]!;
@@ -645,9 +831,11 @@ describe("objects without a read view — byte-for-byte unchanged & rowCheck/ten
       });
       const files = Object.fromEntries([...(r.rendered ?? new Map<string, string>())].map(([p, c]) => [p.slice(out.length + 1), c]));
       const rename = files["acme/plain/service/renameItem.ts"]!;
+      expect(rename).toContain('const current = (await loadForWrite(tx, items, cond, "postgres")) as Item | undefined;');
       expect(rename).toContain("return (await readOne(tx, items, cond)) as Item;");
       expect(rename).not.toContain("View");
       expect(rename).not.toContain("readThroughView");
+      expect(rename).not.toContain("locked");
       expect(files["acme/plain/service/closeItem.ts"]!).toContain('const row = (await makeTransition(tx, items, cond, move, "postgres")) as Item;');
       expect(files["acme/plain/transport/fastify.ts"]!).toContain("itemToWire");
       expect(files["acme/plain/transport/fastify.ts"]!).not.toContain("itemWriteToWire");
@@ -684,6 +872,8 @@ describe("objects without a read view — byte-for-byte unchanged & rowCheck/ten
         "acme/shop/service/approveOrder.ts",
         "acme/shop/service/adjustAmount.ts",
         "acme/shop/service/purgeOrder.ts",
+        "acme/shop/service/batchApprove.ts",
+        "acme/shop/service/stampOrder.ts",
         "acme/shop/service/cancelOrder.ts",
       ]) {
         const text = files[rel]!;
@@ -808,6 +998,9 @@ describe("objects without a read view — byte-for-byte unchanged & rowCheck/ten
         dryRun: true,
       });
       const files = Object.fromEntries([...(r.rendered ?? new Map<string, string>())].map(([p, c]) => [p.slice(out.length + 1), c]));
+      expect(files["acme/tenanted/service/approveOrder.ts"]!).toContain(
+        'readThroughView(tx, orderView, "id", locked, tenantScope(orderView, "orgId", tenant))',
+      );
       expect(files["acme/tenanted/service/approveOrder.ts"]!).toContain(
         'readOne(tx, orderView, scoped(keyCondition(orderView, "id", id), tenantScope(orderView, "orgId", tenant)))',
       );
