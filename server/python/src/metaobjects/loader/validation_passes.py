@@ -105,6 +105,7 @@ from ..registry import AttrSchema, ChildRule, TypeRegistry
 from ..shared.base_types import (
     TYPE_ATTR,
     TYPE_FIELD,
+    TYPE_GROUP,
     TYPE_IDENTITY,
     TYPE_INDEX,
     TYPE_LAYOUT,
@@ -116,7 +117,9 @@ from ..shared.base_types import (
     TYPE_SOURCE,
     TYPE_TEMPLATE,
     TYPE_VALIDATOR,
+    TYPE_VIEW,
 )
+from ..meta.presentation.screens.screens_constants import GROUP_SUBTYPE_VIEWS
 from ..meta.template import template_constants as tc
 from ..meta.presentation.layout.layout_constants import (
     LAYOUT_ATTR_DEFAULT_SORT_FIELD,
@@ -566,31 +569,54 @@ def _validate_attr_schema(
         # under the same wildcard match semantics used everywhere (childType /
         # childSubType / childName may be "*", and childSubType may be a list). A
         # child the rules do not admit → ERR_CHILD_NOT_ALLOWED (the structural
-        # analogue of Check 0's ERR_UNKNOWN_ATTR). Strict-load only; lax keeps the
-        # legacy open policy. An UNREGISTERED parent cannot be judged here
-        # (ERR_UNKNOWN_TYPE / ERR_UNKNOWN_SUBTYPE is reported elsewhere) — skip so
-        # we never double-report. Mirrors the TS reference Check 0b in
-        # attr-schema-validate.ts.
-        if strict:
-            parent_def = registry.find(node.type, node.sub_type)
-            if parent_def is not None:
-                rules = parent_def.child_rules
-                # ADR-0039 sanctioned own: declaration-layer validation — judges the
-                # children THIS node declares (own); inherited children were judged
-                # under their own declaring parent. Mirrors the TS Check-0b.
-                for child in node.own_children():
-                    if not any(_child_rule_admits(r, child) for r in rules):
-                        errors.append(
-                            MetaError(
-                                f"Child {_node_label(child)} is not allowed under "
-                                f"{_node_label(node)} — no registered child rule for "
-                                f"{node.type}.{node.sub_type} admits "
-                                f"(type='{child.type}', subType='{child.sub_type}', "
-                                f"name='{child.name}')",
-                                ErrorCode.ERR_CHILD_NOT_ALLOWED,
-                                envelope=node.source,
-                            )
+        # analogue of Check 0's ERR_UNKNOWN_ATTR). Strict-load only, except a
+        # `view.*` child directly under `group.views`, which is always refused with
+        # fix guidance naming the view, group and object. An UNREGISTERED parent
+        # cannot be judged here (ERR_UNKNOWN_TYPE / ERR_UNKNOWN_SUBTYPE is reported
+        # elsewhere) — skip so we never double-report. Mirrors the TS reference
+        # Check 0b in attr-schema-validate.ts.
+        parent_def = registry.find(node.type, node.sub_type)
+        if parent_def is not None:
+            rules = parent_def.child_rules
+            # ADR-0039 sanctioned own: declaration-layer validation — judges the
+            # children THIS node declares (own); inherited children were judged
+            # under their own declaring parent. Mirrors the TS Check-0b.
+            for child in node.own_children():
+                is_view_under_views_group = (
+                    node.type == TYPE_GROUP
+                    and node.sub_type == GROUP_SUBTYPE_VIEWS
+                    and child.type == TYPE_VIEW
+                )
+                if not strict and not is_view_under_views_group:
+                    continue
+                if not any(_child_rule_admits(r, child) for r in rules):
+                    if is_view_under_views_group:
+                        owner = node.parent
+                        on_object = (
+                            f" on object '{owner.name}'"
+                            if owner is not None and owner.name
+                            else ""
                         )
+                        message = (
+                            f"Child {_node_label(child)} is not allowed under "
+                            f"{_node_label(node)}{on_object} — declare the view "
+                            f"under its field and name it in @views"
+                        )
+                    else:
+                        message = (
+                            f"Child {_node_label(child)} is not allowed under "
+                            f"{_node_label(node)} — no registered child rule for "
+                            f"{node.type}.{node.sub_type} admits "
+                            f"(type='{child.type}', subType='{child.sub_type}', "
+                            f"name='{child.name}')"
+                        )
+                    errors.append(
+                        MetaError(
+                            message,
+                            ErrorCode.ERR_CHILD_NOT_ALLOWED,
+                            envelope=node.source,
+                        )
+                    )
 
         if not schemas:
             continue

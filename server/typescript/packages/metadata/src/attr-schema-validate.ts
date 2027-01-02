@@ -45,7 +45,8 @@ import type { MetaData } from "./shared/meta-data.js";
 import { ParseError } from "./errors.js";
 import type { AttrSchema, TypeRegistry } from "./registry.js";
 import { childRuleMatches } from "./registry.js";
-import { TYPE_FIELD } from "./shared/base-types.js";
+import { TYPE_FIELD, TYPE_GROUP, TYPE_VIEW } from "./shared/base-types.js";
+import { GROUP_SUBTYPE_VIEWS } from "./presentation/screens/screens-constants.js";
 import { ATTR_SUBTYPE_PROPERTIES } from "./core/attr/attr-constants.js";
 // #337: turns "unknown X" into "retired in V — here is the migration". Changes no load
 // outcome; retired vocabulary still fails with the same code.
@@ -115,6 +116,15 @@ function walk(
 function nodeLabel(node: MetaData): string {
   const head = `${node.type}.${node.subType}`;
   return node.name !== "" ? `${head} '${node.name}'` : head;
+}
+
+function viewUnderGroupMessage(child: MetaData, group: MetaData): string {
+  const owner = group.parent;
+  const onObject = owner !== undefined && owner.name !== "" ? ` on object '${owner.name}'` : "";
+  return (
+    `Child ${nodeLabel(child)} is not allowed under ${nodeLabel(group)}${onObject} — ` +
+    "declare the view under its field and name it in @views"
+  );
 }
 
 function validateNode(
@@ -209,30 +219,35 @@ function validateNode(
   //
   // An UNREGISTERED parent (no def) cannot be judged here (ERR_UNKNOWN_TYPE /
   // ERR_UNKNOWN_SUBTYPE is reported elsewhere); skip so we never double-report.
-  if (strict) {
-    const parentDef = registry.find(node.type, node.subType);
-    if (parentDef !== undefined) {
-      const rules = parentDef.childRules;
-      // ADR-0039: own — validates THIS node's OWN declared children (an inherited
-      // child was placement-checked on its declaring parent).
-      for (const child of node.ownChildren()) {
-        const admitted = rules.some((r) =>
-          childRuleMatches(r, {
-            type: child.type,
-            subType: child.subType,
-            name: child.name,
-          }),
+  // A `view.*` child directly under `group.views` is always refused (both strict
+  // and default/lax loads) with fix guidance naming the view, group and object.
+  const parentDef = registry.find(node.type, node.subType);
+  if (parentDef !== undefined) {
+    const rules = parentDef.childRules;
+    // ADR-0039: own — validates THIS node's OWN declared children (an inherited
+    // child was placement-checked on its declaring parent).
+    for (const child of node.ownChildren()) {
+      const isViewUnderViewsGroup =
+        node.type === TYPE_GROUP &&
+        node.subType === GROUP_SUBTYPE_VIEWS &&
+        child.type === TYPE_VIEW;
+      if (!strict && !isViewUnderViewsGroup) continue;
+      const admitted = rules.some((r) =>
+        childRuleMatches(r, {
+          type: child.type,
+          subType: child.subType,
+          name: child.name,
+        }),
+      );
+      if (!admitted) {
+        const message = isViewUnderViewsGroup
+          ? viewUnderGroupMessage(child, node)
+          : `Child ${nodeLabel(child)} is not allowed under ${nodeLabel(node)} — ` +
+            `no registered child rule for ${typeKey} admits ` +
+            `(type='${child.type}', subType='${child.subType}', name='${child.name}')`;
+        errors.push(
+          new ParseError(message, { code: "ERR_CHILD_NOT_ALLOWED", source: node.source }),
         );
-        if (!admitted) {
-          errors.push(
-            new ParseError(
-              `Child ${nodeLabel(child)} is not allowed under ${nodeLabel(node)} — ` +
-                `no registered child rule for ${typeKey} admits ` +
-                `(type='${child.type}', subType='${child.subType}', name='${child.name}')`,
-              { code: "ERR_CHILD_NOT_ALLOWED", source: node.source },
-            ),
-          );
-        }
       }
     }
   }
