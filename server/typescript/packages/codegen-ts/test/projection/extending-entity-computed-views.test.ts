@@ -506,4 +506,258 @@ describe("refusals by name instead of a wrong or missing column", () => {
       /PremiumAccount: field "noteCount".*@via "acme::accounts::PremiumAccount\.notes" does not reach "Note"/,
     );
   });
+
+  // Step 4: all 7 origin forms × 2 @via heads (base entity vs extending entity itself)
+  // on an extending entity with its own table, where Note.accountRef targets only the base.
+  const formsModel = (
+    head: "Account" | "PremiumAccount",
+    fieldDecl: (viaPrefix: string) => unknown,
+  ) => {
+    const onBase = head === "Account";
+    const field = fieldDecl(head);
+    return {
+      "meta.accounts.json": {
+        "metadata.root": {
+          package: "acme::accounts",
+          children: [
+            {
+              "object.value": {
+                name: "NoteSummary",
+                children: [{ "field.string": { name: "body" } }],
+              },
+            },
+            {
+              "object.entity": {
+                name: "Account",
+                children: [
+                  table("accounts"),
+                  ...(onBase ? [{ "source.rdb": { "@kind": "view", "@role": "replica", "@view": "v_account" } }] : []),
+                  pk,
+                  id,
+                  { "relationship.association": { name: "notes", "@objectRef": "Note", "@cardinality": "many" } },
+                  { "relationship.association": { name: "primaryNote", "@objectRef": "Note", "@cardinality": "one" } },
+                  ...(onBase ? [field] : []),
+                ],
+              },
+            },
+            {
+              "object.entity": {
+                name: "PremiumAccount",
+                extends: "Account",
+                children: [
+                  table("premium_accounts"),
+                  { "source.rdb": { "@kind": "view", "@role": "replica", "@view": "v_premium_account" } },
+                  ...(onBase ? [] : [field]),
+                ],
+              },
+            },
+            {
+              "object.entity": {
+                name: "Note",
+                children: [
+                  table("notes"),
+                  pk,
+                  id,
+                  { "field.long": { name: "accountId" } },
+                  { "field.string": { name: "body" } },
+                  ref("accountRef", "accountId", "Account"),
+                  { "relationship.association": { name: "tags", "@objectRef": "NoteTag", "@cardinality": "many" } },
+                ],
+              },
+            },
+            {
+              "object.entity": {
+                name: "NoteTag",
+                children: [
+                  table("note_tags"),
+                  pk,
+                  id,
+                  { "field.long": { name: "noteId" } },
+                  { "field.string": { name: "label" } },
+                  ref("noteRef", "noteId", "Note"),
+                ],
+              },
+            },
+          ],
+        },
+      },
+    };
+  };
+
+  const FORMS: ReadonlyArray<{
+    label: string;
+    fieldName: string;
+    viaSuffix: string;
+    decl: (head: string) => unknown;
+  }> = [
+    {
+      label: "passthrough via",
+      fieldName: "primaryNoteBody",
+      viaSuffix: "primaryNote",
+      decl: (h) => ({
+        "field.string": {
+          name: "primaryNoteBody",
+          children: [{ "origin.passthrough": { "@from": "Note.body", "@via": `${h}.primaryNote` } }],
+        },
+      }),
+    },
+    {
+      label: "any",
+      fieldName: "hasOpenNote",
+      viaSuffix: "notes",
+      decl: (h) => ({
+        "field.boolean": {
+          name: "hasOpenNote",
+          children: [{ "origin.aggregate": { "@agg": "any", "@via": `${h}.notes`, "@filter": { body: "open" } } }],
+        },
+      }),
+    },
+    {
+      label: "all",
+      fieldName: "allNotesOpen",
+      viaSuffix: "notes",
+      decl: (h) => ({
+        "field.boolean": {
+          name: "allNotesOpen",
+          children: [{ "origin.aggregate": { "@agg": "all", "@via": `${h}.notes`, "@filter": { body: "open" } } }],
+        },
+      }),
+    },
+    {
+      label: "collect whole objects",
+      fieldName: "noteItems",
+      viaSuffix: "notes",
+      decl: (h) => ({
+        "field.object": {
+          name: "noteItems",
+          "@objectRef": "NoteSummary",
+          isArray: true,
+          children: [{ "origin.aggregate": { "@agg": "collect", "@via": `${h}.notes` } }],
+        },
+      }),
+    },
+    {
+      label: "collect values",
+      fieldName: "noteBodies",
+      viaSuffix: "notes",
+      decl: (h) => ({
+        "field.string": {
+          name: "noteBodies",
+          isArray: true,
+          children: [{ "origin.aggregate": { "@agg": "collect", "@of": "Note.body", "@via": `${h}.notes` } }],
+        },
+      }),
+    },
+    {
+      label: "count",
+      fieldName: "noteCount",
+      viaSuffix: "notes",
+      decl: (h) => ({
+        "field.long": {
+          name: "noteCount",
+          children: [{ "origin.aggregate": { "@agg": "count", "@of": "Note.id", "@via": `${h}.notes` } }],
+        },
+      }),
+    },
+    {
+      label: "latest row (single-hop origin.first)",
+      fieldName: "latestNote",
+      viaSuffix: "notes",
+      decl: (h) => ({
+        "field.string": {
+          name: "latestNote",
+          children: [{ "origin.first": { "@of": "Note.body", "@via": `${h}.notes`, "@orderBy": ["id:desc"] } }],
+        },
+      }),
+    },
+    {
+      label: "latest row over several steps (multi-hop origin.first)",
+      fieldName: "latestTag",
+      viaSuffix: "notes.tags",
+      decl: (h) => ({
+        "field.string": {
+          name: "latestTag",
+          children: [{ "origin.first": { "@of": "NoteTag.label", "@via": `${h}.notes.tags`, "@orderBy": ["id:desc"] } }],
+        },
+      }),
+    },
+  ];
+
+  for (const form of FORMS) {
+    for (const head of ["Account", "PremiumAccount"] as const) {
+      test(`${form.label} (@via starting at ${head}) is refused on separate-table extender naming entity, field and path`, async () => {
+        const root = await load(formsModel(head, form.decl));
+        const expectedVia = `acme::accounts::${head}.${form.viaSuffix}`;
+        expect(() => buildProjectionViews(root, { dialect: "postgres" })).toThrow(
+          new RegExp(`PremiumAccount\\.${form.fieldName} \\(@via "${expectedVia.replace(/\./g, "\\.")}"\\):.*refused`),
+        );
+      });
+    }
+  }
+
+  for (const head of ["AbstractAccount", "RetailAccount"] as const) {
+    test(`abstract base with two concrete tables (@via starting at ${head}) is refused naming entity, field and path`, async () => {
+      const root = await load({
+        "meta.accounts.json": {
+          "metadata.root": {
+            package: "acme::accounts",
+            children: [
+              {
+                "object.entity": {
+                  name: "AbstractAccount",
+                  abstract: true,
+                  children: [
+                    pk,
+                    id,
+                    { "relationship.association": { name: "notes", "@objectRef": "Note", "@cardinality": "many" } },
+                  ],
+                },
+              },
+              {
+                "object.entity": {
+                  name: "RetailAccount",
+                  extends: "AbstractAccount",
+                  children: [
+                    table("retail_accounts"),
+                    { "source.rdb": { "@kind": "view", "@role": "replica", "@view": "v_retail_account" } },
+                    {
+                      "field.long": {
+                        name: "noteCount",
+                        children: [
+                          { "origin.aggregate": { "@agg": "count", "@of": "Note.id", "@via": `${head}.notes` } },
+                        ],
+                      },
+                    },
+                  ],
+                },
+              },
+              {
+                "object.entity": {
+                  name: "BusinessAccount",
+                  extends: "AbstractAccount",
+                  children: [table("business_accounts")],
+                },
+              },
+              {
+                "object.entity": {
+                  name: "Note",
+                  children: [
+                    table("notes"),
+                    pk,
+                    id,
+                    { "field.long": { name: "accountId" } },
+                    ref("accountRef", "accountId", "AbstractAccount"),
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      });
+      const expectedVia = `acme::accounts::${head}.notes`;
+      expect(() => buildProjectionViews(root, { dialect: "postgres" })).toThrow(
+        new RegExp(`RetailAccount\\.noteCount \\(@via "${expectedVia.replace(/\./g, "\\.")}"\\):.*refused`),
+      );
+    });
+  }
 });

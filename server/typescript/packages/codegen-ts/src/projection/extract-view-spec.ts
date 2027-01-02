@@ -1219,6 +1219,21 @@ export interface PathStep {
 
 export type Path = PathStep[];
 
+/** Entity, field and path reported when `joinKeyOf` refuses an unsafe join. */
+export interface JoinOriginContext {
+  readonly entity: string;
+  readonly field: string;
+  readonly path: string;
+}
+
+export interface WalkViaPathOptions {
+  /** The entity whose table the view really reads from. When `@via` starts at an ancestor of
+   *  `base` (an inherited origin), hop 0 joins against `base`, never the ancestor's table. */
+  readonly base?: MetaObject;
+  /** Entity, field and path for error messages when `joinKeyOf` refuses a join. */
+  readonly where?: JoinOriginContext;
+}
+
 /** The table storing `entity`'s rows, or undefined when it names none (abstract, sourceless). */
 function storedTableOf(entity: MetaObject): string | undefined {
   const storage = tphStorageObject(entity);
@@ -1237,6 +1252,7 @@ function assertJoinsReferencedTable(
   fkHolder: MetaObject,
   pkHolder: MetaObject,
   root: MetaRoot,
+  where?: JoinOriginContext,
 ): void {
   const referenced = refTarget(ref, IDENTITY_REFERENCE_ATTR_REFERENCES);
   if (!isMetaObject(referenced) || referenced === pkHolder) return;
@@ -1246,8 +1262,9 @@ function assertJoinsReferencedTable(
     .flatMap((o) => storedTableOf(o) ?? []));
   const joined = storedTableOf(pkHolder);
   if (joined !== undefined && meant.size === 1 && meant.has(joined)) return;
+  const prefix = where !== undefined ? `${where.entity}.${where.field} (${where.path}): ` : "";
   throw new CodegenError(
-    `view join to "${pkHolder.name}" refused: identity.reference "${fkHolder.name}.${ref.name}" references ` +
+    `${prefix}view join to "${pkHolder.name}" refused: identity.reference "${fkHolder.name}.${ref.name}" references ` +
       `"${referenced.name}", whose foreign key does not point at the one table storing "${pkHolder.name}", ` +
       `so the join would match unrelated rows. Declare an identity.reference on "${fkHolder.name}" that ` +
       `targets "${pkHolder.name}".`,
@@ -1261,8 +1278,9 @@ function joinKeyOf(
   pkHolder: MetaObject,
   root: MetaRoot,
   ctx: ExtractContext,
+  where?: JoinOriginContext,
 ): JoinKey {
-  assertJoinsReferencedTable(ref, fkHolder, pkHolder, root);
+  assertJoinsReferencedTable(ref, fkHolder, pkHolder, root, where);
   const pairs = compositeKeyPairs(fkHolder, ref)
     ?? [{ field: ref.fields[0]!, targetField: ref.resolvedTargetPkField(root) ?? "id" }];
   const [first, ...more] = pairs.map((p) => ({
@@ -1330,7 +1348,13 @@ interface TrieNode {
  *  head or any hop does not resolve. Throws on an ambiguous hop (#368). A report dimension
  *  joins through this same walk as a projection origin, so hop resolution, the ambiguity
  *  errors and the LEFT OUTER join type are one implementation. */
-export function walkViaPath(via: string, root: MetaRoot, referrerPkg: string, ctx: ExtractContext): Path {
+export function walkViaPath(
+  via: string,
+  root: MetaRoot,
+  referrerPkg: string,
+  ctx: ExtractContext,
+  options?: WalkViaPathOptions,
+): Path {
   const segments = via.split(".");
   const rawEntity = segments[0];
   const relSegments = segments.slice(1);
@@ -1340,6 +1364,11 @@ export function walkViaPath(via: string, root: MetaRoot, referrerPkg: string, ct
   // package can't win — the passthrough @from lookups key on the same FQN (#244).
   let currentObj = resolveEntityRef(root, rawEntity, referrerPkg);
   if (!currentObj) return [];
+  // When a view reads from `options.base` and an inherited origin's `@via` starts at an
+  // ancestor of `base`, hop 0 joins against `base`'s real table, never the ancestor's.
+  if (options?.base !== undefined && entityLineage(options.base).includes(currentObj)) {
+    currentObj = options.base;
+  }
 
   const path: Path = [];
   for (const relName of relSegments) {
@@ -1431,7 +1460,7 @@ export function walkViaPath(via: string, root: MetaRoot, referrerPkg: string, ct
       entity: currentObj,
       relationship: relName,
       cardinality,
-      ...joinKeyOf(ref.referenceIdentity, fkHolder, pkHolder, root, ctx),
+      ...joinKeyOf(ref.referenceIdentity, fkHolder, pkHolder, root, ctx, options?.where),
       referenceHolder,
       joinType,
       targetEntity: target.resolutionKey(),
@@ -1519,7 +1548,10 @@ function buildJoinTree(
       }
       if (!viaAttr) continue;
 
-      const path = walkViaPath(viaAttr, root, originPkg, ctx);
+      const path = walkViaPath(viaAttr, root, originPkg, ctx, {
+        base,
+        where: { entity: projection.name, field: field.name, path: `@via "${viaAttr}"` },
+      });
       if (path.length > 0) allPaths.push(path);
     }
   }
@@ -1548,9 +1580,14 @@ function originSourceAlias(
   root: MetaRoot,
   projPkg: string,
   ctx: ExtractContext,
+  base?: MetaObject,
+  where?: JoinOriginContext,
 ): string | undefined {
   if (via !== undefined && via.length > 0) {
-    const path = walkViaPath(via, root, projPkg, ctx);
+    const path = walkViaPath(via, root, projPkg, ctx, {
+      ...(base !== undefined ? { base } : {}),
+      ...(where !== undefined ? { where } : {}),
+    });
     if (path.length !== via.split(".").length - 1) return undefined;
     // Only when the hop chain ends on the entity the origin reads (an aggregate's @of names it).
     if (path.length > 0 && path[path.length - 1]!.targetEntity === entityName) {
@@ -1724,7 +1761,10 @@ function buildSelectSpec(
         continue;
       }
       const passthroughVia = origin.ownAttr(ORIGIN_PASSTHROUGH_ATTR_VIA) as string | undefined;
-      const sourceAlias = originSourceAlias(joinTree, passthroughVia, targetEntity.resolutionKey(), root, originPkg, ctx);
+      const sourceAlias = originSourceAlias(
+        joinTree, passthroughVia, targetEntity.resolutionKey(), root, originPkg, ctx, base,
+        { entity: projection.name, field: field.name, path: passthroughVia ? `@via "${passthroughVia}"` : `@from "${from}"` },
+      );
       if (sourceAlias === undefined) cannotLower(projection, field, unreached(base, targetEntity, passthroughVia));
       // EFFECTIVE fields — the source column may be inherited via `extends`
       // (e.g. created_at/updated_at/created_by from an audited base), which
@@ -1765,7 +1805,10 @@ function buildSelectSpec(
         if (!via) cannotLower(projection, field, "it declares no @via");
         const relatedEntity = viaTerminalEntity(via, root, originPkg);
         if (!relatedEntity) cannotLower(projection, field, `@via "${via}" does not resolve`);
-        const sourceAlias = originSourceAlias(joinTree, via, relatedEntity.resolutionKey(), root, originPkg, ctx);
+        const sourceAlias = originSourceAlias(
+          joinTree, via, relatedEntity.resolutionKey(), root, originPkg, ctx, base,
+          { entity: projection.name, field: field.name, path: `@via "${via}"` },
+        );
         if (sourceAlias === undefined) cannotLower(projection, field, unreached(base, relatedEntity, via));
         const joinedPk = primaryKeyColumn(relatedEntity, ctx);
         if (joinedPk === undefined) cannotLower(projection, field, "the related entity has no primary key");
@@ -1796,7 +1839,10 @@ function buildSelectSpec(
         if (!via) cannotLower(projection, field, "it declares no @via");
         const relatedEntity = viaTerminalEntity(via, root, originPkg);
         if (!relatedEntity) cannotLower(projection, field, `@via "${via}" does not resolve`);
-        const sourceAlias = originSourceAlias(joinTree, via, relatedEntity.resolutionKey(), root, originPkg, ctx);
+        const sourceAlias = originSourceAlias(
+          joinTree, via, relatedEntity.resolutionKey(), root, originPkg, ctx, base,
+          { entity: projection.name, field: field.name, path: `@via "${via}"` },
+        );
         if (sourceAlias === undefined) cannotLower(projection, field, unreached(base, relatedEntity, via));
         const joinedPk = primaryKeyColumn(relatedEntity, ctx);
         if (joinedPk === undefined) cannotLower(projection, field, "the related entity has no primary key");
@@ -1837,7 +1883,10 @@ function buildSelectSpec(
       const targetEntity = resolveEntityRef(root, of_.slice(0, dotIdx), originPkg);
       if (!targetEntity) cannotLower(projection, field, `@of "${of_}" names no entity`);
       const via = origin.ownAttr(ORIGIN_AGGREGATE_ATTR_VIA) as string | undefined;
-      const sourceAlias = originSourceAlias(joinTree, via, targetEntity.resolutionKey(), root, originPkg, ctx);
+      const sourceAlias = originSourceAlias(
+        joinTree, via, targetEntity.resolutionKey(), root, originPkg, ctx, base,
+        { entity: projection.name, field: field.name, path: via ? `@via "${via}"` : `@of "${of_}"` },
+      );
       if (sourceAlias === undefined) cannotLower(projection, field, unreached(base, targetEntity, via));
       const targetField = targetEntity.fields().find((f) => f.name === fieldName);
       if (!targetField) cannotLower(projection, field, "its @of/@from names no field of that entity");
@@ -1888,7 +1937,7 @@ function buildSelectSpec(
     } else if (origin.subType === ORIGIN_SUBTYPE_FIRST) {
       // #195 correlated latest-row — argmax-then-project. Resolves to a correlated
       // subquery (NOT a join). ADR-0039: own — origin.* never inherits (ADR-0029).
-      columns.push(buildFirstColumn(field, origin, base, joinTree.baseAlias, root, originPkg, usedAliases, ctx, fail, pathRefs));
+      columns.push(buildFirstColumn(field, origin, base, joinTree.baseAlias, root, originPkg, usedAliases, ctx, fail, projection.name, pathRefs));
     } else if (origin.subType === ORIGIN_SUBTYPE_FUNCTION) {
       // rc.21 part B (U10): a call of a database function; its arguments may name other
       // projection fields, so it resolves with the computed columns, in this column's place.
@@ -1973,6 +2022,7 @@ function buildFirstColumn(
   usedAliases: Set<string>,
   ctx: ExtractContext,
   fail: Refuse,
+  ownerName: string,
   paths?: ReadonlyMap<string, PathRef>,
 ): FirstColumn {
   const dbCol = sourceColumnNameFor(field, ctx);
@@ -2002,8 +2052,10 @@ function buildFirstColumn(
   // correlated to the base, the rest INNER-joined inside the subquery. One hop (or none)
   // keeps the direct correlation below, so its SQL is unchanged.
   const firstVia = origin.ownAttr(ORIGIN_FIRST_ATTR_VIA);
+  const originPath = typeof firstVia === "string" ? `@via "${firstVia}"` : `@of "${of_}"`;
+  const where: JoinOriginContext = { entity: ownerName, field: field.name, path: originPath };
   if (typeof firstVia === "string" && firstVia.split(".").length > 2) {
-    return firstAlongPath(field.name, dbCol, firstVia, ofField, childEntity, origin, root, projPkg, usedAliases, ctx, { entity: base, alias: baseAlias, ...(paths !== undefined ? { paths } : {}) }) as FirstColumn;
+    return firstAlongPath(field.name, dbCol, firstVia, ofField, childEntity, origin, root, projPkg, usedAliases, ctx, { entity: base, alias: baseAlias, ...(paths !== undefined ? { paths } : {}) }, ownerName) as FirstColumn;
   }
   const refs = findReferencesBetween(base, childEntity);
   // findReferencesBetween walks BOTH directions ([base,child] then [child,base]),
@@ -2030,8 +2082,7 @@ function buildFirstColumn(
   }
   const ref = refs[0];
   if (!ref) {
-    const path = typeof firstVia === "string" ? `@via "${firstVia}"` : `@of "${of_}"`;
-    return fail(`no identity.reference joins "${base.name}" to "${childEntity.name}" (${path}); declare one on either entity`);
+    return fail(`no identity.reference joins "${base.name}" to "${childEntity.name}" (${originPath}); declare one on either entity`);
   }
   if (!ref.referenceIdentity.fields[0]) return fail(`identity.reference "${ref.referenceIdentity.name}" declares no @fields`);
   const referenceHolder: "source" | "target" =
@@ -2059,7 +2110,7 @@ function buildFirstColumn(
     childAlias,
     sourceColumn: sourceColumnNameFor(ofField, ctx),
     referenceHolder,
-    ...joinKeyOf(ref.referenceIdentity, fkHolder, pkHolder, root, ctx),
+    ...joinKeyOf(ref.referenceIdentity, fkHolder, pkHolder, root, ctx, where),
     childPkColumn: childPks[0]!,
     ...(childPks.length > 1 ? { childPkColumns: childPks } : {}),
     orderBy,
@@ -2085,8 +2136,12 @@ function firstAlongPath(
   usedAliases: Set<string>,
   ctx: ExtractContext,
   outer: OuterRow,
+  ownerName: string,
 ): SelectColumn {
-  const path = walkViaPath(via, root, projPkg, ctx);
+  const path = walkViaPath(via, root, projPkg, ctx, {
+    base: outer.entity,
+    where: { entity: ownerName, field: fieldName, path: `@via "${via}"` },
+  });
   const hops = via.split(".").length - 1;
   const last = path[path.length - 1];
   if (path.length !== hops || last === undefined || last.targetEntity !== ofEntity.resolutionKey()) {
@@ -2206,7 +2261,7 @@ export function inlineEntityDerived(
     const originPkg = packageOf(field.parent ?? entity);
     const first = buildFirstColumn(field, origin, entity, alias, root, originPkg, usedAliases, ctx, (why) => {
       throw new CodegenError(`${where}: "${entity.name}.${field.name}" cannot be lowered: ${why}.`);
-    });
+    }, entity.name);
     return { kind: "first", column: { ...first, outerAlias: alias } };
   } else if (origin !== undefined && origin.subType === ORIGIN_SUBTYPE_FUNCTION) {
     // rc.21 part B (U10): the call, its arguments read on the reached row.
@@ -2352,8 +2407,17 @@ export function extractViewSpec(
       if (path !== undefined && typeof path !== "string") refPaths.set(key, path);
     }
   }
-  const filterJoinPaths = [...filterPaths.values(), ...refPaths.values()]
-    .map((p) => walkViaPath(`${base.resolutionKey()}.${p.hops.join(".")}`, root, packageOf(projection), ctx))
+  const filterJoinPaths = [
+    ...[...filterPaths.entries()].map(([key, p]) => ({
+      via: `${base.resolutionKey()}.${p.hops.join(".")}`,
+      where: { entity: projection.name, field: key, path: `@filter "${key}"` },
+    })),
+    ...[...refPaths.entries()].map(([key, p]) => ({
+      via: `${base.resolutionKey()}.${p.hops.join(".")}`,
+      where: { entity: projection.name, field: key, path: `"${key}"` },
+    })),
+  ]
+    .map(({ via, where }) => walkViaPath(via, root, packageOf(projection), ctx, { base, where }))
     .filter((p) => p.length > 0);
   const joinTree = buildJoinTree(projection, base, root, usedAliases, baseAlias, ctx, filterJoinPaths);
   const pathRefs = new Map<string, PathRef>();

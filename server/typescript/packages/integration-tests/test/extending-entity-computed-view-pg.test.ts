@@ -247,7 +247,7 @@ describe("extending entity with count and inherited latest-row (postgres)", () =
     });
   }, 60_000);
 
-  test("counts through the reference to the extending entity's own table, not the base's", async () => {
+  test("two tables holding rows with the same ids: refuses base-table ref (even inherited) and counts only own-table rows", async () => {
     const own = (name: string) => ({ "source.rdb": { "@table": name } });
     const key = [
       { "identity.primary": { name: "pk", "@fields": ["id"] } },
@@ -257,14 +257,39 @@ describe("extending entity with count and inherited latest-row (postgres)", () =
       { "field.long": { name: fk } },
       { "identity.reference": { name, "@fields": [fk], "@references": target } },
     ];
-    const load = async (noteRefs: unknown[]) => {
+    const load = async (noteRefs: unknown[], onBase = false) => {
+      const countField = {
+        "field.long": {
+          name: "noteCount",
+          children: [
+            {
+              "origin.aggregate": {
+                "@agg": "count",
+                "@of": "AccountNote.id",
+                "@via": onBase ? "Account.notes" : "PremiumAccount.notes",
+              },
+            },
+          ],
+        },
+      };
       const loaded = await new MetaDataLoader().load([
         new InMemoryStringSource(
           JSON.stringify({
             "metadata.root": {
               package: "acme::accounts",
               children: [
-                { "object.entity": { name: "Account", children: [own("accounts"), ...key] } },
+                {
+                  "object.entity": {
+                    name: "Account",
+                    children: [
+                      own("accounts"),
+                      ...(onBase ? [{ "source.rdb": { "@kind": "view", "@role": "replica", "@view": "v_account" } }] : []),
+                      ...key,
+                      { "relationship.association": { name: "notes", "@objectRef": "AccountNote", "@cardinality": "many" } },
+                      ...(onBase ? [countField] : []),
+                    ],
+                  },
+                },
                 {
                   "object.entity": {
                     name: "PremiumAccount",
@@ -272,15 +297,7 @@ describe("extending entity with count and inherited latest-row (postgres)", () =
                     children: [
                       own("premium_accounts"),
                       { "source.rdb": { "@kind": "view", "@role": "replica", "@view": "v_premium_account" } },
-                      { "relationship.association": { name: "notes", "@objectRef": "AccountNote", "@cardinality": "many" } },
-                      {
-                        "field.long": {
-                          name: "noteCount",
-                          children: [
-                            { "origin.aggregate": { "@agg": "count", "@of": "AccountNote.id", "@via": "PremiumAccount.notes" } },
-                          ],
-                        },
-                      },
+                      ...(onBase ? [] : [countField]),
                     ],
                   },
                 },
@@ -295,9 +312,18 @@ describe("extending entity with count and inherited latest-row (postgres)", () =
       return loaded.root;
     };
 
-    const baseOnly = await load(ref("accountRef", "accountId", "Account"));
-    expect(() => buildProjectionViews(baseOnly, { dialect: "postgres" })).toThrow(/"AccountNote\.accountRef"/);
+    // Both own-headed and inherited base-headed counts are refused when AccountNote only references Account.
+    const ownHead = await load(ref("accountRef", "accountId", "Account"), false);
+    expect(() => buildProjectionViews(ownHead, { dialect: "postgres" })).toThrow(
+      /PremiumAccount\.noteCount \(@via "acme::accounts::PremiumAccount\.notes"\):.*"AccountNote\.accountRef"/,
+    );
+    const inheritedHead = await load(ref("accountRef", "accountId", "Account"), true);
+    expect(() => buildProjectionViews(inheritedHead, { dialect: "postgres" })).toThrow(
+      /PremiumAccount\.noteCount \(@via "acme::accounts::Account\.notes"\):.*"AccountNote\.accountRef"/,
+    );
 
+    // With a dedicated reference to PremiumAccount, both tables hold rows with ids 1 and 2;
+    // notes attached to accounts(1) and accounts(2) must never leak into v_premium_account.
     const both = await load([
       ...ref("accountRef", "accountId", "Account"),
       ...ref("premiumRef", "premiumId", "PremiumAccount"),
@@ -308,12 +334,18 @@ describe("extending entity with count and inherited latest-row (postgres)", () =
       await sql.raw(stmt).execute(k);
     }
     await sql.raw(`INSERT INTO accounts (id) VALUES (1), (2)`).execute(k);
-    await sql.raw(`INSERT INTO premium_accounts (id) VALUES (1)`).execute(k);
+    await sql.raw(`INSERT INTO premium_accounts (id) VALUES (1), (2)`).execute(k);
     await sql.raw(
-      `INSERT INTO account_notes (id, account_id, premium_id) VALUES (10, 1, 1), (11, 1, 1), (12, 2, 1), (13, 1, 1)`,
+      `INSERT INTO account_notes (id, account_id, premium_id) VALUES ` +
+        `(10, 1, NULL), (11, 1, NULL), (12, 1, NULL), (13, 2, 1)`,
     ).execute(k);
 
-    const rows = await sql.raw(`SELECT note_count::int AS n FROM v_premium_account`).execute(k);
-    expect(rows.rows).toEqual([{ n: 4 }]);
+    const rows = await sql.raw(
+      `SELECT id::int AS id, note_count::int AS n FROM v_premium_account ORDER BY id`,
+    ).execute(k);
+    expect(rows.rows).toEqual([
+      { id: 1, n: 1 },
+      { id: 2, n: 0 },
+    ]);
   }, 60_000);
 });
