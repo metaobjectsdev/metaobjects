@@ -67,11 +67,18 @@ describe("filter values are checked against the field's wire format", () => {
     ["publishedOn", "eq",  "2023-02-29",          /date/],   // not a leap year
     ["publishedOn", "eq",  "1900-02-29",          /date/],   // a century, not /400
     ["publishedOn", "eq",  "2026-04-31",          /date/],   // a 30-day month
+    ["publishedOn", "eq",  "0001-02-29",          /date/],   // year 1 is not a leap year
+    ["publishedOn", "eq",  "0050-02-29",          /date/],   // year 50 is not a leap year
+    ["publishedOn", "eq",  "0050-04-31",          /date/],   // April has 30 days in year 50 too
+    ["publishedOn", "eq",  "0000-02-30",          /date/],   // February never has 30 days
     ["updatedAt",   "gte", "2020-02-30T10:00:00Z", /timestamp/], // a timestamp's date part too
+    ["updatedAt",   "eq",  "2026-09-21T01:00:00+05:", /timestamp/], // colon requires minutes
     ["publishedOn", "eq",  "2026-01-01T00:00:00Z", /date/],  // a timestamp is not a date
     ["publishedOn", "in",  "2026-01-01,nope",     /date/],   // every element of an in-list
     ["publishedOn", "lt",  "",                    /date/],
     ["opensAt",     "gt",  "25:00",               /time/],
+    ["opensAt",     "gt",  "09:30:00+25:00",      /time/],   // invalid offset hour on time
+    ["opensAt",     "gt",  "09:30:00+05:",        /time/],   // colon requires minutes on time
     ["opensAt",     "gt",  "noon",                /time/],
     ["updatedAt",   "gte", "yesterday",           /timestamp/],
     ["updatedAt",   "gte", "2026-13-01T00:00:00Z", /timestamp/],
@@ -96,11 +103,28 @@ describe("filter values are checked against the field's wire format", () => {
     ["publishedOn", "gte", "2026-01-01"],
     ["publishedOn", "in",  "2026-01-01,2024-02-29"],
     ["publishedOn", "eq",  "2000-02-29"],                // a /400 century IS a leap year
+    ["publishedOn", "eq",  "0000-01-01"],                // years 0000..0099 (Date.UTC 1900 trap)
+    ["publishedOn", "eq",  "0000-02-29"],                // year 0 is a leap year in proleptic Gregorian
+    ["publishedOn", "eq",  "0004-02-29"],                // leap year in 0000..0099
+    ["publishedOn", "eq",  "0050-06-15"],
+    ["publishedOn", "eq",  "0099-12-31"],
     ["updatedAt",   "gte", "2024-02-29T23:59:59Z"],
+    ["updatedAt",   "eq",  "0050-06-15T17:00:00+05"],    // low year + hour-only offset
+    ["updatedAt",   "eq",  "0000-02-29T12:00:00Z"],
     ["opensAt",     "gt",  "09:30"],
     ["opensAt",     "gt",  "09:30:15.250"],
+    ["opensAt",     "eq",  "09:30:00Z"],                 // time with Z offset
+    ["opensAt",     "eq",  "09:30:00+05:00"],            // time with ±HH:MM offset
+    ["opensAt",     "eq",  "09:30:00+05"],               // time with ±HH hour-only offset
+    ["opensAt",     "eq",  "09:30:00-0400"],             // time with ±HHMM offset
+    ["opensAt",     "eq",  "09:30+05"],                  // time omitting seconds, with offset
+    ["opensAt",     "eq",  "09:30:00.1234567890Z"],      // fractional seconds past 9 digits
     ["updatedAt",   "gte", "2026-05-25T14:30:00Z"],
     ["updatedAt",   "gte", "2026-05-25T14:30:00.123+02:00"],
+    ["updatedAt",   "eq",  "2026-09-21T01:00:00+05"],    // hour-only offset on timestamp
+    ["updatedAt",   "eq",  "2026-09-21 01:00:00-04"],    // space separator + hour-only offset
+    ["updatedAt",   "eq",  "2026-09-21T01:00+05"],       // omitted seconds + hour-only offset
+    ["updatedAt",   "eq",  "2026-09-21T01:00:00.1234567890+05"], // fractional seconds past 9 digits
     ["updatedAt",   "lt",  "2026-05-25T14:30:00"],       // an @localTime wall clock
     ["updatedAt",   "lt",  "2026-05-25"],                // a day bound on a timestamp
     ["externalId",  "eq",  "0b5b3c1e-8d0a-4f6e-9a57-3a0c1e2d4f60"],
