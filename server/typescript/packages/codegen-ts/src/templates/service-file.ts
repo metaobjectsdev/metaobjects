@@ -1001,8 +1001,8 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
   const usesRow = loads || outputIsTargetRow(op);
   const command = op.kind === "command";
   const rowCheck = pkg.rowCheck && loads && op.permission !== undefined;
-  // A row-checked query of an extended object reads its view alone, so it names no table.
-  const viewQuery = !command && rowCheck && target?.readView === true;
+  // A keyed query of an object with a read view reads its view alone, so it names no table.
+  const viewQuery = !command && loads && target?.readView === true;
   const addressed = target === undefined || !usesRow || viewQuery ? undefined : addressedOf(w, target, path, ctx, runtime);
   const table = addressed?.table;
   const colMap = target === undefined ? undefined : serviceColumnMap(target, ctx);
@@ -1074,8 +1074,8 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
         emitTenant();
       }
       // The condition on the row `id` names, and `current`, that row: the one the path names, or each one of a key list.
-      const readView = rowCheck && target !== undefined && target.readView
-        ? w.use(`${lowerFirst(target.obj.name)}View`, modulesOf(path, target.obj, ctx).entity)
+      const readView = (viewQuery || (rowCheck && target?.readView === true))
+        ? w.use(`${lowerFirst(target!.obj.name)}View`, modulesOf(path, target!.obj, ctx).entity)
         : undefined;
       const emitCond = () => {
         w.line(`const cond = ${viewQuery ? addressedCond(w, target!, readView!, readView!, runtime, "read") : addressed!.cond(command ? "write" : "read")};`);
@@ -1138,7 +1138,8 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
         w.line(`return ${call};`);
         return;
       }
-      w.line(`const outcome = ${call};`);
+      const readsOutcome = op.transitions.length > 0 || (op.output !== undefined && !outputIsTargetRow(op));
+      w.line(readsOutcome ? `const outcome = ${call};` : `${call};`);
       const entity = target === undefined ? "undefined" : str(target.obj.name);
       const key = loads ? `current.${target!.keyField}` : "undefined";
       const commandKey = keyList === undefined ? key : `rows.map((r) => r.${target!.keyField})`;
