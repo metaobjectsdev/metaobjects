@@ -87,6 +87,7 @@ public static class DataConverter
             DataType.Double =>
                 raw is double ? raw
                 : raw is long lg ? (object)(double)lg
+                : raw is System.Numerics.BigInteger bi ? (object)(double)bi
                 : raw is string str2 && double.TryParse(str2,
                     System.Globalization.NumberStyles.Float,
                     System.Globalization.CultureInfo.InvariantCulture, out double pd) ? pd
