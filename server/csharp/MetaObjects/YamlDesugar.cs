@@ -483,15 +483,19 @@ public static class YamlDesugar
     private static JsonNode? ParseInt(string raw)
     {
         // Decimal integers only (YAML 1.2 core schema); leading + allowed.
+        if (raw.Contains('.') || raw.Contains('e') || raw.Contains('E'))
+        {
+            return null;
+        }
         if (long.TryParse(raw, System.Globalization.NumberStyles.AllowLeadingSign,
             System.Globalization.CultureInfo.InvariantCulture, out long l))
         {
-            // Avoid the float-shaped "1.0" being absorbed by Int64.TryParse (it isn't),
-            // but reject scientific notation by ensuring no '.', 'e', or 'E'.
-            if (!raw.Contains('.') && !raw.Contains('e') && !raw.Contains('E'))
-            {
-                return JsonValue.Create(l);
-            }
+            return JsonValue.Create(l);
+        }
+        if (System.Numerics.BigInteger.TryParse(raw, System.Globalization.NumberStyles.AllowLeadingSign,
+            System.Globalization.CultureInfo.InvariantCulture, out System.Numerics.BigInteger bi))
+        {
+            return JsonNode.Parse(bi.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
         return null;
     }

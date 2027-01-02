@@ -333,13 +333,19 @@ public static class DataConverter
     }
 
     /// <summary>
-    /// Parse a JSON number element into <see cref="long"/> or <see cref="double"/>.
-    /// Integers are always long; non-integers are double.
+    /// Parse a JSON number element into <see cref="long"/>, <see cref="System.Numerics.BigInteger"/>,
+    /// or <see cref="double"/>. Integers that fit in 64 bits are long; wider whole numbers stay
+    /// BigInteger so canonical JSON keeps all digits; non-integers are double.
     /// </summary>
     private static object ParseNumber(JsonElement element)
     {
         if (element.TryGetInt64(out long lng))
             return lng;
+        string raw = element.GetRawText();
+        if (!raw.Contains('.') && !raw.Contains('e') && !raw.Contains('E')
+            && System.Numerics.BigInteger.TryParse(raw, System.Globalization.NumberStyles.AllowLeadingSign,
+                System.Globalization.CultureInfo.InvariantCulture, out System.Numerics.BigInteger bi))
+            return bi;
         return element.GetDouble();
     }
 
