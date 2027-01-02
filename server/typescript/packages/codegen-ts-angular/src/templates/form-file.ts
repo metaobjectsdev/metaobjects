@@ -21,7 +21,7 @@ import {
   FIELD_ATTR_REQUIRED, FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DATE,
   FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_INT,
   FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_OBJECT, FIELD_SUBTYPE_TIME, FIELD_SUBTYPE_TIMESTAMP,
-  isCurrentTimestampExpression, takesInput, tenantOwnerFieldOf,
+  hasStartingValue, isCurrentTimestampExpression, takesInput, tenantOwnerFieldOf,
   VIEW_SUBTYPE_CHECKBOX, VIEW_SUBTYPE_IMAGE, type MetaField, type MetaObject,
 } from "@metaobjectsdev/metadata";
 
@@ -39,28 +39,37 @@ function defaultVisibleFields(entity: MetaObject): MetaField[] {
     && !isCurrentTimestampExpression(databaseDefaultExpression(f)));
 }
 
-function fieldChecks(entries: readonly WholeFormFieldEntry[]): WholeFormViewCheck[] {
+function fieldChecks(entries: readonly WholeFormFieldEntry[], mode: "create" | "update"): WholeFormViewCheck[] {
   const out: WholeFormViewCheck[] = [];
   const seen = new Set<string>();
+  const startingFields = new Set<string>();
   for (const e of entries) {
     if (e.mode !== "input" || seen.has(e.field.name)) continue;
     seen.add(e.field.name);
     const f = e.field;
-    if (f.isRequired) out.push({ kind: "required", fieldName: f.name, nonEmptyString: f.subType === "string", message: `${labelForEntry(f, e.view)} is required` });
+    if (hasStartingValue(f)) startingFields.add(f.name);
+    if (f.isRequired && !(mode === "create" && hasStartingValue(f))) {
+      out.push({ kind: "required", fieldName: f.name, nonEmptyString: f.subType === "string", message: `${labelForEntry(f, e.view)} is required` });
+    }
     const max = f.attr(FIELD_ATTR_MAX_LENGTH);
     if (typeof max === "number") out.push({ kind: "maxLength", fieldName: f.name, value: max, message: `Must be ${max} characters or fewer` });
   }
-  return [...out, ...collectWholeViewValidatorChecks(entries)];
+  const viewChecks = collectWholeViewValidatorChecks(entries).filter(
+    (c) => !(mode === "create" && c.kind === "required" && startingFields.has(c.fieldName)),
+  );
+  return [...out, ...viewChecks];
 }
 
-function blankFieldsOf(entries: readonly WholeFormFieldEntry[]): string[] {
+function blankFieldsOf(entries: readonly WholeFormFieldEntry[], mode: "create" | "update"): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const e of entries) {
     if (e.mode !== "input" || seen.has(e.field.name)) continue;
     seen.add(e.field.name);
     const f = e.field;
-    if (f.attr(FIELD_ATTR_REQUIRED) === true || f.subType === FIELD_SUBTYPE_OBJECT || f.resolvedIsArray()) continue;
+    if ((f.attr(FIELD_ATTR_REQUIRED) === true && !(mode === "create" && hasStartingValue(f)))
+      || f.subType === FIELD_SUBTYPE_OBJECT || f.resolvedIsArray()) continue;
+    if (f.subType === FIELD_SUBTYPE_BOOLEAN) continue;
     const k = e.view?.subType ?? null;
     if (k === VIEW_SUBTYPE_CHECKBOX || k === VIEW_SUBTYPE_IMAGE) continue;
     out.push(f.name);
@@ -84,11 +93,12 @@ function fieldInputType(f: MetaField): string {
   return "string";
 }
 
-function serializeFieldEntry(e: WholeFormFieldEntry) {
+function serializeFieldEntry(e: WholeFormFieldEntry, mode: "create" | "update") {
   const f = e.field;
   const currency = currencyMetaForEntry(f, e.view);
   const rawVals = f.subType === FIELD_SUBTYPE_ENUM ? f.attr("values") : undefined;
   const options = Array.isArray(rawVals) ? rawVals.map((v) => String(v)) : undefined;
+  const required = f.isRequired && !(mode === "create" && hasStartingValue(f));
   return {
     kind: "field" as const,
     key: e.key,
@@ -98,30 +108,31 @@ function serializeFieldEntry(e: WholeFormFieldEntry) {
     view: viewKindForEntry(f, e.view),
     label: labelForEntry(f, e.view),
     fieldType: fieldInputType(f),
-    ...(f.isRequired ? { required: true } : {}),
+    ...(required ? { required: true } : {}),
     ...(options && options.length > 0 ? { options } : {}),
     ...(currency ? { currency } : {}),
     ...(f.resolvedIsArray() ? { isArray: true } : {}),
   };
 }
 
-function serializeLayoutNode(node: FormLayoutNode): unknown {
-  if (node.kind === "field") return serializeFieldEntry(node.entry);
-  if (node.kind === "section") return { kind: "section", key: node.key, title: node.title, items: node.items.map(serializeLayoutNode) };
+function serializeLayoutNode(node: FormLayoutNode, mode: "create" | "update"): unknown {
+  if (node.kind === "field") return serializeFieldEntry(node.entry, mode);
+  if (node.kind === "section") return { kind: "section", key: node.key, title: node.title, items: node.items.map((n) => serializeLayoutNode(n, mode)) };
   return {
     kind: "joinedSection", key: node.spec.key, title: node.spec.title, fkField: node.spec.fkField,
     targetEntity: node.spec.target.name,
-    entries: node.spec.entries.map(serializeFieldEntry),
+    entries: node.spec.entries.map((e) => serializeFieldEntry(e, "update")),
   };
 }
 
-function controlDefaultFor(field: MetaField): string {
+function controlDefaultFor(field: MetaField, modelDefaults: Readonly<Record<string, unknown>>): string {
+  if (field.name in modelDefaults) return JSON.stringify(modelDefaults[field.name]);
   return field.subType === FIELD_SUBTYPE_BOOLEAN ? "false" : field.subType === FIELD_SUBTYPE_CURRENCY ? "0" : str("");
 }
 
 function controlValidatorsFor(field: MetaField, validators: () => string): string[] {
   const out: string[] = [];
-  if (field.isRequired) out.push(`${validators()}.required`);
+  if (field.isRequired && !hasStartingValue(field)) out.push(`${validators()}.required`);
   const max = field.attr(FIELD_ATTR_MAX_LENGTH);
   if (typeof max === "number") out.push(`${validators()}.maxLength(${max})`);
   return out;
@@ -162,11 +173,22 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const updateReadOnly = appendOnly ? [] : fields.filter((f) => !takesInput(f, "update", entity));
   for (const f of fields) viewForContext(f, VIEW_CONTEXT_FORM, entity); // enforces #356 view selection
 
+  const modelDefaults = extractModelDefaults(entity);
+  const optionalBoolFields = createFields
+    .filter((f) => f.subType === FIELD_SUBTYPE_BOOLEAN && !f.resolvedIsArray() && (!f.isRequired || hasStartingValue(f)) && !(f.name in modelDefaults))
+    .map((f) => f.name);
+  const dbDefaultBlankFields = createFields
+    .filter((f) => f.subType !== FIELD_SUBTYPE_BOOLEAN && f.subType !== FIELD_SUBTYPE_OBJECT && !f.resolvedIsArray() && hasStartingValue(f) && !(f.name in modelDefaults))
+    .map((f) => f.name);
+  const editRequiredDefaultFields = appendOnly
+    ? []
+    : createFields.filter((f) => f.isRequired && hasStartingValue(f) && f.subType !== FIELD_SUBTYPE_BOOLEAN).map((f) => f.name);
+
   w.header(`// ${GENERATED_HEADER}-angular — ${GENERATED_EDIT_NOTE}`, `// Source metadata: ${entityName} (${entity.fqn()})`);
   const row = w.useType(entityName, entityFileSpec, `${entityName}Row`);
   const validators = (): string => w.use("Validators", "@angular/forms");
   const controls = props();
-  for (const f of createFields) controls.set(f.name, arr([controlDefaultFor(f), arr(controlValidatorsFor(f, validators))]));
+  for (const f of createFields) controls.set(f.name, arr([controlDefaultFor(f, modelDefaults), arr(controlValidatorsFor(f, validators))]));
 
   w.blank();
   w.block(`@${w.use("Component", "@angular/core")}({`, () => {
@@ -200,7 +222,32 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
     w.line("readonly form = this.fb.group(", controls, ");");
     w.block("onSubmit(): void {", () => {
       w.line("if (this.form.invalid) return;");
-      w.line(`this.submitted.emit(this.form.value as Partial<${row}>);`);
+      if (editRequiredDefaultFields.length > 0) {
+        w.block('if (this.mode() === "update") {', () => {
+          w.line("const raw = this.form.value as Record<string, unknown>;");
+          w.block(`for (const key of ${JSON.stringify(editRequiredDefaultFields)}) {`, () => {
+            w.line('if (raw[key] === "" || raw[key] == null) return;');
+          });
+        });
+      }
+      if (optionalBoolFields.length === 0 && dbDefaultBlankFields.length === 0) {
+        w.line(`this.submitted.emit(this.form.value as Partial<${row}>);`);
+      } else {
+        w.line("const value: Record<string, unknown> = { ...this.form.value };");
+        for (const name of optionalBoolFields) {
+          w.line(`if (!this.form.controls.${name}.dirty) delete value.${name};`);
+        }
+        if (dbDefaultBlankFields.length > 0) {
+          const omitOnCreate = () => {
+            for (const name of dbDefaultBlankFields) {
+              w.line(`if (value.${name} === "" || value.${name} === undefined) delete value.${name};`);
+            }
+          };
+          if (appendOnly) omitOnCreate();
+          else w.block('if (this.mode() !== "update") {', omitOnCreate);
+        }
+        w.line(`this.submitted.emit(value as Partial<${row}>);`);
+      }
     });
   });
 }
@@ -250,10 +297,10 @@ function writeWholeFormFile(
     createEditableFields: [...new Set(createEntries.filter((e) => e.mode === "input").map((e) => e.field.name))],
     ...(createOmittedFields.length > 0 ? { createOmittedFields } : {}),
     updateEditableFields: [...new Set(updateEntries.filter((e) => e.mode === "input").map((e) => e.field.name))],
-    createBlankFields: blankFieldsOf(createEntries),
-    updateBlankFields: blankFieldsOf(updateEntries),
-    createChecks: fieldChecks(createEntries),
-    updateChecks: fieldChecks(updateEntries),
+    createBlankFields: blankFieldsOf(createEntries, "create"),
+    updateBlankFields: blankFieldsOf(updateEntries, "update"),
+    createChecks: fieldChecks(createEntries, "create"),
+    updateChecks: fieldChecks(updateEntries, "update"),
     ...(joinedSpecs.length > 0 ? {
       joinedSections: joinedSpecs.map((s) => ({
         key: s.key, relationship: s.relationshipName, fkField: s.fkField,
@@ -263,7 +310,7 @@ function writeWholeFormFile(
         ...(s.targetLockField ? { targetLockField: s.targetLockField } : {}),
         targetUpdatePermission: s.targetUpdatePermission, title: s.title,
         editableFields: s.editable ? [...s.editableFields] : [], blankFields: s.editable ? [...s.blankFields] : [],
-        checks: s.editable ? fieldChecks(s.entries) : [], dependentRules: [...s.dependentRules],
+        checks: s.editable ? fieldChecks(s.entries, "update") : [], dependentRules: [...s.dependentRules],
       })),
     } : {}),
     ...(guided ? { guided: true } : {}),
@@ -284,7 +331,7 @@ function writeWholeFormFile(
   w.line(`export type ${entityName}FormSectionKey = ${sectionKeys.length === 0 ? "never" : sectionKeys.map(str).join(" | ")};`);
   w.blank();
   w.line(`export const ${camel}FormDescriptor: ${w.useType("WholeFormDescriptor", ANGULAR)} = `, json(descriptor), ";");
-  w.line(`export const ${camel}FormLayout: ${layoutType} = `, json({ create: createLayout.map(serializeLayoutNode), update: updateLayout.map(serializeLayoutNode) }), ";");
+  w.line(`export const ${camel}FormLayout: ${layoutType} = `, json({ create: createLayout.map((n) => serializeLayoutNode(n, "create")), update: updateLayout.map((n) => serializeLayoutNode(n, "update")) }), ";");
   if (pickers.size > 0) {
     const pickerType = w.useType("WholeFormPickerMeta", ANGULAR);
     w.line(`export const ${camel}FormPickers: Readonly<Record<string, ${pickerType}>> = `, json(Object.fromEntries([...pickers.entries()].map(([k, p]) => [k, { targetPath: p.targetPath, pkField: p.pkField, choiceFields: [...p.choiceFields], numericKey: p.numericKey, ...(p.maxLimit !== undefined ? { maxLimit: p.maxLimit } : {}), ...jsonNamesMember(w, p.target, JSON_NAMES_TYPE) }]))), ";");

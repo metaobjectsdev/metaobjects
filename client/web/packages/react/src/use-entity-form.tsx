@@ -18,7 +18,7 @@
 // React, react-hook-form, @hookform/resolvers, and zod are OPTIONAL peer
 // dependencies. The subpath is only loaded when imported.
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { mergeFormDefaults, type UiInputMode } from "@metaobjectsdev/runtime-web";
 import {
   useForm,
@@ -26,6 +26,7 @@ import {
   type DefaultValues,
   type Path,
   type RegisterOptions,
+  type Resolver,
   type UseFormReturn,
   type UseFormRegisterReturn,
 } from "react-hook-form";
@@ -217,6 +218,8 @@ export interface UseEntityFormOptions<T extends FieldValues> {
   modelDefaults?: Readonly<Record<string, unknown>> | undefined;
   /** Explicit form mode. When omitted, defaults to `"update"` if `defaultValues` is supplied, else `"create"`. */
   mode?: "create" | "update" | undefined;
+  /** Scalar boolean fields required in general (e.g. `@dbDefault`) that stay optional on create. */
+  createOptionalBooleans?: readonly string[] | undefined;
 }
 
 export type UseEntityFormReturn<T extends FieldValues, TEntity> = UseFormReturn<T> & {
@@ -241,7 +244,7 @@ export function useEntityForm<TEntity extends EntityMeta, T extends FieldValues 
   // schemas authored by codegen-ts may be Zod 4. The runtime shape (safeParse)
   // is compatible, so cast at the boundary.
   // biome-ignore lint/suspicious/noExplicitAny: zod 3/4 type-shape gap
-  const resolver = zodResolver(schema as any);
+  const baseResolver = zodResolver(schema as any);
   const isEdit = opts.mode === "update" || (opts.mode === undefined && opts.defaultValues !== undefined);
   const typedInitial = opts.initialValues !== undefined
     ? typedValues(entity, opts.initialValues)
@@ -251,7 +254,61 @@ export function useEntityForm<TEntity extends EntityMeta, T extends FieldValues 
     opts.defaultValues,
     typedInitial,
   ) as DefaultValues<T>;
+  const defaultValuesRef = useRef<Record<string, unknown>>(defaultValues as Record<string, unknown>);
+  defaultValuesRef.current = defaultValues as Record<string, unknown>;
+  const changedBooleansRef = useRef<Set<string>>(new Set());
+
+  const optionalBooleans = useMemo(() => {
+    const extraCreate = !isEdit && opts.createOptionalBooleans !== undefined
+      ? new Set(opts.createOptionalBooleans)
+      : undefined;
+    const out: string[] = [];
+    for (const [key, value] of Object.entries(entity)) {
+      if (key.startsWith("$") || !value || typeof value !== "object" || !("name" in value)) continue;
+      const field = value as EntityFieldMeta;
+      if (field.htmlType !== "checkbox") continue;
+      if (isEdit || !field.rules?.required || extraCreate?.has(field.name)) {
+        out.push(field.name);
+      }
+    }
+    return out;
+  }, [entity, isEdit, opts.createOptionalBooleans]);
+
+  const resolver = useMemo<Resolver<T>>(() => {
+    if (optionalBooleans.length === 0) return baseResolver as unknown as Resolver<T>;
+    return ((values, context, options) => {
+      const raw = (values ?? {}) as Record<string, unknown>;
+      const base = defaultValuesRef.current;
+      let next: Record<string, unknown> | undefined;
+      for (const key of optionalBooleans) {
+        if (raw[key] !== false) continue;
+        if (base[key] != null) continue;
+        if (changedBooleansRef.current.has(key)) continue;
+        next ??= { ...raw };
+        if (isEdit && key in base) next[key] = base[key];
+        else delete next[key];
+      }
+      // biome-ignore lint/suspicious/noExplicitAny: RHF resolver wrapper
+      return baseResolver((next ?? raw) as any, context, options as any);
+    }) as Resolver<T>;
+  }, [baseResolver, isEdit, optionalBooleans]);
+
   const form = useForm<T>({ resolver, defaultValues });
+
+  useEffect(() => {
+    if (optionalBooleans.length === 0) return;
+    const optSet = new Set(optionalBooleans);
+    const sub = form.watch((_vals, info) => {
+      if (info.name === undefined && info.type === undefined) {
+        changedBooleansRef.current.clear();
+        return;
+      }
+      if (typeof info.name === "string" && optSet.has(info.name) && (info.type === "change" || info.type === undefined)) {
+        changedBooleansRef.current.add(info.name);
+      }
+    });
+    return () => sub.unsubscribe();
+  }, [form, optionalBooleans]);
 
   // Build `.input` once per render. RHF's register() is stable across renders
   // (its identity doesn't change unless the form instance does), so this is

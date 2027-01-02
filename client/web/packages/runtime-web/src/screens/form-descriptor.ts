@@ -450,11 +450,12 @@ function flattenEntries(nodes: readonly RuntimeFormLayoutNode[]): RuntimeFormFie
   return out;
 }
 
-function blankFieldsOf(entries: readonly RuntimeFormFieldEntry[]): string[] {
+function blankFieldsOf(entries: readonly RuntimeFormFieldEntry[], mode: "create" | "update"): string[] {
   const out: string[] = [];
   for (const e of entries) {
     if (e.mode !== "input" || out.includes(e.field.name)) continue;
-    if (e.field.attr(FIELD_ATTR_REQUIRED) === true || e.field.subType === FIELD_SUBTYPE_OBJECT || e.field.isArray) continue;
+    if ((e.field.attr(FIELD_ATTR_REQUIRED) === true && !(mode === "create" && hasStartingValue(e.field)))
+      || e.field.subType === FIELD_SUBTYPE_OBJECT || e.field.isArray) continue;
     if (e.viewKind === VIEW_SUBTYPE_CHECKBOX || e.viewKind === VIEW_SUBTYPE_IMAGE) continue;
     out.push(e.field.name);
   }
@@ -631,7 +632,7 @@ export function buildFormDescriptor(
                 targetUpdatePermission: crudPermissionFor(model, target, "update"),
                 title: typeof tTitle === "string" && tTitle.length > 0 ? tTitle : humanizeWord(tg.name),
                 editable: targetEditable, entries: targetEntries,
-                editableFields: [...targetSeen], blankFields: blankFieldsOf(targetEntries),
+                editableFields: [...targetSeen], blankFields: blankFieldsOf(targetEntries, "update"),
                 fieldLabels: Object.fromEntries(targetEntries.map((e) => [e.field.name, e.label])),
                 ...(Object.keys(money).length > 0 ? { money } : {}),
                 dependentRules: targetRules,
@@ -683,7 +684,7 @@ export function buildFormDescriptor(
       ...(dependentRules.length > 0 ? { dependentRules } : {}),
       createEditableFields: [...new Set(createEntries.filter((e) => e.mode === "input").map((e) => e.field.name))],
       updateEditableFields: [...new Set(updateEntries.filter((e) => e.mode === "input").map((e) => e.field.name))],
-      createBlankFields: blankFieldsOf(createEntries), updateBlankFields: blankFieldsOf(updateEntries),
+      createBlankFields: blankFieldsOf(createEntries, "create"), updateBlankFields: blankFieldsOf(updateEntries, "update"),
       ...(Object.keys(fieldLabels).length > 0 ? { fieldLabels } : {}),
       ...(Object.keys(money).length > 0 ? { money } : {}),
       ...(joinedSections.length > 0 ? { joinedSections } : {}),
