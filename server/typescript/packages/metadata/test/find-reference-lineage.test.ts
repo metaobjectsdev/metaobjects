@@ -235,4 +235,47 @@ describe("findReferencesBetween across extends lineage", () => {
 
     expect(findReferencesBetween(vehicle, log).map((r) => r.referenceIdentity.name)).toEqual(["vehicleRef"]);
   });
+
+  test("an exact reference in one direction wins over an ancestor reference in the other", async () => {
+    const root = await loadDocs({
+      "meta.files.json": {
+        "metadata.root": {
+          package: "acme::files",
+          children: [
+            {
+              "object.entity": {
+                name: "Node",
+                children: [
+                  { "source.rdb": { "@table": "nodes" } },
+                  { "field.long": { name: "id" } },
+                  { "identity.primary": { name: "pk", "@fields": ["id"] } },
+                ],
+              },
+            },
+            { "object.entity": { name: "Document", extends: "Node", children: [
+              { "field.long": { name: "folderId" } },
+              { "identity.reference": { name: "folderRef", "@fields": ["folderId"], "@references": "Folder" } },
+            ] } },
+            {
+              "object.entity": {
+                name: "Folder",
+                children: [
+                  { "source.rdb": { "@table": "folders" } },
+                  { "field.long": { name: "id" } },
+                  { "field.long": { name: "parentId" } },
+                  { "identity.primary": { name: "pk", "@fields": ["id"] } },
+                  { "identity.reference": { name: "parentRef", "@fields": ["parentId"], "@references": "Node" } },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    const folder = root.objects().find((o) => o.name === "Folder") as MetaObject;
+    const document = root.objects().find((o) => o.name === "Document") as MetaObject;
+
+    expect(findReferencesBetween(folder, document).map((r) => r.referenceIdentity.name)).toEqual(["folderRef"]);
+  });
 });

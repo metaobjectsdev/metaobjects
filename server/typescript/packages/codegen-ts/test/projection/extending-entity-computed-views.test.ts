@@ -447,3 +447,63 @@ describe("references and origins reached through an extending entity", () => {
     expect(card!.sql).toMatch(/\.body FROM notes .* LIMIT 1\) AS latest_note/);
   });
 });
+
+/** An extending entity on its own table, counting notes whose reference targets its base. */
+const accounts = (noteRefs: unknown[]) => ({
+  "meta.accounts.json": {
+    "metadata.root": {
+      package: "acme::accounts",
+      children: [
+        { "object.entity": { name: "Account", children: [table("accounts"), pk, id] } },
+        {
+          "object.entity": {
+            name: "PremiumAccount",
+            extends: "Account",
+            children: [
+              table("premium_accounts"),
+              { "source.rdb": { "@kind": "view", "@role": "replica", "@view": "v_premium_account" } },
+              { "relationship.association": { name: "notes", "@objectRef": "Note", "@cardinality": "many" } },
+              {
+                "field.long": {
+                  name: "noteCount",
+                  children: [{ "origin.aggregate": { "@agg": "count", "@of": "Note.id", "@via": "PremiumAccount.notes" } }],
+                },
+              },
+            ],
+          },
+        },
+        { "object.entity": { name: "Note", children: [table("notes"), pk, id, ...noteRefs] } },
+      ],
+    },
+  },
+});
+
+describe("refusals by name instead of a wrong or missing column", () => {
+  test("a reference to a base stored in another table is not joined", async () => {
+    const root = await load(accounts([{ "field.long": { name: "accountId" } }, ref("accountRef", "accountId", "Account")]));
+    expect(() => buildProjectionViews(root, { dialect: "postgres" })).toThrow(
+      /identity\.reference "Note\.accountRef" references "Account".*"PremiumAccount"/,
+    );
+  });
+
+  test("a reference to the extending entity itself joins its own table", async () => {
+    const root = await load(
+      accounts([
+        { "field.long": { name: "accountId" } },
+        { "field.long": { name: "premiumId" } },
+        ref("accountRef", "accountId", "Account"),
+        ref("premiumRef", "premiumId", "PremiumAccount"),
+      ]),
+    );
+    const views = buildProjectionViews(root, { dialect: "postgres" });
+    const premium = views.find((v) => v.name === "v_premium_account");
+    expect(premium!.sql).toContain("LEFT OUTER JOIN notes n ON n.premium_id = p.id");
+  });
+
+  test("a count over a relationship no reference backs names the entity, field and path", async () => {
+    const root = await load(accounts([]));
+    expect(() => buildProjectionViews(root, { dialect: "postgres" })).toThrow(
+      /PremiumAccount: field "noteCount".*@via "acme::accounts::PremiumAccount\.notes" does not reach "Note"/,
+    );
+  });
+});

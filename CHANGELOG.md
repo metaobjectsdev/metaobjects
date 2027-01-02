@@ -12,7 +12,8 @@ here.**
 
 ### Fixed
 
-- **Database views of extending entities include their own and inherited computed columns.** An entity that extends another entity (whether an abstract base, a concrete base with its own table, or multiple levels of `extends`) now keeps both its own `origin.aggregate` columns over its own relationships and inherited `origin.first` / `origin.*` columns in the generated PostgreSQL and SQLite/D1 views, where before references targeting an ancestor in the base lineage were missed and those columns were silently omitted from the view.
+- **Database views of extending entities include their own and inherited computed columns.** The generated PostgreSQL and SQLite/D1 views now carry an extending entity's own `origin.aggregate` columns over its own relationships and the `origin.*` columns it inherits, including through a reference that targets an ancestor, when that reference's foreign key points at the table the view joins. A reference to the entity itself still wins over one to an ancestor.
+- **A computed column is no longer dropped from a view without a message.** A model that silently lost one now gets an error naming the entity, the field and the path, with what to declare: an unresolved `@via`, `@from`, `@of` or expression, a relationship no `identity.reference` backs (a `@through` many-to-many among them), or a missing primary key. A join through a reference to an ancestor stored in another table, or to a base stored in several tables, is refused the same way instead of matching unrelated ids.
 - **`meta verify --templates` reports a Jinja filter or test the engine does not know.** The check asks each port's render environment and raises `ERR_TEMPLATE_SYNTAX` naming the template, the line and the name, in TypeScript and Python alike — where before the template passed the check and failed only when it rendered.
 
 ## [1.4.1] — 2027-01-01

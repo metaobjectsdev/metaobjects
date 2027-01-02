@@ -24,8 +24,8 @@ export interface ReferenceLookup {
 
 /**
  * Every identity.reference on `a` or `b` whose @references targets the other
- * side, `a` walked first. A holder with none targeting the other side itself
- * answers with those onto its nearest `extends` ancestor that it does target.
+ * side, `a` walked first. Only when neither side has one: each holder's references
+ * onto the nearest `extends` ancestor of the other side that it does target.
  * Comparison binds by resolved target identity (ADR-0059 R7), never by short name.
  *
  * #368: an entity may legally declare more than one identity.reference onto
@@ -39,21 +39,22 @@ export function findReferencesBetween(
   a: MetaObject,
   b: MetaObject,
 ): ReferenceLookup[] {
-  const found: ReferenceLookup[] = [];
+  const exact: ReferenceLookup[] = [];
+  const inherited: ReferenceLookup[] = [];
   for (const [holder, other] of [[a, b], [b, a]] as const) {
-    // ADR-0039: an extending entity inherits its base's row identity, so a reference
-    // targeting an ancestor in `other`'s lineage joins to `other` too.
+    // ADR-0039: an extending entity may share its base's rows, so a reference targeting
+    // an ancestor in `other`'s lineage can join to `other`; the caller checks the table.
     for (const level of entityLineage(other)) {
       // ADR-0059 R7: compare the bound target, never a short name.
       const refs = holder
         .referenceIdentities()
         .filter((ref) => refTarget(ref, IDENTITY_REFERENCE_ATTR_REFERENCES) === level);
       if (refs.length === 0) continue;
-      found.push(...refs.map((referenceIdentity) => ({ holder, other, referenceIdentity })));
+      (level === other ? exact : inherited).push(...refs.map((referenceIdentity) => ({ holder, other, referenceIdentity })));
       break;
     }
   }
-  return found;
+  return exact.length > 0 ? exact : inherited;
 }
 
 /**

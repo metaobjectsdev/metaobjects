@@ -246,4 +246,74 @@ describe("extending entity with count and inherited latest-row (postgres)", () =
       id: 1, code: "ORD-1", latestNote: "Packed", lineCount: 3,
     });
   }, 60_000);
+
+  test("counts through the reference to the extending entity's own table, not the base's", async () => {
+    const own = (name: string) => ({ "source.rdb": { "@table": name } });
+    const key = [
+      { "identity.primary": { name: "pk", "@fields": ["id"] } },
+      { "field.long": { name: "id" } },
+    ];
+    const ref = (name: string, fk: string, target: string) => [
+      { "field.long": { name: fk } },
+      { "identity.reference": { name, "@fields": [fk], "@references": target } },
+    ];
+    const load = async (noteRefs: unknown[]) => {
+      const loaded = await new MetaDataLoader().load([
+        new InMemoryStringSource(
+          JSON.stringify({
+            "metadata.root": {
+              package: "acme::accounts",
+              children: [
+                { "object.entity": { name: "Account", children: [own("accounts"), ...key] } },
+                {
+                  "object.entity": {
+                    name: "PremiumAccount",
+                    extends: "Account",
+                    children: [
+                      own("premium_accounts"),
+                      { "source.rdb": { "@kind": "view", "@role": "replica", "@view": "v_premium_account" } },
+                      { "relationship.association": { name: "notes", "@objectRef": "AccountNote", "@cardinality": "many" } },
+                      {
+                        "field.long": {
+                          name: "noteCount",
+                          children: [
+                            { "origin.aggregate": { "@agg": "count", "@of": "AccountNote.id", "@via": "PremiumAccount.notes" } },
+                          ],
+                        },
+                      },
+                    ],
+                  },
+                },
+                { "object.entity": { name: "AccountNote", children: [own("account_notes"), ...key, ...noteRefs] } },
+              ],
+            },
+          }),
+          { id: "meta.accounts.json" },
+        ),
+      ]);
+      expect(loaded.errors).toEqual([]);
+      return loaded.root;
+    };
+
+    const baseOnly = await load(ref("accountRef", "accountId", "Account"));
+    expect(() => buildProjectionViews(baseOnly, { dialect: "postgres" })).toThrow(/"AccountNote\.accountRef"/);
+
+    const both = await load([
+      ...ref("accountRef", "accountId", "Account"),
+      ...ref("premiumRef", "premiumId", "PremiumAccount"),
+    ]);
+    const expected = buildExpectedSchema(both, { views: buildProjectionViews(both, { dialect: "postgres" }) });
+    const result = await diff({ expected, actual: { tables: [], views: [] }, dialect: "postgres" });
+    for (const stmt of splitSqlStatements(emit(result.changes, { dialect: "postgres" }).up)) {
+      await sql.raw(stmt).execute(k);
+    }
+    await sql.raw(`INSERT INTO accounts (id) VALUES (1), (2)`).execute(k);
+    await sql.raw(`INSERT INTO premium_accounts (id) VALUES (1)`).execute(k);
+    await sql.raw(
+      `INSERT INTO account_notes (id, account_id, premium_id) VALUES (10, 1, 1), (11, 1, 1), (12, 2, 1), (13, 1, 1)`,
+    ).execute(k);
+
+    const rows = await sql.raw(`SELECT note_count::int AS n FROM v_premium_account`).execute(k);
+    expect(rows.rows).toEqual([{ n: 4 }]);
+  }, 60_000);
 });
