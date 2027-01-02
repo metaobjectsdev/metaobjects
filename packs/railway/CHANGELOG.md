@@ -4,6 +4,8 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.2.0] (preview)
 
+- **Fixed: `deploy.sh` confirms deletions itself.** When the saved plan deletes or destructively changes anything, it lists each item and asks for a yes for exactly that list; without a terminal it prints `--confirm-deletions=<hash>` to pass. `--yes` alone never confirms deletions. A plan with nothing to change skips `config apply` and continues to uploads and health checks. An upload Railway marks `SKIPPED` ends the upload step instead of hanging. `sync-secrets.sh` checks every required key name before copying and names and skips missing optional keys. `--redeploy` is left out of usage and refused, with a reason, when every service is uploaded.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.** Tested against stand-ins; not yet re-run on Railway.
 - **New: `rollback.sh`.** `bash rollback.sh <environment> [<version, commit or id> | --list] [--service <service>]` uses Railway's own rollback,
   which starts the older image with the variables it had. With no name it takes the release before the running one that was
   healthy and whose latest deployment did not fail; `--list` offers only releases that were healthy (running, sleeping, or removed without `meta.failedReason`).
