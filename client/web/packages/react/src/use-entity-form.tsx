@@ -201,12 +201,14 @@ export function isNumberField(field: EntityFieldMeta): boolean {
 
 /** Starting values carried in an address arrive as text. */
 export function typedValues(entity: EntityMeta, values: Readonly<Record<string, unknown>>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(values).map(([key, value]) => {
+  return Object.fromEntries(Object.entries(values).flatMap(([key, value]) => {
     const field = entity[key];
-    if (typeof field !== "object" || field === null) return [key, value];
+    if (typeof field !== "object" || field === null) return [[key, value]];
     const meta = field as EntityFieldMeta;
-    if (isNumberField(meta)) return [key, numberValueAs(false)(value)];
-    return [key, meta.htmlType === "checkbox" ? booleanValueAs(false)(value) : value];
+    const convert = isNumberField(meta) ? numberValueAs(false) : meta.htmlType === "checkbox" ? booleanValueAs(false) : undefined;
+    if (convert === undefined) return [[key, value]];
+    const typed = convert(value);
+    return typed === undefined && value !== undefined ? [] : [[key, typed]];
   }));
 }
 

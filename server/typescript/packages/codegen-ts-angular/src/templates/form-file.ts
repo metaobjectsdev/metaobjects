@@ -178,8 +178,8 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const optionalBoolFields = createFields
     .filter((f) => f.subType === FIELD_SUBTYPE_BOOLEAN && !f.resolvedIsArray() && (!f.isRequired || hasStartingValue(f)) && !(f.name in modelDefaults))
     .map((f) => f.name);
-  const dbDefaultBlankFields = createFields
-    .filter((f) => f.subType !== FIELD_SUBTYPE_BOOLEAN && f.subType !== FIELD_SUBTYPE_OBJECT && !f.resolvedIsArray() && hasStartingValue(f) && !(f.name in modelDefaults))
+  const startingBlankFields = createFields
+    .filter((f) => f.subType !== FIELD_SUBTYPE_BOOLEAN && f.subType !== FIELD_SUBTYPE_OBJECT && !f.resolvedIsArray() && hasStartingValue(f))
     .map((f) => f.name);
   const editRequiredDefaultFields = appendOnly
     ? []
@@ -231,16 +231,16 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
           });
         });
       }
-      if (optionalBoolFields.length === 0 && dbDefaultBlankFields.length === 0) {
+      if (optionalBoolFields.length === 0 && startingBlankFields.length === 0) {
         w.line(`this.submitted.emit(this.form.value as Partial<${row}>);`);
       } else {
         w.line("const value: Record<string, unknown> = { ...this.form.value };");
         for (const name of optionalBoolFields) {
           w.line(`if (!this.form.controls.${name}.dirty) delete value.${name};`);
         }
-        if (dbDefaultBlankFields.length > 0) {
+        if (startingBlankFields.length > 0) {
           const omitOnCreate = () => {
-            for (const name of dbDefaultBlankFields) {
+            for (const name of startingBlankFields) {
               w.line(`if (value.${name} === "" || value.${name} === undefined) delete value.${name};`);
             }
           };
