@@ -64,7 +64,7 @@ use metaobjects_codegen::writer::{
 };
 
 /// Bump when the emitted text changes shape, so a stored skip key never survives it.
-const FORMAT: u32 = 4;
+const FORMAT: u32 = 5;
 
 /// The line every generated Rust file starts with.
 pub const BANNER: &str = concat!(
@@ -1005,7 +1005,11 @@ fn operand_field(recv: &str, f: &FieldPlan, a: Access, class: Class) -> String {
         Class::Int => copy_value(recv, f, a),
         Class::Float => match f.kind {
             Kind::Double => copy_value(recv, f, a),
-            Kind::Float | Kind::Int => mapped("f64::from", &format!("f64::from({m})")),
+            Kind::Float => mapped(
+                &format!("{WIRE}::float_f64"),
+                &format!("{WIRE}::float_f64({m})"),
+            ),
+            Kind::Int => mapped("f64::from", &format!("f64::from({m})")),
             _ => mapped("|v| v as f64", &format!("{m} as f64")),
         },
         Class::Decimal => {
@@ -1020,8 +1024,8 @@ fn operand_field(recv: &str, f: &FieldPlan, a: Access, class: Class) -> String {
                     &format!("{decimal}::from"),
                     &format!("{decimal}::from({m})"),
                 ),
-                Kind::Float if plain => format!("{decimal}::from_f64(f64::from({m}))"),
-                Kind::Float => format!("{m}.and_then(|v| {decimal}::from_f64(f64::from(v)))"),
+                Kind::Float if plain => format!("{decimal}::from_f32({m})"),
+                Kind::Float => format!("{m}.and_then({decimal}::from_f32)"),
                 _ if plain => format!("{decimal}::from_f64({m})"),
                 _ => format!("{m}.and_then({decimal}::from_f64)"),
             }

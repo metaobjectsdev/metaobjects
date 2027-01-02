@@ -23,14 +23,21 @@ const notes = sqliteTable("tasting_notes", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   label: text("label").notNull(),
   tastedAt: text("tasted_at").notNull(),
+  tastedOn: text("tasted_on"),
+  opensAt: text("opens_at"),
 });
 
 const tastedAt = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}/, "must be an ISO 8601 timestamp")
   .transform(utcIsoIfZoned);
-const InsertSchema = z.object({ label: z.string(), tastedAt });
-const UpdateSchema = z.object({ label: z.string().optional(), tastedAt: tastedAt.optional() });
+const InsertSchema = z.object({
+  label: z.string(),
+  tastedAt,
+  tastedOn: z.string().optional(),
+  opensAt: z.string().optional(),
+});
+const UpdateSchema = InsertSchema.partial();
 
 const filterAllowlist: FilterAllowlist = {
   tastedAt: {
@@ -39,13 +46,25 @@ const filterAllowlist: FilterAllowlist = {
     leadingWildcard: false,
     format: "timestamp",
   },
+  tastedOn: {
+    ops: ["eq", "ne", "gt", "gte", "lt", "lte", "in", "isNull"],
+    subType: "datetime",
+    leadingWildcard: false,
+    format: "date",
+  },
+  opensAt: {
+    ops: ["eq", "ne", "gt", "gte", "lt", "lte", "in", "isNull"],
+    subType: "datetime",
+    leadingWildcard: false,
+    format: "time",
+  },
 };
 
 let app: FastifyInstance;
 beforeAll(async () => {
   const client = createClient({ url: ":memory:" });
   await client.execute(
-    "CREATE TABLE tasting_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, tasted_at TEXT NOT NULL)",
+    "CREATE TABLE tasting_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, tasted_at TEXT NOT NULL, tasted_on TEXT, opens_at TEXT)",
   );
   app = Fastify();
   mountCrudRoutes({
@@ -54,8 +73,14 @@ beforeAll(async () => {
     filterAllowlist, sortAllowlist: {}, dialect: "sqlite",
   });
   await app.ready();
-  for (const [label, at] of [["A", "2026-09-21T01:00:00+05:00"], ["B", "2026-09-20T22:00:00Z"]]) {
-    const r = await app.inject({ method: "POST", url: "/notes", payload: { label, tastedAt: at } });
+  const seedRows: Array<{ label: string; tastedAt: string; tastedOn?: string; opensAt?: string }> = [
+    { label: "A", tastedAt: "2026-09-21T01:00:00+05:00", tastedOn: "2026-09-21", opensAt: "09:30:00+05:00" },
+    { label: "B", tastedAt: "2026-09-20T22:00:00Z", tastedOn: "2026-09-20", opensAt: "14:15:00+05" },
+    { label: "C-hour-offset", tastedAt: "2026-09-21T00:30:00+05", tastedOn: "0050-06-15", opensAt: "08:00:00Z" },
+    { label: "D-year-zero", tastedAt: "0000-02-29T12:00:00+05", tastedOn: "0000-02-29" },
+  ];
+  for (const payload of seedRows) {
+    const r = await app.inject({ method: "POST", url: "/notes", payload });
     expect(r.statusCode).toBe(201);
   }
 });
@@ -82,14 +107,30 @@ describe("timestamp filters compare instants, not offset-bearing text (SQLite)",
   test("an offset on the FILTER side is normalized too", async () => {
     // 2026-09-21T02:30:00+05:00 = 21:30Z
     expect(await labels(q("gt", "2026-09-21T02:30:00+05:00"))).toEqual(["B"]);
-    // 2026-09-20T16:30:00-04:00 = 20:30Z
-    expect(await labels(q("lt", "2026-09-20T16:30:00-04:00"))).toEqual(["A"]);
+    // 2026-09-20T16:30:00-04:00 = 20:30Z (after A=20:00Z, C-hour-offset=19:30Z, D-year-zero=0000-02-29T07:00Z)
+    expect(await labels(q("lt", "2026-09-20T16:30:00-04:00"))).toEqual(["A", "C-hour-offset", "D-year-zero"]);
   });
 
-  test("eq matches the same instant in any spelling", async () => {
+  test("eq matches the same instant in any spelling, including hour-only +05 offsets", async () => {
     expect(await labels(q("eq", "2026-09-20T20:00:00Z"))).toEqual(["A"]);
     expect(await labels(q("eq", "2026-09-21T01:00:00+05:00"))).toEqual(["A"]);
-    expect(await labels(q("in", "2026-09-21T01:00:00+05:00,2026-09-20T22:00:00Z"))).toEqual(["A", "B"]);
+    expect(await labels(q("eq", "2026-09-21T01:00:00+05"))).toEqual(["A"]);
+    expect(await labels(q("eq", "2026-09-21T00:30:00+05"))).toEqual(["C-hour-offset"]);
+    expect(await labels(q("in", "2026-09-21T01:00:00+05,2026-09-20T22:00:00Z"))).toEqual(["A", "B"]);
+  });
+
+  test("time filter with an offset finds the row stored with the same value", async () => {
+    const qt = (op: string, v: string) => `filter[opensAt][${op}]=${encodeURIComponent(v)}`;
+    expect(await labels(qt("eq", "09:30:00+05:00"))).toEqual(["A"]);
+    expect(await labels(qt("eq", "14:15:00+05"))).toEqual(["B"]);
+    expect(await labels(qt("eq", "08:00:00Z"))).toEqual(["C-hour-offset"]);
+  });
+
+  test("years 0000 to 0099 filter finds the stored date and timestamp rows", async () => {
+    const qd = (op: string, v: string) => `filter[tastedOn][${op}]=${encodeURIComponent(v)}`;
+    expect(await labels(qd("eq", "0050-06-15"))).toEqual(["C-hour-offset"]);
+    expect(await labels(qd("eq", "0000-02-29"))).toEqual(["D-year-zero"]);
+    expect(await labels(q("eq", "0000-02-29T12:00:00+05"))).toEqual(["D-year-zero"]);
   });
 });
 
