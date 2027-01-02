@@ -40,7 +40,13 @@ import java.io.OutputStream;
  *   </args>
  * </generator>
  * }
+ *
+ * @deprecated Since 8.4.2; scheduled for removal in Maven 8.5.0 (ADR-0034 Amendment 13).
+ *     Use {@code metamodel-docs} ({@link com.metaobjects.generator.MetamodelDocsGenerator})
+ *     instead, or eject this generator with {@code mvn metaobjects:eject -Dnames=html-docs}
+ *     to keep owning it.
  */
+@Deprecated(since = "8.4.2", forRemoval = true)
 public class MetaDataHtmlDocumentationGenerator extends SingleHtmlDirectGeneratorBase {
 
     private static final Logger log = LoggerFactory.getLogger(MetaDataHtmlDocumentationGenerator.class);

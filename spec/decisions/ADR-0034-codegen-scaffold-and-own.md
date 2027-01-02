@@ -1314,3 +1314,41 @@ generator *emits* stays a helper; what a generator is *written against* is core.
 snapshot, the reference copies' template imports, and the marker flags replaced by the declaration),
 Python, C# (as a public API baseline), Java and Kotlin (the shared SPI and both writers) and Rust
 (ADR-0065 Amendment 5). The compatibility statement follows in ADR-0035 Amendment 7.
+
+### Amendment 13 (2027-01-02) — retiring unused stock generators and the bar for adding new ones
+
+**Ruling (the project owner, 2027-01-02).** Four unused or redundant stock generators are retired,
+and a standing rule governs every future stock generator:
+
+1. **Four stock generators are retired in the next minor release (1.5.0 / Maven 8.5.0):**
+   - **Java `html-docs`** (`MetaDataHtmlDocumentationGenerator`, `metaobjects-codegen-base`) —
+     deprecated now (`@Deprecated(since = "8.4.2", forRemoval = true)` with one runtime warning
+     per run) and removed in **Maven 8.5.0**. Replaced by `metamodel-docs`
+     (`MetamodelDocsGenerator`).
+   - **Java `ai-docs`** (`MetaDataAIDocumentationGenerator`, `metaobjects-codegen-base`) —
+     deprecated now (`@Deprecated(since = "8.4.2", forRemoval = true)` with one runtime warning
+     per run) and removed in **Maven 8.5.0**. Replaced by `metamodel-docs`
+     (`MetamodelDocsGenerator`).
+   - **Java `plantuml`** (`PlantUMLGenerator`, `metaobjects-codegen-plantuml`) — deprecated now
+     (`@Deprecated(since = "8.4.2", forRemoval = true)` with one runtime warning per run) and
+     removed in **Maven 8.5.0**. Replaced by the model diagrams of `docs-site`
+     (`DocsSiteGenerator`); `docs-site` builds an interactive HTML model explorer and does not
+     write a plain `.puml` file. Projects that still need `.puml` output can eject `plantuml`
+     before 8.5.0 to keep owning it.
+   - **TypeScript `prompt-render`** — consolidated under `render-helper` (handled in a separate
+     change), matching the other five ports where `render-helper` already covers both
+     `template.output` and `template.prompt`, and removed in **1.5.0**.
+2. **Standing rule for new stock generators.** **No new stock generator ships in MetaObjects
+   without a real application that needs it.** Teams that need an output no stock generator writes
+   author their own generator against the port's authoring surface (Amendment 4 and Amendment 12);
+   a generator enters the stock catalog only once a real application proves the need.
+
+**Migration behaviour.** In the 1.4 / 8.4 line the three Java generators keep emitting the exact
+same files as before and print one warning line per configured generator per run naming the
+replacement and Maven 8.5.0. A build that does not configure them prints nothing new. An ejected
+copy lives in the adopter's own package, belongs to that project, and does not warn.
+
+**Compatibility.** Stock generators are reference helpers (Amendment 3 and Amendment 11), not part
+of the generator-authoring surface promised by `docs/compatibility-policy.md` (Amendment 12).
+Warning in a patch release and removing in the next minor release (1.5.0 / Maven 8.5.0) preserves
+the compatibility contract.

@@ -779,6 +779,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
         // The same model refusals the generate goal makes before any generator runs: a model
         // gen refuses must not verify clean.
         GeneratorSuite.refuseModelCollisions(loader);
+        warnAboutDeprecatedGenerators();
         runFieldLintAdvisory(loader);
         int requirementErrors = runRequirementGate(loader);
 

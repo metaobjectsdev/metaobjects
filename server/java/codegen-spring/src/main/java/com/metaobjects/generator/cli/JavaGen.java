@@ -237,6 +237,7 @@ public final class JavaGen {
         RegistryBootstrap.warmUpDefaults();
         MetaDataLoader loader = load(o);
         for (String line : PortGaps.JAVA.wordWarnings(loader)) err.println("warning: " + line);
+        for (String line : GeneratorSuite.deprecationWarnings(classnames)) err.println("warning: " + line);
 
         // The generators, built and argued as the plugin builds a <generators> list.
         ClassLoader classLoader = JavaGen.class.getClassLoader();

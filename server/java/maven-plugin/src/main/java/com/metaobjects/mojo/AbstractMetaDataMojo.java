@@ -504,6 +504,7 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
 
         MetaDataLoader loader = createLoader(projectClassLoader);
         warnAboutMissingFeatures( loader, projectClassLoader );
+        warnAboutDeprecatedGenerators();
 
         refuseBeforeGenerating( loader );
 
@@ -545,6 +546,20 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
         Map<String, String> settings = gaps.settingWarnings( project );
         settings.values().forEach( getLog()::warn );
         gaps.wordWarnings( loader ).forEach( getLog()::warn );
+    }
+
+    /**
+     * One warning line per retiring stock Java generator in {@code <generators>} (ADR-0034
+     * Amendment 13). Matches exact packaged class names only so an ejected copy in the project's
+     * own package never warns.
+     */
+    protected void warnAboutDeprecatedGenerators() {
+        if ( getGenerators() == null || getGenerators().isEmpty() ) return;
+        List<String> classnames = new ArrayList<>();
+        for ( GeneratorParam g : getGenerators() ) {
+            if ( g.getClassname() != null ) classnames.add( g.getClassname() );
+        }
+        GeneratorSuite.deprecationWarnings( classnames ).forEach( getLog()::warn );
     }
 
     // ---------------------------------------------------------------------------------

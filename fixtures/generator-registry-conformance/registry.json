@@ -508,7 +508,7 @@
       "ports": ["typescript"]
     },
     "plantuml": {
-      "concept": "PlantUML class diagram of the object model.",
+      "concept": "PlantUML class diagram of the object model. Deprecated (removed in Maven 8.5.0): use `docs-site` for model diagrams (interactive HTML model explorer; does not write a plain .puml file), or eject to keep owning it.",
       "tier": "native",
       "layer": "docs",
       "eject": "full",
@@ -516,7 +516,7 @@
       "ports": ["java"]
     },
     "html-docs": {
-      "concept": "Single-page HTML reference of the registered metamodel types, read from the type registry.",
+      "concept": "Single-page HTML reference of the registered metamodel types, read from the type registry. Deprecated (removed in Maven 8.5.0): use `metamodel-docs` instead, or eject to keep owning it.",
       "tier": "native",
       "layer": "docs",
       "eject": "full",
@@ -524,7 +524,7 @@
       "ports": ["java"]
     },
     "ai-docs": {
-      "concept": "JSON reference of the registered metamodel types written for an AI reader, read from the type registry.",
+      "concept": "JSON reference of the registered metamodel types written for an AI reader, read from the type registry. Deprecated (removed in Maven 8.5.0): use `metamodel-docs` instead, or eject to keep owning it.",
       "tier": "native",
       "layer": "docs",
       "eject": "full",

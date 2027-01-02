@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,7 +29,50 @@ import java.util.function.Supplier;
  */
 public final class GeneratorSuite {
 
+    /**
+     * Stock Java generators scheduled for removal in Maven 8.5.0 (ADR-0034 Amendment 13), keyed
+     * by exact packaged class name so an ejected copy in a project's own package never matches.
+     */
+    private static final Map<String, String> DEPRECATED_STOCK_GENERATORS = Map.of(
+            "com.metaobjects.generator.direct.metadata.html.MetaDataHtmlDocumentationGenerator",
+            "html-docs (com.metaobjects.generator.direct.metadata.html.MetaDataHtmlDocumentationGenerator) "
+                    + "is deprecated and will be removed in Maven 8.5.0. Use metamodel-docs "
+                    + "(com.metaobjects.generator.MetamodelDocsGenerator) instead, or eject it with "
+                    + "`mvn metaobjects:eject -Dnames=html-docs` to keep owning it.",
+            "com.metaobjects.generator.direct.metadata.ai.MetaDataAIDocumentationGenerator",
+            "ai-docs (com.metaobjects.generator.direct.metadata.ai.MetaDataAIDocumentationGenerator) "
+                    + "is deprecated and will be removed in Maven 8.5.0. Use metamodel-docs "
+                    + "(com.metaobjects.generator.MetamodelDocsGenerator) instead, or eject it with "
+                    + "`mvn metaobjects:eject -Dnames=ai-docs` to keep owning it.",
+            "com.metaobjects.generator.direct.plantuml.PlantUMLGenerator",
+            "plantuml (com.metaobjects.generator.direct.plantuml.PlantUMLGenerator) "
+                    + "is deprecated and will be removed in Maven 8.5.0. Use docs-site "
+                    + "(com.metaobjects.generator.DocsSiteGenerator) for model diagrams instead "
+                    + "(docs-site builds an interactive HTML model explorer and does not write a "
+                    + "plain .puml file), or eject plantuml with `mvn metaobjects:eject -Dnames=plantuml` "
+                    + "to keep owning it.");
+
     private GeneratorSuite() {
+    }
+
+    /**
+     * One warning line per retiring stock Java generator in {@code classnames}, in declaration
+     * order (deduplicated so a generator configured more than once in a run warns once). Matches
+     * exact packaged class names only: an ejected copy lives in the project's own package and
+     * never warns.
+     */
+    public static List<String> deprecationWarnings(List<String> classnames) {
+        if (classnames == null || classnames.isEmpty()) return List.of();
+        Set<String> seen = new LinkedHashSet<>();
+        List<String> warnings = new ArrayList<>();
+        for (String classname : classnames) {
+            if (classname == null) continue;
+            String warning = DEPRECATED_STOCK_GENERATORS.get(classname);
+            if (warning != null && seen.add(classname)) {
+                warnings.add(warning);
+            }
+        }
+        return warnings;
     }
 
     /**

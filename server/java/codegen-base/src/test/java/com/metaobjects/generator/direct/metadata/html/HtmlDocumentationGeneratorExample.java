@@ -23,6 +23,7 @@ import java.util.Arrays;
  * - Detailed type definitions with examples
  * - Extension/plugin development guide
  */
+@SuppressWarnings({"deprecation", "removal"})
 public class HtmlDocumentationGeneratorExample extends GeneratorTestBase {
 
     @Test

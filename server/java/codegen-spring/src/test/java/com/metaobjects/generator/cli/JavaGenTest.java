@@ -259,6 +259,32 @@ public class JavaGenTest {
         assertTrue(out.toString().lines().anyMatch(l -> l.startsWith("names ")));
         assertTrue(out.toString(), out.toString().lines()
                 .anyMatch(l -> l.startsWith("dto ") && l.endsWith("(needs value-object)")));
+        assertTrue(out.toString(), out.toString().lines()
+                .anyMatch(l -> l.startsWith("html-docs ") && l.contains("8.5.0") && l.contains("metamodel-docs")));
+        assertTrue(out.toString(), out.toString().lines()
+                .anyMatch(l -> l.startsWith("ai-docs ") && l.contains("8.5.0") && l.contains("metamodel-docs")));
+    }
+
+    @Test
+    public void retiredDocsGeneratorsWarnOnceAndNonRetiredWarnNothing() throws IOException {
+        assertEquals(err.toString(), 0, gen("--generators", "names"));
+        assertEquals("", err.toString());
+
+        assertEquals(err.toString(), 0,
+                gen("--generators", "html-docs", "--arg", "outputFilename=meta.html"));
+        assertTrue(Files.isRegularFile(project.resolve("src-gen/meta.html")));
+        List<String> htmlWarns = err.toString().lines().filter(l -> l.startsWith("warning: ")).toList();
+        assertEquals(err.toString(), 1, htmlWarns.size());
+        assertTrue(htmlWarns.get(0), htmlWarns.get(0).contains("html-docs")
+                && htmlWarns.get(0).contains("metamodel-docs") && htmlWarns.get(0).contains("8.5.0"));
+
+        assertEquals(err.toString(), 0,
+                gen("--generators", "ai-docs", "--arg", "outputFilename=meta.json"));
+        assertTrue(Files.isRegularFile(project.resolve("src-gen/meta.json")));
+        List<String> aiWarns = err.toString().lines().filter(l -> l.startsWith("warning: ")).toList();
+        assertEquals(err.toString(), 1, aiWarns.size());
+        assertTrue(aiWarns.get(0), aiWarns.get(0).contains("ai-docs")
+                && aiWarns.get(0).contains("metamodel-docs") && aiWarns.get(0).contains("8.5.0"));
     }
 
     /** ADR-0078: a command or a generator that only another language has gets its own answer. */

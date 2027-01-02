@@ -21,6 +21,7 @@ import static org.junit.Assert.*;
  * Test for the AI documentation generator to verify inheritance visualization,
  * attribute classification, and extension guidance generation.
  */
+@SuppressWarnings({"deprecation", "removal"})
 public class MetaDataAIDocumentationTest {
 
     private static final Logger log = LoggerFactory.getLogger(MetaDataAIDocumentationTest.class);
