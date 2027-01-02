@@ -475,100 +475,177 @@ function findReferenceHop(obj: MetaData, name: string): MetaData | undefined {
     );
 }
 
-/** Resolve a `@via` hop (relationship OR reference) to its target + cardinality.
- *  A reference hop is a to-one forward FK; its target is `@references`. A hop naming
- *  neither may walk an identity.reference BACKWARDS (#560): `Project.timeEntries` is the
- *  reference TimeEntry holds onto Project, named by TimeEntry's collection name — a to-many
- *  hop whose target is the holder (`reverse`). It resolves only when exactly one reference
- *  answers the name; the loader refuses an ambiguous one (ERR_AMBIGUOUS_PATH). */
-function resolveHop(
-  obj: MetaData,
-  name: string,
+/**
+ * One resolved step of a `@via` path: the relationship or reference walked, its target entity,
+ * cardinality, the `identity.reference` it crosses, and which side holds that foreign key.
+ */
+interface ResolvedPathStep {
+  readonly hop: MetaData;
+  readonly target: MetaObject;
+  readonly cardinality: "one" | "many";
+  readonly reference?: MetaReferenceIdentity;
+  readonly referenceHolder: "source" | "target";
+  readonly reverse: boolean;
+}
+
+/**
+ * Every `identity.reference` on `fkHolder` targeting `pkTarget`, or (when none targets `pkTarget`
+ * itself) targeting the nearest ancestor in `entityLineage(pkTarget)`.
+ */
+function findReferencesFromTo(fkHolder: MetaObject, pkTarget: MetaObject): ReferenceLookup[] {
+  for (const level of entityLineage(pkTarget)) {
+    // ADR-0059 R7: compare the bound target, never a short name.
+    const refs = fkHolder
+      .referenceIdentities()
+      .filter((ref) => refTarget(ref, IDENTITY_REFERENCE_ATTR_REFERENCES) === level);
+    if (refs.length > 0) {
+      return refs.map((referenceIdentity) => ({ holder: fkHolder, other: pkTarget, referenceIdentity }));
+    }
+  }
+  return [];
+}
+
+/**
+ * Single owner for one step of a path: from `holder`, resolve `hopName` (a declared relationship,
+ * a forward `identity.reference`, or a reverse reference hop) to its target entity, cardinality,
+ * backing `identity.reference`, and FK holder side.
+ *
+ * For a declared relationship:
+ *  - `@cardinality: many` prefers the far-side reference (on `target` pointing back to `holder`),
+ *    falling back to a near-side reference only when the far side holds none.
+ *  - `@cardinality: one` prefers the near-side reference (on `holder`, resolved via the
+ *    `resolveRelationshipReference` ladder), falling back to a far-side reference when `holder`
+ *    holds none.
+ *
+ * When a relationship hop is genuinely ambiguous (2+ unresolved candidates on the chosen side),
+ * throws `CodegenError` when `throwOnAmbiguous` is true, or returns undefined when false.
+ */
+function resolvePathStep(
+  holder: MetaObject,
+  hopName: string,
   root: MetaRoot,
-): { hop: MetaData; target: MetaObject | undefined; cardinality: "one" | "many"; reverse?: true } | undefined {
+  throwOnAmbiguous = true,
+): ResolvedPathStep | undefined {
   // ADR-0059 R3/R7 — a hop's target is the object its reference attribute binds to, resolved
   // in the package of the node that declares that attribute, never the walked entity's.
-  const rel = findRelationship(obj, name);
+  const rel = findRelationship(holder, hopName);
   if (rel) {
     if (!rel.attr(RELATIONSHIP_ATTR_OBJECT_REF)) return undefined;
     const target = refTarget(rel, RELATIONSHIP_ATTR_OBJECT_REF);
+    if (!isMetaObject(target)) return undefined;
     const cardAttr = rel.attr(RELATIONSHIP_ATTR_CARDINALITY) as string | undefined;
-    return {
-      hop: rel,
-      target: isMetaObject(target) ? target : undefined,
-      cardinality: cardAttr === CARDINALITY_ONE ? "one" : "many",
+    const cardinality: "one" | "many" = cardAttr === CARDINALITY_ONE ? "one" : "many";
+    // ADR-0039: resolving — @sourceRefField may be inherited via extends.
+    const sourceRefField = rel.attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD) as string | undefined;
+
+    const pickNear = (nearRefs: ReferenceLookup[]): ResolvedPathStep | ReferenceLookup[] => {
+      const referenced = refTarget(nearRefs[0]!.referenceIdentity, IDENTITY_REFERENCE_ATTR_REFERENCES);
+      const matching = resolveRelationshipReference(holder, hopName, referenced, sourceRefField);
+      if (matching) {
+        return { hop: rel, target, cardinality, reference: matching, referenceHolder: "source", reverse: false };
+      }
+      if (nearRefs.length === 1) {
+        return { hop: rel, target, cardinality, reference: nearRefs[0]!.referenceIdentity, referenceHolder: "source", reverse: false };
+      }
+      return nearRefs;
     };
+
+    const pickFar = (farRefs: ReferenceLookup[]): ResolvedPathStep | ReferenceLookup[] => {
+      if (farRefs.length === 1) {
+        return { hop: rel, target, cardinality, reference: farRefs[0]!.referenceIdentity, referenceHolder: "target", reverse: false };
+      }
+      return farRefs;
+    };
+
+    let result: ResolvedPathStep | ReferenceLookup[] | undefined;
+    if (cardinality === "many") {
+      // To-many: the foreign key lives on the far side (including a self-reference where
+      // target === holder); fall back to a near-side reference only when the far side has none.
+      const farRefs = findReferencesFromTo(target, holder);
+      if (farRefs.length > 0) {
+        result = pickFar(farRefs);
+      } else if (holder !== target) {
+        const nearRefs = findReferencesFromTo(holder, target);
+        if (nearRefs.length > 0) result = pickNear(nearRefs);
+      }
+    } else {
+      const nearRefs = findReferencesFromTo(holder, target);
+      if (nearRefs.length > 0) {
+        result = pickNear(nearRefs);
+      } else if (holder !== target) {
+        const farRefs = findReferencesFromTo(target, holder);
+        if (farRefs.length > 0) result = pickFar(farRefs);
+      }
+    }
+
+    if (result === undefined) {
+      return { hop: rel, target, cardinality, referenceHolder: cardinality === "many" ? "target" : "source", reverse: false };
+    }
+    if (!Array.isArray(result)) return result;
+    if (!throwOnAmbiguous) return undefined;
+
+    // #368 round 2: @sourceRefField cannot fix this, and WHY differs by whether `holder` owns
+    // any candidate on the chosen side.
+    const holderName = holder.name;
+    const holderOwnsACandidate = result.some((r) => r.holder === holder);
+    const whySourceRefFieldCannotHelp = holderOwnsACandidate && cardinality === "one"
+      ? `"${holderName}" declares no identity.reference targeting "${target.name}" itself, only an ` +
+        `entity it extends, where @sourceRefField is a load error, and the relationship name does ` +
+        `not pair with exactly one candidate (name the relationship after one, or name the ` +
+        `reference itself in @via)`
+      : holderOwnsACandidate
+      ? `it only disambiguates a @cardinality "${CARDINALITY_ONE}" relationship, and this ` +
+        `relationship's @cardinality is not "${CARDINALITY_ONE}" (declaring @sourceRefField on it ` +
+        `is itself a load error)`
+      : `it only consults "${holderName}"'s own identity.reference children, and "${holderName}" ` +
+        `declares none targeting "${target.name}" -- every candidate above belongs to the other side ` +
+        `of this join`;
+    throw new CodegenError(
+      `projection join hop "${hopName}" from "${holderName}" to "${target.name}" is ambiguous: ` +
+        `${result.map((r) => r.referenceIdentity.name).join(", ")}. ` +
+        `@sourceRefField cannot resolve this: ${whySourceRefFieldCannotHelp}. There is no attribute ` +
+        `that disambiguates a hop like this -- remove the extra identity.reference between these two ` +
+        `entities, or restructure the model so only one remains.`,
+    );
   }
-  const ref = findReferenceHop(obj, name);
+
+  const ref = findReferenceHop(holder, hopName);
   if (ref) {
     if (!ref.attr(IDENTITY_REFERENCE_ATTR_REFERENCES)) return undefined;
     const target = refTarget(ref, IDENTITY_REFERENCE_ATTR_REFERENCES);
-    return { hop: ref, target: isMetaObject(target) ? target : undefined, cardinality: "one" };
+    if (!isMetaObject(target)) return undefined;
+    return {
+      hop: ref,
+      target,
+      cardinality: "one",
+      reference: ref as unknown as MetaReferenceIdentity,
+      referenceHolder: "source",
+      reverse: false,
+    };
   }
-  if (!isMetaObject(obj)) return undefined;
-  const reverse = findReverseReferenceHops(obj, name, root.objects());
-  if (reverse.length !== 1) return undefined;
-  const { holder, referenceIdentity } = reverse[0]!;
-  return { hop: referenceIdentity, target: holder, cardinality: "many", reverse: true };
-}
 
-/**
- * #368: which identity.reference does a resolved `@via` hop actually mean?
- *
- * `resolveHop` already found the EXACT node the hop segment named — a
- * reference hop names the reference itself (nothing to disambiguate: two
- * references onto the same target can coexist, but the hop picked one of them
- * by name), and a relationship hop names a relationship whose backing
- * reference `resolveRelationshipReference` resolves via the same SSOT ladder
- * (unique candidate -> @sourceRefField -> unique name-pairing) that
- * relation-resolver.ts already uses for the identical question elsewhere.
- * Discarding `hop` and re-deriving purely from `holder`/`target` — as this
- * file did before — throws away that specificity and reintroduces the exact
- * ambiguity a named hop exists to resolve.
- *
- * Returns a single `ReferenceLookup` once resolved unambiguously, or the full
- * candidate list when even the ladder cannot choose (a relationship hop whose
- * name pairs with none of its candidates and no `@sourceRefField`) — the
- * caller reports that list as a genuine ambiguity.
- */
-function resolveHopReference(
-  holder: MetaObject,
-  hop: MetaData,
-  hopName: string,
-  target: MetaObject,
-  reverse = false,
-): ReferenceLookup | ReferenceLookup[] {
   // #560 — a reverse hop walks the reference `target` holds onto `holder`.
-  if (reverse) return { holder: target, other: holder, referenceIdentity: hop as unknown as MetaReferenceIdentity };
-  if (hop.type === TYPE_IDENTITY && hop.subType === IDENTITY_SUBTYPE_REFERENCE) {
-    return { holder, other: target, referenceIdentity: hop as unknown as MetaReferenceIdentity };
-  }
-  // ADR-0039: resolving — @sourceRefField may be inherited via extends.
-  const sourceRefField = hop.attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD) as string | undefined;
-  const between = findReferencesBetween(holder, target);
-  const held = between.find((r) => r.holder === holder);
-  const referenced = held === undefined ? target : refTarget(held.referenceIdentity, IDENTITY_REFERENCE_ATTR_REFERENCES);
-  const matching = resolveRelationshipReference(holder, hopName, referenced, sourceRefField);
-  if (matching) {
-    return { holder, other: target, referenceIdentity: matching };
-  }
-  return between;
+  const reverse = findReverseReferenceHops(holder, hopName, root.objects());
+  if (reverse.length !== 1) return undefined;
+  const { holder: target, referenceIdentity } = reverse[0]!;
+  return {
+    hop: referenceIdentity,
+    target,
+    cardinality: "many",
+    reference: referenceIdentity,
+    referenceHolder: "target",
+    reverse: true,
+  };
 }
 
 /**
- * The identity.reference one hop from `holder` crosses, resolved exactly as `walkViaPath`
- * resolves that hop (`resolveHop`, then `resolveHopReference`). Undefined when the hop does not
- * resolve or its reference is ambiguous; `walkViaPath` is what reports those. The Cube exporter
- * reads it for the reference's full `@fields` list, where a view join reads the first.
+ * The identity.reference one hop from `holder` crosses, resolved through the same single
+ * `resolvePathStep` owner as `walkViaPath`. Undefined when the hop does not resolve or its
+ * reference is ambiguous; `walkViaPath` is what reports those. The Cube exporter reads it
+ * for the reference's full `@fields` list, where a view join reads the first.
  */
 export function hopReferenceIdentity(holder: MetaObject, hopName: string, root: MetaRoot): MetaReferenceIdentity | undefined {
-  const resolved = resolveHop(holder, hopName, root);
-  if (!resolved) return undefined;
-  const target = resolved.target;
-  if (!target) return undefined;
-  const ref = resolveHopReference(holder, resolved.hop, hopName, target, resolved.reverse);
-  if (Array.isArray(ref)) return ref.length === 1 ? ref[0]!.referenceIdentity : undefined;
-  return ref.referenceIdentity;
+  return resolvePathStep(holder, hopName, root, false)?.reference;
 }
 
 function viewName(projection: MetaObject, ctx: ExtractContext): string {
@@ -865,22 +942,31 @@ function primaryKeyColumn(entity: MetaObject, ctx: ExtractContext): string | und
 }
 
 /**
- * Walk a `@via` dotted path to its terminal (related) entity. any/all carry no
- * `@of` to name the aggregated entity, so it is derived from the last `@via` hop.
- * Returns undefined if any hop fails to resolve (a prior loader error already fired).
+ * Walk a `@via` dotted path to its terminal (related) entity through `resolvePathStep`,
+ * so any/all and whole-object collect always agree with `walkViaPath` on every step while
+ * still naming the target entity when a relationship hop lacks an `identity.reference`.
  */
-function viaTerminalEntity(via: string, root: MetaRoot, referrerPkg: string): MetaObject | undefined {
+function viaTerminalEntity(
+  via: string,
+  root: MetaRoot,
+  referrerPkg: string,
+  base?: MetaObject,
+): MetaObject | undefined {
   const segments = via.split(".");
   const rawEntity = segments[0];
   if (!rawEntity) return undefined;
-  let currentObj = resolveEntityRef(root, rawEntity, referrerPkg);
-  if (!currentObj) return undefined;
-  for (const relName of segments.slice(1)) {
-    const resolved = resolveHop(currentObj, relName, root);
-    if (!resolved) return undefined;
-    const target = resolved.target;
-    if (!target) return undefined;
-    currentObj = target;
+  const head = resolveEntityRef(root, rawEntity, referrerPkg);
+  if (!head) return undefined;
+  let currentObj = head;
+  if (base !== undefined && entityLineage(base).includes(currentObj)) {
+    currentObj = base;
+  }
+  for (let i = 0; i < segments.length - 1; i++) {
+    const relName = segments[i + 1]!;
+    const step = resolvePathStep(currentObj, relName, root, false)
+      ?? (i === 0 && currentObj !== head ? resolvePathStep(head, relName, root, false) : undefined);
+    if (!step) return undefined;
+    currentObj = step.target;
   }
   return currentObj;
 }
@@ -1373,78 +1459,14 @@ export function walkViaPath(
 
   const path: Path = [];
   for (const relName of relSegments) {
-    // FR-024: a hop may name a relationship OR a reference-only FK
-    // (identity.reference — a to-one forward-FK edge). ADR-0039: resolving —
-    // a traversed relationship/reference may inherit its target via extends.
     // An inherited reverse hop names a reference onto the head, which the base does not match.
-    const resolved = resolveHop(currentObj, relName, root)
-      ?? (path.length === 0 ? resolveHop(head, relName, root) : undefined);
-    if (!resolved) break;
-    const { hop, target, cardinality, reverse } = resolved;
-    if (!target) break;
+    const step = resolvePathStep(currentObj, relName, root)
+      ?? (path.length === 0 && currentObj !== head ? resolvePathStep(head, relName, root) : undefined);
+    if (!step?.reference) break;
+    const { target, cardinality, reference, referenceHolder } = step;
 
-    // #368: two identity.reference declarations onto the same target are legal
-    // (e.g. Match.homeTeamRef/awayTeamRef -> Team) — resolveHopReference prefers
-    // the SPECIFIC reference/relationship the hop already named over re-deriving
-    // one from the target alone, so an explicit `@via: "Match.homeTeamRef"` (or a
-    // relationship disambiguated by @sourceRefField/name-pairing) resolves cleanly.
-    // Only a relationship hop that even the ladder cannot choose reaches the throw.
-    const resolvedRef = resolveHopReference(currentObj as MetaObject, hop, relName, target, reverse);
-    let ref: ReferenceLookup | undefined;
-    if (Array.isArray(resolvedRef)) {
-      if (resolvedRef.length > 1) {
-        // #368 round 2: @sourceRefField cannot fix this, but WHY differs by shape, and
-        // asserting the wrong reason for a given shape is itself a bug (fix round 1 of
-        // this cleanup caught exactly that). resolveRelationshipReference's ladder reads
-        // ONLY the hop's own entity's candidates (referenceCandidatesFor(currentObj, ...));
-        // it never even looks at `target`'s references. So:
-        //  - If `currentObj` itself holds one of the ambiguous candidates, resolution
-        //    already tried @sourceRefField/name-pairing against it and failed — and that
-        //    is only reachable at all when @cardinality isn't "one": a @cardinality "one"
-        //    relationship with 2+ own-side candidates is rejected at LOAD by rule (e)
-        //    (validateOneSideReferenceResolution) using this exact same ladder, so if we
-        //    got this far with an own-side candidate, @cardinality is provably not "one",
-        //    and @sourceRefField is provably illegal here (rule (d)).
-        //  - If NONE of the candidates are `currentObj`'s own, @sourceRefField could not
-        //    have mattered regardless of @cardinality — it only ever consults the hop's
-        //    OWN identity.reference children, and it has none targeting `target`. This is
-        //    rule (e)'s zero-candidate gap (validation-passes.ts:2226, `<= 1` skips 0 too):
-        //    a @cardinality "one" relationship can reach here with the FK entirely on the
-        //    far side, so @cardinality itself must NOT be asserted in this branch.
-        const holderName = (currentObj as MetaObject).name;
-        const holderOwnsACandidate = resolvedRef.some((r) => r.holder === currentObj);
-        const whySourceRefFieldCannotHelp = holderOwnsACandidate && cardinality === "one"
-          ? `"${holderName}" declares no identity.reference targeting "${target.name}" itself, only an ` +
-            `entity it extends, where @sourceRefField is a load error, and the relationship name does ` +
-            `not pair with exactly one candidate (name the relationship after one, or name the ` +
-            `reference itself in @via)`
-          : holderOwnsACandidate
-          ? `it only disambiguates a @cardinality "${CARDINALITY_ONE}" relationship, and this ` +
-            `relationship's @cardinality is not "${CARDINALITY_ONE}" (declaring @sourceRefField on it ` +
-            `is itself a load error)`
-          : `it only consults "${holderName}"'s own identity.reference children, and "${holderName}" ` +
-            `declares none targeting "${target.name}" -- every candidate above belongs to the other side ` +
-            `of this join`;
-        throw new CodegenError(
-          `projection join hop "${relName}" from "${holderName}" to "${target.name}" is ambiguous: ` +
-            `${resolvedRef.map((r) => r.referenceIdentity.name).join(", ")}. ` +
-            `@sourceRefField cannot resolve this: ${whySourceRefFieldCannotHelp}. There is no attribute ` +
-            `that disambiguates a hop like this -- remove the extra identity.reference between these two ` +
-            `entities, or restructure the model so only one remains.`,
-        );
-      }
-      ref = resolvedRef[0];
-    } else {
-      ref = resolvedRef;
-    }
-    if (!ref) break;
-
-    const fkField = ref.referenceIdentity.fields[0];
+    const fkField = reference.fields[0];
     if (!fkField) break;
-
-    // A reverse hop's reference is always on the far side, even on a self-reference.
-    const referenceHolder: "source" | "target" =
-      !reverse && ref.holder === currentObj ? "source" : "target";
 
     // FK lives on the holder; PK on the entity it references. Resolve both to
     // physical columns now so the ON clause is naming-strategy correct.
@@ -1463,7 +1485,7 @@ export function walkViaPath(
       entity: currentObj,
       relationship: relName,
       cardinality,
-      ...joinKeyOf(ref.referenceIdentity, fkHolder, pkHolder, root, ctx, options?.where),
+      ...joinKeyOf(reference, fkHolder, pkHolder, root, ctx, options?.where),
       referenceHolder,
       joinType,
       targetEntity: target.resolutionKey(),
@@ -1806,11 +1828,11 @@ function buildSelectSpec(
         // hop, and @filter is the (required) quantified predicate.
         const via = origin.ownAttr(ORIGIN_AGGREGATE_ATTR_VIA) as string | undefined;
         if (!via) cannotLower(projection, field, "it declares no @via");
-        const relatedEntity = viaTerminalEntity(via, root, originPkg);
+        const where = { entity: projection.name, field: field.name, path: `@via "${via}"` };
+        const relatedEntity = viaTerminalEntity(via, root, originPkg, base);
         if (!relatedEntity) cannotLower(projection, field, `@via "${via}" does not resolve`);
         const sourceAlias = originSourceAlias(
-          joinTree, via, relatedEntity.resolutionKey(), root, originPkg, ctx, base,
-          { entity: projection.name, field: field.name, path: `@via "${via}"` },
+          joinTree, via, relatedEntity.resolutionKey(), root, originPkg, ctx, base, where,
         );
         if (sourceAlias === undefined) cannotLower(projection, field, unreached(base, relatedEntity, via));
         const joinedPk = primaryKeyColumn(relatedEntity, ctx);
@@ -1840,11 +1862,11 @@ function buildSelectSpec(
       if (wholeObjectCollect) {
         const via = origin.ownAttr(ORIGIN_AGGREGATE_ATTR_VIA) as string | undefined;
         if (!via) cannotLower(projection, field, "it declares no @via");
-        const relatedEntity = viaTerminalEntity(via, root, originPkg);
+        const where = { entity: projection.name, field: field.name, path: `@via "${via}"` };
+        const relatedEntity = viaTerminalEntity(via, root, originPkg, base);
         if (!relatedEntity) cannotLower(projection, field, `@via "${via}" does not resolve`);
         const sourceAlias = originSourceAlias(
-          joinTree, via, relatedEntity.resolutionKey(), root, originPkg, ctx, base,
-          { entity: projection.name, field: field.name, path: `@via "${via}"` },
+          joinTree, via, relatedEntity.resolutionKey(), root, originPkg, ctx, base, where,
         );
         if (sourceAlias === undefined) cannotLower(projection, field, unreached(base, relatedEntity, via));
         const joinedPk = primaryKeyColumn(relatedEntity, ctx);
@@ -2038,26 +2060,14 @@ function buildFirstColumn(
   if (!childEntity) return fail(`@of "${of_}" names no entity`);
   const ofField = childEntity.fields().find((f) => f.name === ofFieldName);
   if (!ofField) return fail(`@of "${of_}" names no field of "${childEntity.name}"`);
-  // The base↔child correlation FK — resolved exactly as buildJoinTree resolves a
-  // single hop (the identity.reference is the FK-direction SSOT). Single-hop @via;
-  // a multi-hop @via on origin.first is not lowered here (rare, and validated away).
-  // #368: two identity.reference declarations onto the same target are legal, so
-  // this correlation cannot silently take the first — refuse rather than guess.
-  // Unlike buildJoinTree's @via hop (a named relationship/reference this file can
-  // resolve via resolveHopReference), origin.first's OWN @via (ORIGIN_FIRST_ATTR_VIA)
-  // is never read anywhere in this file — buildJoinTree explicitly skips it
-  // (ORIGIN_SUBTYPE_FIRST falls through to `continue` there) and this branch derives
-  // childEntity from @of alone, so there is no hop name here to prefer. Fixing that is
-  // a separate, larger change (wiring @via/single-hop-unique inference into this
-  // branch to match _validateViaPath/_inferViaSingleHop) — out of scope for #368's
-  // silent-first-match fix; the message below reflects the real, narrower remedy.
-  // first-multihop: a @via of two or more hops is lowered along that path — the first hop
-  // correlated to the base, the rest INNER-joined inside the subquery. One hop (or none)
-  // keeps the direct correlation below, so its SQL is unchanged.
+  // Whenever `origin.first` declares `@via` (one hop or several), walk it through
+  // `firstAlongPath` -> `walkViaPath` -> `resolvePathStep`, the same single owner used by
+  // joins and aggregates. Without `@via`, keep the direct correlation below ("first key wins"
+  // on a mutual 1:1, refusing multiple references held by one side).
   const firstVia = origin.ownAttr(ORIGIN_FIRST_ATTR_VIA);
   const originPath = typeof firstVia === "string" ? `@via "${firstVia}"` : `@of "${of_}"`;
   const where: JoinOriginContext = { entity: ownerName, field: field.name, path: originPath };
-  if (typeof firstVia === "string" && firstVia.split(".").length > 2) {
+  if (typeof firstVia === "string" && firstVia.length > 0) {
     return firstAlongPath(field.name, dbCol, firstVia, ofField, childEntity, origin, root, projPkg, usedAliases, ctx, { entity: base, alias: baseAlias, ...(paths !== undefined ? { paths } : {}) }, ownerName) as FirstColumn;
   }
   const refs = findReferencesBetween(base, childEntity);
@@ -2079,7 +2089,7 @@ function buildFirstColumn(
       `origin.first correlation from "${base.name}" to "${childEntity.name}" is ambiguous: ` +
         `"${ambiguousHolder.name}" declares ${ambiguous.length} identity.reference nodes ` +
         `onto the other side (${ambiguous.map((r) => r.referenceIdentity.name).join(", ")}). ` +
-        `origin.first's own @via is not consulted for this correlation — reduce to a ` +
+        `Declare @via on origin.first to name the hop, or reduce to a ` +
         `single identity.reference between these two entities.`,
     );
   }
@@ -2122,10 +2132,10 @@ function buildFirstColumn(
 }
 
 /**
- * first-multihop: an `origin.first` whose `@via` has two or more hops. The first hop is the
- * correlation to the base row; every later hop is an INNER JOIN inside the subquery, and the
- * selected row, its ordering, filter and tie-breaker are the last hop's (the `@of` entity). A
- * path that does not walk to the `@of` entity is refused here rather than dropped.
+ * An `origin.first` with `@via` (one hop or several). The first hop is the correlation to
+ * the base row; any later hops are INNER-joined inside the subquery, and the selected row,
+ * its ordering, filter and tie-breaker are the last hop's (the `@of` entity). A path that
+ * does not walk to the `@of` entity is refused here rather than dropped.
  */
 function firstAlongPath(
   fieldName: string,
@@ -2168,7 +2178,7 @@ function firstAlongPath(
     ...(step.moreKeys !== undefined ? { moreKeys: step.moreKeys } : {}),
     ...(step.tphScope !== undefined ? { tphScope: step.tphScope } : {}),
   }));
-  const termAlias = innerJoins[innerJoins.length - 1]!.alias;
+  const termAlias = innerJoins.length > 0 ? innerJoins[innerJoins.length - 1]!.alias : childAlias;
   const filterAttr = origin.ownAttr(ORIGIN_FIRST_ATTR_FILTER);
   // The later hops carry their TPH scope on their ON clause; the correlated first hop's goes in the WHERE.
   const firstScope = first.tphScope;
@@ -2191,7 +2201,7 @@ function firstAlongPath(
     ...(childPks.length > 1 ? { childPkColumns: childPks } : {}),
     orderBy: resolveOrderByKeys(origin.ownAttr(ORIGIN_ATTR_ORDER_BY), ofEntity, ctx),
     ...(filter !== undefined ? { filter } : {}),
-    innerJoins,
+    ...(innerJoins.length > 0 ? { innerJoins } : {}),
   };
 }
 
