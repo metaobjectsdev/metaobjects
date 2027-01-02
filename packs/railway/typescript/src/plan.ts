@@ -78,8 +78,8 @@ import {
   isOn,
   heldKeys,
   loadsKeys,
-  READER_KEYS_AXI,
   SETTING_LOAD_KEYS,
+  variableSetting,
   type LoadKey,
 } from "@metaobjectsdev/pack-delivery";
 import {
@@ -163,7 +163,7 @@ export interface Variable {
   readonly key?: string;
   /** Where sync-secrets.sh reads the value it copies, when it can. */
   readonly copy?: SecretPlace;
-  /** The app says it starts without it, and its settings ask for the check at start: nothing stops when it is not set. */
+  /** The model declares the setting optional: sync-secrets.sh skips it with a message when it is absent from the store. */
   readonly optional?: true;
 }
 
@@ -800,15 +800,14 @@ class Planner {
     const buildOnlyOnImage: string[] = [];
     const all = appVariables(this.settings, env.node, s.node, this.contract.get(nodeAddress(s.node)) ?? [], { provisions });
     s.checked?.push(...heldKeys(all));
-    const optional = new Set(s.checked?.filter((k) => !k.required).map((k) => k.name));
     for (const v of all) {
       if (v.phase === "build" && s.source !== undefined && "image" in s.source) {
         buildOnlyOnImage.push(`\`${v.name}\``);
         continue;
       }
       const found = this.variable(env, s, v, mounts);
-      // keys-axi hands over a named key or fails, so with it every key has to be in the store.
-      const read: Variable = optional.has(v.name) && found.copy?.reader !== READER_KEYS_AXI ? { ...found, optional: true } : found;
+      const setting = variableSetting(v);
+      const read: Variable = v.secret === true && setting !== undefined && !setting.required ? { ...found, optional: true } : found;
       s.variables.push(read);
       if (read.value === undefined && read.copy === undefined && !this.generated(env, v)) {
         byHand.push(`\`${v.name}\` (${v.key !== undefined ? `key \`${v.key}\` in ${storeText(this.store(env, v.keySource, v.credential))}` : `the ${v.output} of ${v.of}`})`);

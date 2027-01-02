@@ -52,6 +52,13 @@ const copyPlaces = (e: RailwayEnvironment): SecretPlace[] => e.services.flatMap(
 const filled = (script: string, p: Project, places: (e: RailwayEnvironment) => SecretPlace[], when?: string): string[] => fileKeys(script, p.environments.map((e) => ({ name: e.name, places: places(e) })), when);
 const provisions = (p: Project): boolean => p.environments.some((e) => e.databases.some((d) => d.script !== undefined));
 const uploaded = (s: Service): s is Service & { readonly source: { readonly upload: string } } => s.source !== undefined && "upload" in s.source;
+const allUploaded = (xs: readonly Service[]): boolean => xs.length > 0 && xs.every(uploaded);
+const takesRedeploy = (p: Project): boolean => !allUploaded(services(p));
+/** The environments that refuse `--redeploy` in a project that otherwise takes it, for the instructions that name it. */
+const redeployExceptions = (p: Project): string[] => {
+  const off = takesRedeploy(p) ? p.environments.filter((e) => allUploaded(e.services)).map((e) => md(e.name)) : [];
+  return off.length === 0 ? [] : [`Leave \`--redeploy\` off in ${off.join(" and ")}: every service there is uploaded on every run.`];
+};
 /** The one script that says which release this is, from a project's directory (`deploy/<platform>/<slug>`). */
 const STAMP = `../../${posix.basename(STAMP_FILE)}`;
 const uploads = (p: Project): boolean => services(p).some(uploaded);
@@ -172,7 +179,8 @@ function provisionSh(project: Project, dir: string): string {
         "",
         "--passwords also sets each login's password: a new one, given to every service that runs as the",
         "login, where Railway is the store, and the store's own where a script can read it. Each service",
-        `keeps its old password until it is deployed again, so run \`${FILE_DEPLOY} <environment> --redeploy\` next.`,
+        `keeps its old password until it is deployed again, so run \`${FILE_DEPLOY} <environment>${takesRedeploy(project) ? " --redeploy" : ""}\` next.`,
+        ...redeployExceptions(project),
         "",
         `Needs: railway (logged in, with an SSH key registered: \`railway ssh keys\`)${reads ? ` and ${placesNeed(project.environments.flatMap(loginPlaces))}` : ""}.`,
       ],
@@ -269,6 +277,8 @@ function syncSecretsSh(project: Project, dir: string): string {
   const s: Script = { project, file: FILE_SYNC_SECRETS, dir, args: "<environment> [--dry-run]" };
   const keysAxi = reader(project) === READER_KEYS_AXI;
   const files = filled("sync-secrets", project, copyPlaces);
+  const hasOptional = services(project).some((x) => x.variables.some((v) => v.optional === true && v.copy !== undefined));
+  const hasRequired = services(project).some((x) => x.variables.some((v) => v.optional !== true && v.copy !== undefined));
   return text([
     ...head(
       s,
@@ -276,16 +286,18 @@ function syncSecretsSh(project: Project, dir: string): string {
         ...(keysAxi
           ? [
               "Copies every key the services read from its Infisical store to their Railway variables, for one",
-              "environment. A value goes from keys-axi's environment through a pipe into `railway variable set",
+              "environment. Checks every required key name before the first copy, skips optional keys that are",
+              "absent, and pipes each value from keys-axi's environment into `railway variable set --stdin`:",
             ]
           : [
               "Copies every key the services read from this script's environment to their Railway variables, for",
-              "one environment. A value goes from its variable through a pipe into `railway variable set",
+              "one environment. Checks every required key name before the first copy, skips optional keys that",
+              "are unset, and pipes each value into `railway variable set --stdin`:",
             ]),
-        "--stdin`: it is never printed and never on a command line. It sets with --skip-deploys, so the",
-        "next deploy picks the values up.",
+        "a value is never printed and never on a command line. It sets with --skip-deploys, so the next",
+        "deploy picks the values up.",
         "",
-        `Needs: ${placesNeed(project.environments.flatMap(copyPlaces))} and railway (logged in).`,
+        `Needs: ${placesNeed(project.environments.flatMap(copyPlaces))}${keysAxi ? ", jq" : ""} and railway (logged in).`,
       ],
       "set -euo pipefail",
     ),
@@ -297,6 +309,40 @@ function syncSecretsSh(project: Project, dir: string): string {
     "",
     ...(keysAxi
       ? [
+          ...(hasOptional ? ["vault_cache=\"\""] : []),
+          "missing_keys=()",
+          "",
+          "# load_vault <vault project> <vault environment> [<REQUIRED KEY>...]: lists the vault once and records missing required keys",
+          "load_vault() {",
+          "  local proj=$1 venv=$2 names k",
+          "  shift 2",
+          '  names="$(keys-axi ls --project "$proj" --env "$venv" --json | jq -r \'.secrets[].name\')" || {',
+          '    echo "sync-secrets: cannot list the keys of $proj/$venv" >&2',
+          "    exit 1",
+          "  }",
+          ...(hasOptional
+            ? [
+                "  while IFS= read -r k; do",
+                '    [ -z "$k" ] || vault_cache+="${proj}"$\'\\t\'"${venv}"$\'\\t\'"${k}"$\'\\n\'',
+                '  done <<<"$names"',
+              ]
+            : []),
+          '  for k in "$@"; do',
+          '    if ! grep -qxF "$k" <<<"$names"; then',
+          '      echo "sync-secrets: $k is not in the vault ($proj/$venv)" >&2',
+          '      missing_keys+=("$k")',
+          "    fi",
+          "  done",
+          "}",
+          "",
+          "# require_checked: stops before the first copy when any required key is missing",
+          "require_checked() {",
+          '  if [ "${#missing_keys[@]}" -gt 0 ]; then',
+          '    echo "sync-secrets: stopping before copying any key; missing required key(s): ${missing_keys[*]}" >&2',
+          "    exit 1",
+          "  fi",
+          "}",
+          "",
           "# copy <vault project> <vault environment> <KEY> <service> <railway environment> <VARIABLE>",
           "copy() {",
           '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $3 from $1/$2 to $6 on service $4 ($5)"; return; fi',
@@ -307,8 +353,41 @@ function syncSecretsSh(project: Project, dir: string): string {
           `  ' sync-secrets "$3" "$4" "$5" "$6"`,
           '  echo "copied $3 to $6 on service $4 ($5)"',
           "}",
+          ...(hasOptional
+            ? [
+                "",
+                "# copy_if_set <vault project> <vault environment> <KEY> <service> <railway environment> <VARIABLE>: for an optional key",
+                "copy_if_set() {",
+                '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $3 from $1/$2 to $6 on service $4 ($5) if set"; return; fi',
+                '  if grep -qxF "${1}"$\'\\t\'"${2}"$\'\\t\'"${3}" <<<"$vault_cache"; then',
+                '    copy "$@"',
+                "  else",
+                '    echo "skipped $3 for service $4 ($5): it is not in the vault ($1/$2), and the app starts without it. What Railway has stays"',
+                "  fi",
+                "}",
+              ]
+            : []),
         ]
       : [
+          ...(hasRequired
+            ? [
+                "# check_env <REQUIRED KEY>...: checks every required key name before copying anything; names only, never a value",
+                "check_env() {",
+                "  local k missing=()",
+                '  for k in "$@"; do',
+                '    if [ -z "${!k:-}" ]; then',
+                '      echo "sync-secrets: $k is not set in the environment" >&2',
+                '      missing+=("$k")',
+                "    fi",
+                "  done",
+                '  if [ "${#missing[@]}" -gt 0 ]; then',
+                '    echo "sync-secrets: stopping before copying any key; missing required key(s): ${missing[*]}" >&2',
+                "    exit 1",
+                "  fi",
+                "}",
+                "",
+              ]
+            : []),
           "# copy <KEY> <service> <railway environment> <VARIABLE>",
           "copy() {",
           ...(files.length === 0 ? [] : ['  if [ "$DRY_RUN" = 1 ] && [ -z "${!1:-}" ]; then echo "would stop at $1: it is not set, and the app needs it"; return; fi']),
@@ -317,7 +396,7 @@ function syncSecretsSh(project: Project, dir: string): string {
           `  printf %s "\${!1}" | railway variable set "$4" --stdin --service "$2" --environment "$3" --skip-deploys >/dev/null`,
           '  echo "copied $1 to $4 on service $2 ($3)"',
           "}",
-          ...(services(project).some((x) => x.variables.some((v) => v.optional === true && v.copy !== undefined))
+          ...(hasOptional
             ? [
                 "",
                 "# copy_if_set <KEY> <service> <railway environment> <VARIABLE>: for a key the app starts without",
@@ -329,10 +408,34 @@ function syncSecretsSh(project: Project, dir: string): string {
         ]),
     "",
     ...perEnvironment(s, (env) => {
-      const body = env.services.flatMap((x) =>
-        x.variables.flatMap((v) => (v.copy === undefined ? [] : [`copy${v.optional === true ? "_if_set" : ""} ${placeArgs(v.copy)} ${sh(x.name)} ${sh(env.name)} ${v.name}`])),
+      const entries = env.services.flatMap((x) =>
+        x.variables.flatMap((v) => (v.copy === undefined ? [] : [{ service: x.name, variable: v.name, copy: v.copy, optional: v.optional === true }])),
       );
-      return body.length === 0 ? [`echo ${sh(`no key to copy in ${env.name}`)}`] : [`[ "$DRY_RUN" = 1 ] || link ${sh(env.name)}`, ...body];
+      if (entries.length === 0) return [`echo ${sh(`no key to copy in ${env.name}`)}`];
+      const precheck: string[] = [];
+      if (keysAxi) {
+        const byVault = new Map<string, { readonly project: string; readonly env: string; readonly required: Set<string> }>();
+        for (const e of entries) {
+          if (e.copy.reader !== READER_KEYS_AXI) continue;
+          const id = `${e.copy.project}\0${e.copy.env}`;
+          let slot = byVault.get(id);
+          if (slot === undefined) {
+            slot = { project: e.copy.project, env: e.copy.env, required: new Set() };
+            byVault.set(id, slot);
+          }
+          if (!e.optional) slot.required.add(e.copy.key);
+        }
+        for (const slot of [...byVault.values()].sort((a, b) => cmp(a.project, b.project) || cmp(a.env, b.env))) {
+          const req = [...slot.required].sort();
+          precheck.push(`[ "$DRY_RUN" = 1 ] || load_vault ${sh(slot.project)} ${sh(slot.env)}${req.length === 0 ? "" : ` ${req.join(" ")}`}`);
+        }
+        precheck.push('[ "$DRY_RUN" = 1 ] || require_checked');
+      } else {
+        const req = [...new Set(entries.filter((e) => !e.optional).map((e) => e.copy.key))].sort();
+        if (req.length > 0) precheck.push(`[ "$DRY_RUN" = 1 ] || check_env ${req.join(" ")}`);
+      }
+      const body = entries.map((e) => `copy${e.optional ? "_if_set" : ""} ${placeArgs(e.copy)} ${sh(e.service)} ${sh(env.name)} ${e.variable}`);
+      return [...precheck, `[ "$DRY_RUN" = 1 ] || link ${sh(env.name)}`, ...body];
     }),
   ]);
 }
@@ -465,10 +568,16 @@ function doctorSh(project: Project, dir: string): string {
 const HEALTH_SECONDS = 300;
 
 function deploySh(project: Project, dir: string, send: SnapshotStep | undefined, projectDir: string, settings: Settings): string {
-  const s: Script = { project, file: FILE_DEPLOY, dir, args: "<environment> [--first] [--yes] [--redeploy]" };
   const sync = copies(project);
   const provision = provisions(project);
   const upload = uploads(project);
+  const hasRedeployable = takesRedeploy(project);
+  const s: Script = {
+    project,
+    file: FILE_DEPLOY,
+    dir,
+    args: `<environment> [--first] [--yes] [--confirm-deletions=<hash>]${hasRedeployable ? " [--redeploy]" : ""}`,
+  };
   const movesEmpty = project.environments.some((e) => e.region !== undefined && e.databases.length > 0);
   const waitFor = (x: Service, page: string): string => (x.freeAddress ? `"$(page ${sh(x.name)} ${sh(page)})"` : sh(page));
   const checks = (env: RailwayEnvironment): string => {
@@ -478,14 +587,14 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
   const steps = [
     `reads the release from the checkout (${STAMP_FILE}), which refuses production a checkout with uncommitted changes,`,
     ...(sync ? [`copies the keys from their store (${FILE_SYNC_SECRETS}),`] : []),
-    `plans and applies \`${FILE_RAILWAY_TS}\` (\`railway config plan\`, then \`apply\`),`,
+    `plans and applies \`${FILE_RAILWAY_TS}\` (\`railway config plan --out\`, then \`apply --plan\`),`,
     ...(freeAddresses(project) ? ["gives each public service with no host name in the settings Railway's own free address (`railway domain`),"] : []),
     ...(upload ? ["tells each service whose source is an upload its release, uploads it (`railway up`), and waits for its health path,"] : []),
-    `with --redeploy, deploys each ${upload ? "other " : ""}service again and waits for its health path,`,
+    ...(hasRedeployable ? [`with --redeploy, deploys each ${upload ? "other " : ""}service again and waits for its health path,`] : []),
     `runs ${FILE_DOCTOR}${send === undefined ? "." : ","}`,
     ...(send === undefined ? [] : [`${send.summary}.`]),
   ];
-  const first = [...(provision ? [`sets up the databases (${FILE_PROVISION} --passwords)`] : []), ...(sync ? ["copies the keys"] : []), "deploys each service again"];
+  const first = [...(provision ? [`sets up the databases (${FILE_PROVISION} --passwords)`] : []), ...(sync ? ["copies the keys"] : []), ...(hasRedeployable ? ["deploys each service again"] : upload ? ["uploads each service"] : [])];
   return text([
     ...head(
       s,
@@ -493,20 +602,48 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
         "Deploys the project to one environment from the model:",
         ...steps.map((x, i) => `  ${i + 1}. ${x}`),
         "--first is for an environment nothing has been deployed to yet: it applies the file, which creates",
-        `the services${provision ? " and databases" : ""}, then ${first.length === 1 ? first[0] : `${first.slice(0, -1).join(", ")} and ${first[first.length - 1]}`}.`,
+        `the services${provision ? " and databases" : ""}${first.length === 0 ? "." : `, then ${first.length === 1 ? first[0] : `${first.slice(0, -1).join(", ")} and ${first[first.length - 1]}`}.`}`,
         "A push to a service's GitHub branch also deploys it on Railway; this script is for settings and",
-        "keys, for a new image tag, and for a deploy that cannot wait for a push. --yes applies without the",
+        "keys, for a new image tag, and for a deploy that cannot wait for a push. --yes applies non-destructive",
         movesEmpty
-          ? "prompt (never a destructive change, except moving a newly created empty database to its region on --first)."
-          : "prompt (never a destructive change: Railway refuses one without --confirm-destructive).",
-        ...(upload ? ["A service whose source is an upload is deployed by this script alone, at every run."] : []),
+          ? "changes without the prompt (never a deletion, except moving a newly created empty database to its region on --first)."
+          : "changes without the prompt (never a deletion: --yes alone never confirms deletions).",
+        "When a plan deletes or destructively changes anything, each item is listed by kind and name; at a",
+        "terminal a separate yes is asked, and without a terminal the script stops and prints the",
+        "--confirm-deletions=<hash> option for that exact list. That option is refused if the list changes.",
+        ...(upload ? ["A service whose source is an upload is deployed by this script alone, at every run; a SKIPPED upload ends cleanly."] : []),
         "",
         `Needs: railway (logged in), ${readerTool(project)}git, jq, npm, curl${send === undefined ? "" : `; ${send.needs}`}.`,
       ],
       "set -euo pipefail",
     ),
-    'FIRST=0; YES=""; REDEPLOY=0',
-    ...flags(s, { "--first": "FIRST=1; REDEPLOY=1", "--yes": "YES=--yes", "--redeploy": "REDEPLOY=1" }),
+    hasRedeployable ? 'FIRST=0; YES=""; REDEPLOY=0' : 'FIRST=0; YES=""',
+    'confirm_deletions=""',
+    'if [ "$#" -gt 1 ]; then',
+    "  shift",
+    '  while [ "$#" -gt 0 ]; do',
+    '    case "$1" in',
+    hasRedeployable ? "      --first) FIRST=1; REDEPLOY=1 ;;" : "      --first) FIRST=1 ;;",
+    "      --yes) YES=--yes ;;",
+    hasRedeployable
+      ? "      --redeploy) REDEPLOY=1 ;;"
+      : '      --redeploy) echo "deploy: --redeploy does nothing here: every service is uploaded on every run" >&2; exit 2 ;;',
+    "      --confirm-deletions=*)",
+    '        confirm_deletions="${1#*=}"',
+    '        [ -n "$confirm_deletions" ] || { echo "deploy: --confirm-deletions needs the fingerprint shown for the deletions" >&2; exit 2; }',
+    "        ;;",
+    "      --confirm-deletions)",
+    "        shift",
+    '        [ "$#" -gt 0 ] && [ -n "$1" ] || { echo "deploy: --confirm-deletions needs the fingerprint shown for the deletions" >&2; exit 2; }',
+    '        confirm_deletions="$1"',
+    "        ;;",
+    `      *) echo ${sh(`usage: ${usage(s)}`)} >&2; exit 2 ;;`,
+    "    esac",
+    "    shift",
+    "  done",
+    "fi",
+    "plan_files=()",
+    'trap \'[ "${#plan_files[@]}" -eq 0 ] || rm -f "${plan_files[@]}"\' EXIT',
     ...LINK,
     ...ENSURE_SDK,
     ...(services(project).some((x) => healthPages(x).length > 0)
@@ -546,15 +683,117 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
           "",
           "# upload <service> <environment> <directory>: sends the directory to Railway, which builds and deploys it",
           "upload() {",
-          "  local pair",
+          "  local pair before_id skipped_flag up_pid watcher_pid up_msg rc=0",
           `  for pair in ${RELEASE_VARIABLES.map((v) => `"${v}=$${v}"`).join(" ")}; do`,
           "    # A checkout with no origin has no repository to tell",
           '    [ -z "${pair#*=}" ] || railway variable set "$pair" --service "$1" --environment "$2" --skip-deploys >/dev/null',
           "  done",
-          '  railway up "$3" --path-as-root --service "$1" --environment "$2" --ci --message "$RELEASE_VERSION, commit $RELEASE_COMMIT"',
+          '  up_msg="$RELEASE_VERSION, commit $RELEASE_COMMIT"',
+          '  before_id="$(railway deployment list --service "$1" --environment "$2" --limit 10 --json 2>/dev/null | jq -r \'if length == 0 then "__NONE__" else (sort_by(.createdAt? // "") | reverse | .[0].id // "") end\' 2>/dev/null)" || before_id=""',
+          '  skipped_flag="$(mktemp "${TMPDIR:-/tmp}/railway-up-skip.XXXXXX")"',
+          '  plan_files+=("$skipped_flag")',
+          '  railway up "$3" --path-as-root --service "$1" --environment "$2" --ci --message "$up_msg" &',
+          "  up_pid=$!",
+          "  (",
+          '    while kill -0 "$up_pid" 2>/dev/null; do',
+          "      sleep 5",
+          '      kill -0 "$up_pid" 2>/dev/null || break',
+          '      if railway deployment list --service "$1" --environment "$2" --limit 10 --json 2>/dev/null \\',
+          "        | jq -e --arg before \"$before_id\" --arg msg \"$up_msg\" '",
+          '            sort_by(.createdAt? // "") | reverse',
+          '            | if $before == "__NONE__" then .',
+          '              elif $before != "" then',
+          '                (map(.id) | index($before)) as $idx',
+          '                | if $idx == null then [ .[] | select((.meta.cliMessage? // "") == $msg) ] else .[:$idx] end',
+          "              else",
+          '                [ .[] | select((.meta.cliMessage? // "") == $msg) ]',
+          "              end",
+          '            | any(.[]; .status == "SKIPPED")',
+          "          ' >/dev/null 2>&1; then",
+          '        printf \'1\\n\' > "$skipped_flag"',
+          '        kill "$up_pid" 2>/dev/null || true',
+          "        break",
+          "      fi",
+          "    done",
+          "  ) </dev/null >/dev/null 2>&1 &",
+          "  watcher_pid=$!",
+          '  wait "$up_pid" 2>/dev/null || rc=$?',
+          '  kill "$watcher_pid" 2>/dev/null || true',
+          '  wait "$watcher_pid" 2>/dev/null || true',
+          '  if [ -s "$skipped_flag" ]; then',
+          '    rm -f "$skipped_flag"',
+          '    echo "deploy: upload for $1 ($2) was skipped by Railway (nothing to build)"',
+          "    return 0",
+          "  fi",
+          '  return "$rc"',
           "}",
         ]
       : []),
+    "",
+    "# hash_text <text>: short 12-character sha256 fingerprint of its input",
+    "hash_text() {",
+    "  local sum",
+    "  if command -v sha256sum >/dev/null 2>&1; then",
+    '    sum="$(printf \'%s\\n\' "$1" | sha256sum)"',
+    "  elif command -v shasum >/dev/null 2>&1; then",
+    '    sum="$(printf \'%s\\n\' "$1" | shasum -a 256)"',
+    "  elif command -v openssl >/dev/null 2>&1; then",
+    '    sum="$(printf \'%s\\n\' "$1" | openssl dgst -sha256 | awk \'{print $NF}\')"',
+    "  else",
+    '    echo "deploy: need sha256sum, shasum, or openssl to fingerprint deletions" >&2',
+    "    return 1",
+    "  fi",
+    '  sum="${sum%% *}"',
+    '  printf \'%s\' "${sum:0:12}"',
+    "}",
+    "",
+    "# read_deletions <plan_file>: validates the saved plan JSON and prints sorted kind-and-name lines for destructive changes",
+    "read_deletions() {",
+    '  [ -s "$1" ] || return 1',
+    "  jq -er '",
+    '    if (type == "object")',
+    '      and (.changeSet | type == "object")',
+    '      and (.changeSet.changes | type == "array")',
+    '      and (.destructive == null or (.destructive | type == "boolean"))',
+    '      and (.changeSet.changes | all(type == "object" and (.kind | type == "string") and (.severity | type == "string")))',
+    "    then .",
+    '    else error("unreadable plan")',
+    "    end",
+    "    | [",
+    "        .changeSet.changes[]",
+    '        | select(.severity == "destructive" or (.kind | test("delete|destroy"; "i")))',
+    '        | if .kind == "resource.delete" then',
+    '            ((.previous.type? // (.address // "" | split(".")[0])) as $k',
+    '            | (.previous.name? // (.address // "" | sub("^[^.]+\\\\."; ""))) as $n',
+    '            | if ($k | length) > 0 and ($n | length) > 0 then "\\($k) \\($n)" else error("unreadable deletion") end)',
+    '          elif .kind == "variable.delete" then',
+    '            ((if (.summary? // "") | startswith("Delete variable ") then',
+    '                (.summary | sub("^Delete variable "; ""))',
+    "              else",
+    '                ((.address // "" | sub("^[^.]+\\\\."; "")) + "." + (.variable // ""))',
+    "              end) as $n",
+    '            | if ($n | length) > 0 and ($n | startswith(".") | not) and ($n | endswith(".") | not) then "variable \\($n)" else error("unreadable variable deletion") end)',
+    "          else",
+    '            ((.address // "" | split(".")[0]) as $k',
+    '            | (.address // "" | sub("^[^.]+\\\\."; "")) as $n',
+    '            | (.summary? // "") as $s',
+    '            | if ($k | length) > 0 and ($n | length) > 0 and ($s | length) > 0 then "\\($k) \\($n) (\\($s))"',
+    '              elif ($s | length) > 0 then "\\(.kind) \\($s)"',
+    '              else error("unreadable destructive change") end)',
+    "          end",
+    "      ] as $items",
+    '    | if ((.destructive // false) == true) and (($items | length) == 0) then',
+    '        error("plan marked destructive with no destructive items")',
+    "      else",
+    '        ($items | sort | join("\\n"))',
+    "      end",
+    '  \' "$1"',
+    "}",
+    "",
+    "# plan_needs_apply <plan_file>: succeeds when the plan has changes or a partial ownership claim to apply",
+    "plan_needs_apply() {",
+    '  jq -e \'((.changeSet.changes | length) > 0) or ((.claim // false) == true)\' "$1" >/dev/null 2>&1',
+    "}",
     "",
     "# apply_reason <environment>: Railway's own error from the newest failed environment patch, if any",
     "apply_reason() {",
@@ -568,66 +807,115 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
     ...(movesEmpty
       ? [
           "",
-          "# empty_moves <plan1> <plan2>: succeeds when plan2 destroys nothing and only moves databases plan1 creates",
+          "# empty_moves <plan1_file> <plan2_file>: succeeds when plan2 destroys nothing and only moves databases plan1 creates",
           "empty_moves() {",
-          "  local created=$'\\n' moved=0 line db",
-          "  while IFS= read -r line; do",
-          '    if [[ "$line" =~ ^[[:space:]]*\\+[[:space:]]+Create[[:space:]]+database[[:space:]]+([^[:space:]]+)[[:space:]]*$ ]]; then',
-          '      created+="${BASH_REMATCH[1]}"$\'\\n\'',
-          "    fi",
-          '  done <<<"$1"',
-          '  [ "$created" != $\'\\n\' ] || return 1',
-          '  grep -qE \'^Plan:.*, 0 to destroy[[:space:]]*$\' <<<"$2" || return 1',
-          "  while IFS= read -r line; do",
-          '    if [[ "$line" =~ ^[[:space:]]*~[[:space:]]+Move[[:space:]]+database[[:space:]]+([^[:space:]]+)[[:space:]]+to[[:space:]]+ ]]; then',
-          '      db="${BASH_REMATCH[1]}"',
-          '      [[ "$created" == *$\'\\n\'"$db"$\'\\n\'* ]] || return 1',
-          "      moved=1",
-          '    elif [[ "$line" =~ ^[[:space:]]*[~-][[:space:]] ]]; then',
-          "      return 1",
-          "    fi",
-          '  done <<<"$2"',
-          '  [ "$moved" = 1 ]',
+          '  [ -s "$1" ] && [ -s "$2" ] || return 1',
+          '  jq -e --slurpfile p2 "$2" \'',
+          "    ([ .changeSet.changes[]?",
+          '       | select(.kind == "resource.create" and ((.resource.type? == "database") or ((.address // "") | startswith("database."))))',
+          '       | (.resource.name? // ((.address // "") | sub("^database\\\\."; "")))',
+          "       | select(length > 0)",
+          "     ] | unique) as $created",
+          "    | ($p2[0].changeSet.changes // []) as $c2",
+          "    | ($created | length) > 0",
+          "      and ($c2 | length) > 0",
+          "      and ($c2 | all(",
+          '        .kind == "resource.update"',
+          '        and ((.summary // "") | test("^Move database [^[:space:]]+ to "))',
+          '        and (((.summary // "") | capture("^Move database (?<db>[^[:space:]]+) to ").db) as $db | ($created | index($db)) != null)',
+          "      ))",
+          '  \' "$1" >/dev/null 2>&1',
           "}",
         ]
       : []),
     "",
     "# settle <environment>: plans and applies the file",
     "settle() {",
+    `  local plan_file${movesEmpty ? " plan2_file" : ""} deletions fingerprint item answer apply_yes rc=0`,
+    '  link "$1"',
+    "  ensure_sdk",
+    '  plan_file="$(mktemp "${TMPDIR:-/tmp}/railway-plan.XXXXXX")"',
+    '  plan_files+=("$plan_file")',
+    '  if ! railway config plan --out "$plan_file"; then',
+    '    echo "deploy: railway config plan failed ($1); nothing was applied" >&2',
+    "    return 1",
+    "  fi",
+    '  if ! deletions="$(read_deletions "$plan_file" 2>/dev/null)"; then',
+    '    echo "deploy: cannot read the plan output ($1); stopping rather than guessing whether it deletes anything" >&2',
+    "    return 1",
+    "  fi",
+    '  if [ -n "$deletions" ]; then',
+    '    fingerprint="$(hash_text "$(printf \'%s\\n%s\' "$1" "$deletions")")" || return 1',
+    '    echo "deploy: this plan deletes or destructively changes ($1):" >&2',
+    "    while IFS= read -r item; do",
+    '      [ -z "$item" ] || echo "  - $item" >&2',
+    '    done <<<"$deletions"',
+    '    if [ -n "$confirm_deletions" ]; then',
+    '      if [ "$confirm_deletions" != "$fingerprint" ]; then',
+    '        echo "deploy: --confirm-deletions=$confirm_deletions does not match this plan\'s deletions (they have changed since or differ)" >&2',
+    '        echo "deploy: re-run with --confirm-deletions=$fingerprint to confirm this exact list" >&2',
+    "        return 1",
+    "      fi",
+    '      apply_yes="--yes"',
+    "    elif [ -t 0 ]; then",
+    "      # Even with --yes, deletions require a separate confirmation at the terminal.",
+    '      printf \'Confirm these exact deletions in %s? Type yes to continue: \' "$1" >&2',
+    '      IFS= read -r answer || answer=""',
+    '      if [ "$answer" != "yes" ]; then',
+    '        echo "deploy: deletions were not confirmed; nothing was applied" >&2',
+    "        return 1",
+    "      fi",
+    '      apply_yes="$YES"',
+    "    else",
+    '      echo "deploy: --yes alone never confirms deletions, and no terminal is attached" >&2',
+    '      echo "deploy: re-run with --confirm-deletions=$fingerprint to confirm this exact list" >&2',
+    "      return 1",
+    "    fi",
+    "    # shellcheck disable=SC2086 # apply_yes is empty or --yes",
+    '    if railway config apply --plan "$plan_file" $apply_yes --confirm-destructive; then return 0; else rc=$?; fi',
+    '    apply_reason "$1"',
+    '    return "$rc"',
+    "  fi",
+    '  if [ -n "$confirm_deletions" ]; then',
+    '    echo "deploy: --confirm-deletions=$confirm_deletions was passed, but this plan has no deletions; refusing rather than applying a changed plan" >&2',
+    "    return 1",
+    "  fi",
+    '  if ! plan_needs_apply "$plan_file"; then',
+    '    echo "deploy: .railway/railway.ts matches Railway ($1); nothing to apply"',
+    "    return 0",
+    "  fi",
+    "  # shellcheck disable=SC2086 # YES is empty or one word",
+    '  if railway config apply --plan "$plan_file" $YES; then return 0; else rc=$?; fi',
     ...(movesEmpty
       ? [
-          "  local plan1 plan2 rc=0",
-          '  link "$1"',
-          "  ensure_sdk",
-          '  plan1="$(railway config plan)"',
-          '  [ -z "$plan1" ] || printf \'%s\\n\' "$plan1"',
-          "  # shellcheck disable=SC2086 # YES is empty or one word",
-          "  if railway config apply $YES; then return 0; else rc=$?; fi",
-          '  if [ "$FIRST" = 1 ] && plan2="$(railway config plan)" && empty_moves "$plan1" "$plan2"; then',
-          '    printf \'%s\\n\' "$plan2"',
-          '    echo "deploy: moving newly created empty database to its region"',
-          "    # shellcheck disable=SC2086 # YES is empty or one word",
-          "    if railway config apply $YES --confirm-destructive; then return 0; else rc=$?; fi",
+          '  if [ "$FIRST" = 1 ]; then',
+          '    plan2_file="$(mktemp "${TMPDIR:-/tmp}/railway-plan.XXXXXX")"',
+          '    plan_files+=("$plan2_file")',
+          '    if railway config plan --out "$plan2_file" && empty_moves "$plan_file" "$plan2_file"; then',
+          '      echo "deploy: moving newly created empty database to its region"',
+          "      # shellcheck disable=SC2086 # YES is empty or one word",
+          '      if railway config apply --plan "$plan2_file" $YES --confirm-destructive; then return 0; else rc=$?; fi',
+          "    fi",
           "  fi",
-          '  apply_reason "$1"',
-          '  return "$rc"',
         ]
-      : [
-          "  local rc=0",
-          '  link "$1"',
-          "  ensure_sdk",
-          "  railway config plan",
-          "  # shellcheck disable=SC2086 # YES is empty or one word",
-          "  if railway config apply $YES; then return 0; else rc=$?; fi",
-          '  apply_reason "$1"',
-          '  return "$rc"',
-        ]),
+      : []),
+    '  apply_reason "$1"',
+    '  return "$rc"',
     "}",
     "",
     ...(send === undefined ? [] : [...send.definition, ""]),
     ...perEnvironment(s, (env) => {
       const at = sh(env.name);
-      const body = [`stamp=$(sh ${STAMP}${checks(env)})`, 'eval "$stamp"', ...(sync ? [`[ "$FIRST" = 1 ] || bash ${FILE_SYNC_SECRETS} ${at}`] : []), `settle ${at}`];
+      const again = env.services.filter((x) => !uploaded(x));
+      const body = [
+        ...(hasRedeployable && allUploaded(env.services)
+          ? [`if [ "$REDEPLOY" = 1 ] && [ "$FIRST" = 0 ]; then echo ${sh(`deploy: --redeploy does nothing in ${env.name}: every service here is uploaded on every run`)} >&2; exit 2; fi`]
+          : []),
+        `stamp=$(sh ${STAMP}${checks(env)})`,
+        'eval "$stamp"',
+        ...(sync ? [`[ "$FIRST" = 1 ] || bash ${FILE_SYNC_SECRETS} ${at}`] : []),
+        `settle ${at}`,
+      ];
       if (provision || sync) {
         body.push('if [ "$FIRST" = 1 ]; then', ...(provision ? [`  bash ${FILE_PROVISION} ${at} --passwords`] : []), ...(sync ? [`  bash ${FILE_SYNC_SECRETS} ${at}`] : []), "fi");
       }
@@ -636,7 +924,6 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
         body.push(`upload ${sh(x.name)} ${at} ${sh(uploadPath(dir, x))}`);
         for (const url of healthPages(x)) body.push(`wait_healthy ${waitFor(x, url)} ${x.process?.healthTimeoutSeconds ?? HEALTH_SECONDS}`);
       }
-      const again = env.services.filter((x) => !uploaded(x));
       if (again.length > 0) {
         body.push('if [ "$REDEPLOY" = 1 ]; then');
         for (const x of again) {
@@ -1012,8 +1299,14 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
     `1. \`${script(FILE_DOCTOR)} <environment>\` to see where things stand. It prints names, never values.`,
     ...(sync ? [`2. \`${script(FILE_SYNC_SECRETS)} <environment> --dry-run\` to see which keys will be copied.`] : []),
     `${sync ? 3 : 2}. \`${script(FILE_DEPLOY)} <environment>\`: shows the plan of \`${FILE_RAILWAY_TS}\` and applies it after`,
-    "   confirmation. Read the plan before confirming: stop if it deletes a service, a database or a volume.",
-    "   Add `--redeploy` to deploy again now and wait for the health check.",
+    "   confirmation. If the plan deletes anything, each deletion is listed by kind and name; at a terminal a",
+    "   separate yes is asked, and without a terminal it stops and prints `--confirm-deletions=<hash>` for that exact list.",
+    ...(takesRedeploy(project)
+      ? [
+          "   Add `--redeploy` to deploy again now and wait for the health check.",
+          ...redeployExceptions(project).map((x) => `   ${x}`),
+        ]
+      : []),
     `${sync ? 4 : 3}. \`${script(FILE_DOCTOR)} <environment>\` again. Every line should be \`ok\`.`,
     "",
     ...(names.length === 0
@@ -1058,9 +1351,10 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
     "## Rules",
     "",
     "- Never print a secret value, put one on a command line, or paste one into a file.",
-    ...(sync ? [`- To rotate a key, change it in its store, then run \`${FILE_SYNC_SECRETS}\` and deploy with \`--redeploy\`.`] : []),
-    ...(provision ? [`- To rotate a database password: \`${FILE_PROVISION} <environment> --passwords\`, then \`${FILE_DEPLOY} <environment> --redeploy\`. Between`, "  the two, a service that opens a new connection is refused."] : []),
-    "- Never pass `--confirm-destructive` without a person's explicit go-ahead for that plan.",
+    ...(sync ? [`- To rotate a key, change it in its store, then run \`${FILE_SYNC_SECRETS}\` and deploy${takesRedeploy(project) ? " with \`--redeploy\`" : ""}.`] : []),
+    ...(provision ? [`- To rotate a database password: \`${FILE_PROVISION} <environment> --passwords\`, then \`${FILE_DEPLOY} <environment>${takesRedeploy(project) ? " --redeploy" : ""}\`. Between`, "  the two, a service that opens a new connection is refused."] : []),
+    ...redeployExceptions(project).map((x) => `- ${x}`),
+    "- Never pass `--confirm-deletions` or `--confirm-destructive` without a person's explicit go-ahead for that exact list.",
     `- What Railway's file cannot hold is in \`${dir.slice(0, dir.lastIndexOf("/"))}/${FILE_UNEXPRESSED}\`, each with what to do instead.`,
   ]);
 }

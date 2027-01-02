@@ -105,8 +105,8 @@ deploy/<platform>/
 ├── unexpressed.md                 what the files cannot hold, per project and environment, with the manual step
 └── <project>/
     ├── .railway/railway.ts        the project, one branch per environment
-    ├── deploy.sh                  bash deploy.sh <environment> [--first] [--yes] [--redeploy]
-    ├── sync-secrets.sh            copies each key from the environment, or its store, to Railway
+    ├── deploy.sh                  bash deploy.sh <environment> [--first] [--yes] [--confirm-deletions=<hash>] [--redeploy]
+    ├── sync-secrets.sh            checks required keys, skips missing optional keys, and copies each to Railway
     ├── provision.sh               sets up each database's roles, schemas and passwords
     ├── provision/<database>.sql   the delivery pack's script for each database
     ├── control.sh                 starts, stops, restarts and shows the services
@@ -116,12 +116,26 @@ deploy/<platform>/
 ```
 
 `sync-secrets.sh` is written when a service reads a key that Railway does not hold itself, `provision.sh` when
-the project has a PostgreSQL database.
+the project has a PostgreSQL database. Before copying any key, `sync-secrets.sh` checks every required key
+name (for both environment/file and `keys-axi` readers) and stops with all missing names if any is absent;
+missing optional keys are named and skipped, whether or not `loadKeys` is set.
+
+**Confirming deletions and clean plans.** `deploy.sh` writes a pinned plan (`railway config plan --out`) and
+applies that exact artifact (`railway config apply --plan`). If the plan output cannot be read, it stops
+rather than guessing. When the plan deletes or destructively changes anything, each item is listed by kind
+and name; at a terminal it asks a separate confirmation question, and without a terminal it stops and prints
+`--confirm-deletions=<hash>` for that exact list (`--yes` alone never confirms deletions, and the option is
+refused if the list changes). Only after confirmation does it pass `--confirm-destructive` for the pinned
+plan. When the plan has nothing to change, `deploy.sh` skips `config apply` and continues to uploads and
+`doctor.sh`, even without a terminal or `--yes`.
 
 **An upload is deployed by `deploy.sh` alone.** A push deploys nothing for it, so `deploy.sh` uploads
 it at every run, from the build's `@context` in the repository (the repository's root when there is
-none), and names the checkout's commit in the deployment's message. `--redeploy` deploys the other
-services again; an upload has just been deployed.
+none), and names the checkout's commit in the deployment's message. If Railway marks an upload `SKIPPED`
+(nothing to build, e.g. no watched files changed), `deploy.sh` reads the deployment status, ends the upload
+step instead of hanging on `railway up --ci`, and continues to the remaining services and health checks.
+`--redeploy` deploys the other services again; when every service is uploaded, `--redeploy` is omitted from
+usage and refused with a reason.
 
 | Model or settings | `.railway/railway.ts` |
 |---|---|
@@ -173,7 +187,7 @@ and the asynchronous `deploymentRestart` reporting; those have been tested again
 | Word | Runs | Notes |
 |---|---|---|
 | `stop` | [`railway down`](https://docs.railway.com/cli/down), which removes the latest successful deployment | No older deployment takes its place; the address answers 404 |
-| `start` | Brings back the release that last came up, never an older one: [`deploymentRollback`](https://docs.railway.com/deployments/deployment-actions#rollback) after `stop` or after a crash or sleep under a newer failed deployment; `railway redeploy` when a crashed or sleeping release is newest. It names the release it started | If Railway no longer keeps the image, run `deploy.sh <environment> --redeploy`. If Railway refuses `deploymentRollback` on a crashed or sleeping release under a newer failed deployment, `control.sh` fails rather than running with the failed version's variables and names `deploy.sh`. `SLEEPING` releases and `deploymentRollback` on a crashed release have not yet been run on Railway |
+| `start` | Brings back the release that last came up, never an older one: [`deploymentRollback`](https://docs.railway.com/deployments/deployment-actions#rollback) after `stop` or after a crash or sleep under a newer failed deployment; `railway redeploy` when a crashed or sleeping release is newest. It names the release it started | If Railway no longer keeps the image, run `deploy.sh <environment> --redeploy` (without `--redeploy` where every service is uploaded). If Railway refuses `deploymentRollback` on a crashed or sleeping release under a newer failed deployment, `control.sh` fails rather than running with the failed version's variables and names `deploy.sh`. `SLEEPING` releases and `deploymentRollback` on a crashed release have not yet been run on Railway |
 | `restart` | [`railway restart`](https://docs.railway.com/cli/restart) with a time limit (default 30 s, `RESTART_TIMEOUT`) when newest, then checks the health page; `deploymentRestart` by id when a newer failed deployment sits above the serving one; as `start` when nothing serves | CLI 5.91.2 hits the 30 s time limit before `control.sh` checks health and exits 0. When a newer failed deployment sits above the serving one, `restart` does not wait: Railway's `deploymentRestart` runs asynchronously in place without changing the deployment record and exposes no documented field that tells the old process from the new one, so `control.sh` does not poll the old process's health page and instead reports that the restart was asked for and may still be running (this reporting has not yet been run on Railway) |
 | `status` | [`railway deployment list`](https://docs.railway.com/cli/deployment), then the health page of each public service | |
 | `logs` | [`railway logs`](https://docs.railway.com/cli/logs); `--follow` takes one service at a time | |
@@ -233,7 +247,11 @@ restart` with its time limit and `deploymentRestart` by id under a newer failed 
 `status`, `logs`, keys, and proof that neither `railway redeploy` nor `deploymentRedeploy` copies
 `meta.failedReason` from the deployment before.
 
-**Not yet run on Railway:** `control.sh start` using `deploymentRollback` on a crashed or sleeping
+**Not yet run on Railway:** confirming deletions in `deploy.sh` (terminal confirmation and
+`--confirm-deletions=<hash>` against a pinned `--out`/`--plan` apply), skipping `config apply` when a
+plan has no changes, ending a `SKIPPED` upload without hanging, pre-checking all required keys and
+skipping missing optional keys in `sync-secrets.sh`, refusing `--redeploy` on upload-only environments,
+`control.sh start` using `deploymentRollback` on a crashed or sleeping
 release under a newer failed deployment (and its refusal path if Railway will not roll it back),
 the asynchronous `deploymentRestart` reporting in `control.sh restart`, a `SLEEPING` release,
 `provision.sh` printing the last SSH error on a real SSH failure, a service from GitHub or from an
