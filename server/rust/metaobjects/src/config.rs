@@ -164,8 +164,8 @@ pub struct RulesSettings {
     /// `verify.requirements.levelOne`: how many functional level 1 requirements the project
     /// has of its own. `None` (default) counts nothing.
     pub requirements_level_one: Option<u64>,
-    /// `verify.requirements.answered`: the packages whose non-functional requirements at
-    /// level 3 or deeper each need an answer. Empty (default) asks nothing.
+    /// `verify.requirements.answered`: the packages whose non-functional requirements with no
+    /// level, or at level 3 or deeper, each need an answer. Empty (default) asks nothing.
     pub requirements_answered: Vec<String>,
 }
 

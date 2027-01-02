@@ -35,7 +35,7 @@ import java.util.Locale;
  * @param requirementsLevelOne {@code verify.requirements.levelOne}: how many functional level 1
  *                             requirements the project has of its own; {@code null} counts nothing
  * @param requirementsAnswered {@code verify.requirements.answered}: the packages whose
- *                             non-functional requirements at level 3 or deeper each need an answer
+ *                             non-functional requirements with no level, or at level 3 or deeper, each need an answer
  */
 public record RulesSettings(PermissionNames permissionNames, LifecycleCreate lifecycleCreate,
                             LifecycleCommands lifecycleCommands, LifecycleUnreachable lifecycleUnreachable,

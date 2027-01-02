@@ -642,8 +642,8 @@ export interface RequirementScan {
   /** `verify.requirements.levelOne` — how many functional level 1s the project has of its own.
    *  Undefined counts nothing. */
   readonly levelOne: number | undefined;
-  /** `verify.requirements.answered` — the packages whose non-functional requirements at level 3
-   *  or deeper each need an answer. */
+  /** `verify.requirements.answered` — the packages whose non-functional requirements with no
+   *  level, or at level 3 or deeper, each need an answer. */
   readonly answered: readonly string[];
   /** The addressed requirements that are the PROJECT's: not a shipped library's and not a
    *  dependency's. See {@link isProjectOwned}. The level settings look at these only. */
@@ -964,9 +964,8 @@ export function checkRequirements(root: MetaData, scan: RequirementScan = scanRe
         severity: "error", code: ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE,
         message:
           `${levelOnes.length} functional requirements at level ${REQUIREMENT_LEVEL_SOLUTION}, and this project ` +
-          `declares ${scan.levelOne} (verify.requirements.levelOne): ${levelOnes.join(", ")}. Keep the one that ` +
-          `says what the application is for and move the others under it as level 2, or raise the number if ` +
-          `there really are more.`,
+          `declares ${scan.levelOne} (verify.requirements.levelOne): ${levelOnes.join(", ")}. Move what belongs ` +
+          `under another one to level 2, or raise the number if the application has more.`,
       });
     }
   }
@@ -1020,7 +1019,7 @@ export function checkRequirements(root: MetaData, scan: RequirementScan = scanRe
     }
 
     // -- an answer to every default (verify.requirements.answered) --------------
-    if (architectural && level !== undefined && level >= REQUIREMENT_LEVEL_SERVICE
+    if (architectural && (level === undefined || level >= REQUIREMENT_LEVEL_SERVICE)
         && scan.answered.includes(effectiveRequirementPackage(req))) {
       const message = unansweredMessage(req, scan.estateLinks);
       if (message !== undefined) {
@@ -1104,7 +1103,8 @@ export function checkRequirements(root: MetaData, scan: RequirementScan = scanRe
     const status = req.status();
     const live = status !== undefined
       && REQUIREMENT_STATUSES_REQUIRING_LIVE_NODES.includes(status as RequirementStatus);
-    // Two exemptions, both structural rather than lenient.
+    // Two exemptions, both structural rather than lenient, and a third a project asks for: in a
+    // package `verify.requirements.answered` lists, the answer decides.
     //
     // `planned` — a policy that is not built yet is SUPPOSED to be applied to
     // nothing, so the check would fire on precisely the entries it should stay
@@ -1116,7 +1116,8 @@ export function checkRequirements(root: MetaData, scan: RequirementScan = scanRe
     // because it already encodes "is this tier allowed to name the model at
     // all": true for a flat policy (the original form), false for L1-L3 of a
     // levelled one, true again at the link floor.
-    if (architectural && live && req.implementedBy().length === 0 && req.mayReferenceModel()) {
+    if (architectural && live && req.implementedBy().length === 0 && req.mayReferenceModel()
+        && !scan.answered.includes(effectiveRequirementPackage(req))) {
       report({
         severity: "error", code: ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS, path: reqPath,
         message: `architectural requirement is '${String(status)}' but nothing implements it. ` +

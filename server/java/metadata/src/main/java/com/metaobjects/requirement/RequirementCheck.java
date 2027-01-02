@@ -538,8 +538,8 @@ public final class RequirementCheck {
                 out.add(error(ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE, null,
                     levelOnes.size() + " functional requirements at level " + MetaRequirement.LEVEL_SOLUTION
                         + ", and this project declares " + scan.levelOne() + " (verify.requirements.levelOne): "
-                        + String.join(", ", levelOnes) + ". Keep the one that says what the application is for and "
-                        + "move the others under it as level 2, or raise the number if there really are more."));
+                        + String.join(", ", levelOnes) + ". Move what belongs under another one to level 2, "
+                        + "or raise the number if the application has more."));
             }
         }
 
@@ -587,7 +587,7 @@ public final class RequirementCheck {
             }
 
             // -- an answer to every default (verify.requirements.answered) --------
-            if (architectural && levelled && level >= MetaRequirement.LEVEL_SERVICE
+            if (architectural && (!levelled || level >= MetaRequirement.LEVEL_SERVICE)
                     && scan.answered().contains(effectivePackage(req))) {
                 String message = unansweredMessage(req, scan.estateLinks());
                 if (message != null) out.add(error(ERR_REQUIREMENT_UNANSWERED, reqPath, message));
@@ -635,9 +635,11 @@ public final class RequirementCheck {
             }
 
             // -- architectural universality: claim-set arithmetic -------------------
+            // In a package `verify.requirements.answered` lists, the answer decides.
             String status = req.getStatus();
             boolean live = req.requiresLiveNodes();
-            if (architectural && live && refs.isEmpty() && req.mayReferenceModel()) {
+            if (architectural && live && refs.isEmpty() && req.mayReferenceModel()
+                    && !scan.answered().contains(effectivePackage(req))) {
                 out.add(error(ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS, reqPath,
                     "architectural requirement is '" + show(status) + "' but nothing implements it. "
                         + "Its check is universality — a claim set of zero means the policy is declared and unapplied."));

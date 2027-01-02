@@ -294,7 +294,8 @@ export const ConfigSchema = z.strictObject({
    * requirement of the project's own that has no place in the tree (`optional`, the default,
    * does not). `requirements.levelOne`: how many functional level 1 requirements the project has
    * of its own; more is an error, and absent counts nothing. `requirements.answered`: the
-   * packages whose non-functional requirements at level 3 or deeper each need an answer. With
+   * packages whose non-functional requirements with no level, or at level 3 or deeper, each need
+   * an answer. With
    * any of the three on, every port's code generation writes nothing while the requirement gate
    * reports an error (ADR-0057 Amendment 3).
    * `tenancy.globalKeys`: the `identity.secondary` keys of a tenant's objects that are unique

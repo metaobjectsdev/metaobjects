@@ -26,8 +26,8 @@ diagnostics on the stable `code`, never the message text.
 | Level | Meaning | `@implementedBy` |
 |---|---|---|
 | L1 solution, L2 segment, L3 service | problem-domain altitude, never code structure | forbidden (`ERR_REQUIREMENT_LINK_ABOVE_FLOOR`) |
-| L4 minor feature | what the software does | any part of the model |
-| L5 solution detail | how it does it: when it happens, who may use it, what holds after a step | any part of the model |
+| L4 | binds a declared top-level node | an object (`pkg::Owner`) |
+| L5 | binds a member of one | a dotted member path (`pkg::Owner.member`) |
 
 - A functional requirement MUST carry `@level` (an integer 1-5). On an architectural one `@level`
   is optional: absent means a flat policy that may name the model directly; present means it joins
@@ -35,28 +35,17 @@ diagnostics on the stable `code`, never the message text.
 - Hierarchy is nesting: there is no `id` or `parent` attribute. A child must sit strictly below its
   parent (`level > parent level`). Levels MAY be skipped (L1 to L2 to L4 is legal); equal or
   re-ascending is `ERR_REQUIREMENT_LEVEL_NESTING`.
+- L4 and L5 grain checks (`ERR_REQUIREMENT_L4_NOT_OBJECT`, `ERR_REQUIREMENT_L5_NOT_MEMBER`) apply
+  to functional requirements only. The fix is usually to move the entry to the other level, not
+  to rewrite the ref.
 
 ### Behaviour targets
 
-L4 and L5 may each name a root-level node that is not a requirement, such as an `object.*` or a
-`template.*` (a declared prompt), or walk child names from one with a dotted path: a field, view,
-validator, identity, a template's child, an operation of an `api.operational`
-(`<Api>.<operation>`) or a transition (`<Entity>.<field>.<transition>`). A claim that names only the entity a rule touches is satisfied
+L4 names a root-level node that is not a requirement: an `object.*` or a `template.*` (a declared
+prompt). L5 walks child names from that node, so it may name a field, view, validator, identity,
+a template's child, an operation of an `api.operational` (`<Api>.<operation>`) or a transition
+(`<Entity>.<field>.<transition>`). A claim that names only the entity a rule touches is satisfied
 by a table that exists whether or not the rule is built; name the transition or operation.
-
-### Settings that refuse a wrong shape
-
-Set under `verify.requirements` in `.metaobjects/config.json`. Each is off when absent; TypeScript's
-`meta init` writes `"levels": "required"` and `"levelOne": 1` in a new project.
-
-| Setting | What it asks for |
-|---|---|
-| `"levels": "required"` | every requirement of the project's own has a level, every tree starts at level 1, and every functional L5 sits directly under an L4 |
-| `"levelOne": <n>` | no more than `<n>` functional level 1 requirements of the project's own (`retired` ones are not counted) |
-| `"answered": ["<package>"]` | an answer to every architectural requirement at L3 or deeper in a listed package |
-
-With any of the three on, the port's generate command writes no file while the requirement gate
-reports an error.
 
 ### `@status`
 
@@ -89,8 +78,8 @@ reviewer's check: behaviour that lands with no status change beside it is a find
 - **Loader** (every load, before `verify`): the `@status` and `@disposition` enums, required attrs,
   child rules, `ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS`, `ERR_REQUIREMENT_SUPERSEDED_BY_NOT_RETIRED`.
   A load failure makes every other diagnostic in the run untrustworthy; fix it first.
-- **`verify` gate**: everything else, including the level range, nesting, the link floor, the three
-  shape settings, reference resolution, both implementer checks, disposition checks and object coverage.
+- **`verify` gate**: everything else, including the level range, nesting, the link floor, the L4/L5
+  grain, reference resolution, both implementer checks, disposition checks and object coverage.
   Severity depends on `@status` (above).
 - **Authoring lint**: the seven advisory codes below. It judges prose and names, never truth.
 
@@ -101,11 +90,8 @@ reviewer's check: behaviour that lands with no status change beside it is a find
 | `ERR_REQUIREMENT_BAD_LEVEL` | verify | `@level` is not an integer 1-5, or a functional requirement has none | error |
 | `ERR_REQUIREMENT_LEVEL_NESTING` | verify | a levelled child's level is at or above its parent's | error |
 | `ERR_REQUIREMENT_LINK_ABOVE_FLOOR` | verify | `@implementedBy` on a levelled node at L1-L3 (checks after it are skipped for that node) | error |
-| `ERR_REQUIREMENT_NO_LEVEL` | verify | `levels` is `required` and an architectural requirement of the project's own has no level | error |
-| `ERR_REQUIREMENT_NO_LEVEL_ONE` | verify | `levels` is `required` and a requirement of the project's own at L2-L5 is nested under no other | error |
-| `ERR_REQUIREMENT_L5_WITHOUT_L4` | verify | `levels` is `required` and a functional L5 of the project's own is not directly under an L4 | error |
-| `ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE` | verify | more functional level 1 requirements of the project's own than `levelOne` | error |
-| `ERR_REQUIREMENT_UNANSWERED` | verify | an architectural requirement at L3-L5 in an `answered` package has no answer, or the ledger holds no requirement of a listed package | error |
+| `ERR_REQUIREMENT_L4_NOT_OBJECT` | verify | a functional L4 names a member | error |
+| `ERR_REQUIREMENT_L5_NOT_MEMBER` | verify | a functional L5 names an object | error |
 | `ERR_REQUIREMENT_DANGLING_REF` | verify | an `@implementedBy` ref does not resolve, on `live`/`partial`; or `@supersededBy` names no requirement in the ledger | error |
 | `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` | verify | a `live`/`partial` architectural requirement that may name the model names nothing | error |
 | `ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS` | loader | `@status: retired` with `@implementedBy` | error (load fails) |
@@ -251,11 +237,8 @@ name the remedy; this table exists so you can act on one without re-deriving the
 | code | fix |
 |---|---|
 | `ERR_REQUIREMENT_DANGLING_REF` | the model moved and the claim is stale: repoint the ref, or change the status if the capability really went away. **Check the ref is not merely unloaded**: a source missing from `sources` makes a live node look deleted. For a dangling `@supersededBy`, name a requirement that exists, or drop the attribute. |
-| `ERR_REQUIREMENT_NO_LEVEL` | nest the policy under the quality it belongs to and give it a level below its parent's. |
-| `ERR_REQUIREMENT_NO_LEVEL_ONE` | nest the top entry under the level 1 it belongs to. |
-| `ERR_REQUIREMENT_L5_WITHOUT_L4` | nest it under the level 4 it explains, or make it level 4 if it is a feature of its own. |
-| `ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE` | keep the level 1 that says what the application is for and move the others under it as level 2; raise `levelOne` only if there really are more. |
-| `ERR_REQUIREMENT_UNANSWERED` | answer the default in an overlay of it: `live` with what makes it true (a claim nested under it with its `@implementedBy`, or the tool or person that checks it, in `notes`); `@disposition: deferred` with `@trackedBy`; `@disposition: accepted` with the reason in `notes`; or `retired`. For a listed package the ledger does not hold, check the name and that it is loaded and named in `requirements.inherit`. |
+| `ERR_REQUIREMENT_L5_NOT_MEMBER` | move the entry to **L4**, or repoint to a member as `pkg::Owner.member`. Moving the level is usually right: the ref is usually what you meant. |
+| `ERR_REQUIREMENT_L4_NOT_OBJECT` | the symmetric case: move the entry to **L5**, or repoint at the owning object. |
 | `ERR_REQUIREMENT_LINK_ABOVE_FLOOR` | push the claim down to the L4/L5 child that actually carries it; L1-L3 never reference the model. |
 | `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` | a policy declared and applied to nothing. Claim the nodes it governs, or drop it to `planned`, which is exempt because it is not applied yet by definition. |
 | `ERR_REQUIREMENT_LEVEL_NESTING` | nesting IS the hierarchy. Move the node to the right parent rather than editing the level to match where it happens to sit. |
@@ -264,6 +247,10 @@ name the remedy; this table exists so you can act on one without re-deriving the
 | `ERR_REQUIREMENT_SUPERSEDED_BY_NOT_RETIRED` | drop `@supersededBy`, or set the status to `retired` if the capability was replaced. |
 | `ERR_MISSING_REQUIRED_ATTR` | add the attr: `@statement`, `@status` and `@counterexample` are required on both subtypes; `@level` is required on `functional` and optional on `architectural`. |
 | `ERR_BAD_ATTR_VALUE` | `@status` and `@disposition` are closed enums, so correct the value. |
+
+**A note on the L4/L5 pair.** They are enforced at the same site and fail for opposite
+reasons, so reading only the code you hit can send you the wrong way. The question is not
+"is this ref valid?" — usually it is — but "does the LEVEL match the shape of the ref?"
 
 ## The authoring lint — a second section, never an error
 

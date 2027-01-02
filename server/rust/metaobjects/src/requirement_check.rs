@@ -442,7 +442,7 @@ fn ledger_errors(tree: &Tree, scan: &RequirementScan) -> Vec<RequirementDiagnost
             out.push(error(
                 ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE,
                 format!(
-                    "{} functional requirements at level {REQUIREMENT_LEVEL_SOLUTION}, and this project declares {declared} (verify.requirements.levelOne): {}. Keep the one that says what the application is for and move the others under it as level 2, or raise the number if there really are more.",
+                    "{} functional requirements at level {REQUIREMENT_LEVEL_SOLUTION}, and this project declares {declared} (verify.requirements.levelOne): {}. Move what belongs under another one to level 2, or raise the number if the application has more.",
                     paths.len(),
                     paths.join(", ")
                 ),
@@ -791,7 +791,7 @@ pub fn check_requirements(
 
         // -- an answer to every default (verify.requirements.answered)
         if architectural
-            && level.is_some_and(|l| l >= REQUIREMENT_LEVEL_SERVICE)
+            && level.is_none_or(|l| l >= REQUIREMENT_LEVEL_SERVICE)
             && scan.answered.contains(&item.package)
             && let Some(message) = unanswered_message(tree, req, &scan.estate_links)
         {
@@ -857,9 +857,14 @@ pub fn check_requirements(
             });
         }
 
-        // -- architectural universality
+        // -- architectural universality; in a package `answered` lists, the answer decides
         let live = req_requires_live_nodes(tree, req);
-        if architectural && live && refs.is_empty() && req_may_reference_model(tree, req) {
+        if architectural
+            && live
+            && refs.is_empty()
+            && req_may_reference_model(tree, req)
+            && !scan.answered.contains(&item.package)
+        {
             out.push(RequirementDiagnostic {
                 severity: Severity::Error,
                 code: ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS,

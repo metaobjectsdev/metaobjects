@@ -235,6 +235,7 @@ it is wrong, unless the reference is shown to be wrong first.
 | `level-one-imported` | `imported`: an L1 and a flat policy of a dependency's package are neither counted nor refused. |
 | `level-one-imported-overlay` | `imported`: the project's own L4 hung under the dependency's L1, L2 and L3 with an overlay. It is placed, and the dependency's L1 is still not counted. |
 | `answered-unanswered` | `answered`: `ERR_REQUIREMENT_UNANSWERED` on non-functional requirements of the listed package at L3 and L4, `planned` and `partial`, with no `disposition`. L1 and L2 are not asked, and neither is a package whose name only starts with the listed one. |
+| `answered-no-level` | `answered`: `ERR_REQUIREMENT_UNANSWERED` on a non-functional requirement with no level and no answer; L1 and L2 are not asked. In the listed package a `live` one with `notes` and no `implementedBy`, with no level and at L4, is clean, and a dangling `implementedBy` is still `ERR_REQUIREMENT_DANGLING_REF`. The same shape in a package that is not listed is `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS`. |
 | `answered-accepted-no-reason` | `answered`: the same code on `disposition: accepted` with no `notes`, and with `notes` that hold only spaces. |
 | `answered-clean` | `answered`: accepted with a reason, deferred with a ticket, `live` with a linked requirement below, and `retired`: no diagnostics. |
 | `answered-live-nothing-behind` | `answered`: the same code on a `live` requirement with no link in its subtree and no `notes`. |

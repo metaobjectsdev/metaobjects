@@ -17,7 +17,7 @@ describe. Read the existing requirement nodes before designing anything.
 - Never put a catalogue or ticket id in `title`
 - The `name` is an address, so write it as an identifier
 - A behaviour claim points at behaviour
-- L4 says what the software does, L5 says how
+- Write an L5 ref as a dotted `pkg::Owner.member` path
 - L1–L3 are levels of abstraction and ownership in the problem domain
 - Architectural requirements are the other kind
 - Record gaps rather than rounding them off
@@ -36,8 +36,8 @@ diagnostics on the stable `code`, never the message text.
 | Level | Meaning | `@implementedBy` |
 |---|---|---|
 | L1 solution, L2 segment, L3 service | problem-domain altitude, never code structure | forbidden (`ERR_REQUIREMENT_LINK_ABOVE_FLOOR`) |
-| L4 minor feature | what the software does | any part of the model |
-| L5 solution detail | how it does it: when it happens, who may use it, what holds after a step | any part of the model |
+| L4 | binds a declared top-level node | an object (`pkg::Owner`) |
+| L5 | binds a member of one | a dotted member path (`pkg::Owner.member`) |
 
 - A functional requirement MUST carry `@level` (an integer 1-5). On an architectural one `@level`
   is optional: absent means a flat policy that may name the model directly; present means it joins
@@ -45,28 +45,17 @@ diagnostics on the stable `code`, never the message text.
 - Hierarchy is nesting: there is no `id` or `parent` attribute. A child must sit strictly below its
   parent (`level > parent level`). Levels MAY be skipped (L1 to L2 to L4 is legal); equal or
   re-ascending is `ERR_REQUIREMENT_LEVEL_NESTING`.
+- L4 and L5 grain checks (`ERR_REQUIREMENT_L4_NOT_OBJECT`, `ERR_REQUIREMENT_L5_NOT_MEMBER`) apply
+  to functional requirements only. The fix is usually to move the entry to the other level, not
+  to rewrite the ref.
 
 ### Behaviour targets
 
-L4 and L5 may each name a root-level node that is not a requirement, such as an `object.*` or a
-`template.*` (a declared prompt), or walk child names from one with a dotted path: a field, view,
-validator, identity, a template's child, an operation of an `api.operational`
-(`<Api>.<operation>`) or a transition (`<Entity>.<field>.<transition>`). A claim that names only the entity a rule touches is satisfied
+L4 names a root-level node that is not a requirement: an `object.*` or a `template.*` (a declared
+prompt). L5 walks child names from that node, so it may name a field, view, validator, identity,
+a template's child, an operation of an `api.operational` (`<Api>.<operation>`) or a transition
+(`<Entity>.<field>.<transition>`). A claim that names only the entity a rule touches is satisfied
 by a table that exists whether or not the rule is built; name the transition or operation.
-
-### Settings that refuse a wrong shape
-
-Set under `verify.requirements` in `.metaobjects/config.json`. Each is off when absent; TypeScript's
-`meta init` writes `"levels": "required"` and `"levelOne": 1` in a new project.
-
-| Setting | What it asks for |
-|---|---|
-| `"levels": "required"` | every requirement of the project's own has a level, every tree starts at level 1, and every functional L5 sits directly under an L4 |
-| `"levelOne": <n>` | no more than `<n>` functional level 1 requirements of the project's own (`retired` ones are not counted) |
-| `"answered": ["<package>"]` | an answer to every architectural requirement at L3 or deeper in a listed package |
-
-With any of the three on, the port's generate command writes no file while the requirement gate
-reports an error.
 
 ### `@status`
 
@@ -99,8 +88,8 @@ reviewer's check: behaviour that lands with no status change beside it is a find
 - **Loader** (every load, before `verify`): the `@status` and `@disposition` enums, required attrs,
   child rules, `ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS`, `ERR_REQUIREMENT_SUPERSEDED_BY_NOT_RETIRED`.
   A load failure makes every other diagnostic in the run untrustworthy; fix it first.
-- **`verify` gate**: everything else, including the level range, nesting, the link floor, the three
-  shape settings, reference resolution, both implementer checks, disposition checks and object coverage.
+- **`verify` gate**: everything else, including the level range, nesting, the link floor, the L4/L5
+  grain, reference resolution, both implementer checks, disposition checks and object coverage.
   Severity depends on `@status` (above).
 - **Authoring lint**: the seven advisory codes below. It judges prose and names, never truth.
 
@@ -111,11 +100,8 @@ reviewer's check: behaviour that lands with no status change beside it is a find
 | `ERR_REQUIREMENT_BAD_LEVEL` | verify | `@level` is not an integer 1-5, or a functional requirement has none | error |
 | `ERR_REQUIREMENT_LEVEL_NESTING` | verify | a levelled child's level is at or above its parent's | error |
 | `ERR_REQUIREMENT_LINK_ABOVE_FLOOR` | verify | `@implementedBy` on a levelled node at L1-L3 (checks after it are skipped for that node) | error |
-| `ERR_REQUIREMENT_NO_LEVEL` | verify | `levels` is `required` and an architectural requirement of the project's own has no level | error |
-| `ERR_REQUIREMENT_NO_LEVEL_ONE` | verify | `levels` is `required` and a requirement of the project's own at L2-L5 is nested under no other | error |
-| `ERR_REQUIREMENT_L5_WITHOUT_L4` | verify | `levels` is `required` and a functional L5 of the project's own is not directly under an L4 | error |
-| `ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE` | verify | more functional level 1 requirements of the project's own than `levelOne` | error |
-| `ERR_REQUIREMENT_UNANSWERED` | verify | an architectural requirement at L3-L5 in an `answered` package has no answer, or the ledger holds no requirement of a listed package | error |
+| `ERR_REQUIREMENT_L4_NOT_OBJECT` | verify | a functional L4 names a member | error |
+| `ERR_REQUIREMENT_L5_NOT_MEMBER` | verify | a functional L5 names an object | error |
 | `ERR_REQUIREMENT_DANGLING_REF` | verify | an `@implementedBy` ref does not resolve, on `live`/`partial`; or `@supersededBy` names no requirement in the ledger | error |
 | `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` | verify | a `live`/`partial` architectural requirement that may name the model names nothing | error |
 | `ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS` | loader | `@status: retired` with `@implementedBy` | error (load fails) |
@@ -258,24 +244,29 @@ the operation (e.g. `acme::purchasing::Purchasing.decide`). When the transition 
 is not declared yet, declare it (`references/business-rules.md`) or leave the claim `planned`
 with the ref it will have.
 
-**L4 says what the software does, L5 says how.** An L5 belongs directly under the L4 it
-explains, and a claim that stands on its own is an L4. Either may name any part of the model, so
-name what makes the claim true:
+**Write an L5 ref as a dotted `pkg::Owner.member` path** — the level and the shape of the
+ref must agree, and this is the single easiest thing to get wrong:
 
 ```yaml
-# L4: what it does
+# L4 binds the OBJECT
 level: 4
 implementedBy: ["acme::orders::Order"]
 
-# L5, nested under that L4: how it does it
+# L5 binds ONE MEMBER of it — dotted owner.member, not the object
 level: 5
 implementedBy: ["acme::orders::Order.placedAt"]
 ```
 
-Reach for L5 when the statement is a rule the L4 above it could not express: "this lifecycle is
-`resolvedAt IS NULL` and never `status`", "this id is nullable, which is why the parent is
-`partial`". Do NOT use L5 for a blanket rule that happens to touch many fields; that is an
-architectural requirement.
+Both mismatches are caught (see the code table above). **In both cases the fix is to move
+the entry to the other level, not to rewrite the ref**: the ref is usually right and the level
+is usually the mistake. The instinct that produces the error is reaching for the object a
+rule is *about*; what L5 wants is the member the rule is *carried by*. Copying an L4 block and changing only
+`level: 5` produces exactly this failure.
+
+Reach for L5 when the statement is about ONE column and its entity's own requirement could
+not express it — "this lifecycle is `resolvedAt IS NULL` and never `status`", "this id is
+nullable, which is why the parent is `partial`". Do NOT use L5 for a blanket rule that
+happens to touch many fields; that is an architectural requirement.
 
 **L1–L3 are levels of abstraction and ownership in the problem domain** — whose need is
 this, and at what altitude — and are NEVER a directory, package, deployable or module.
@@ -285,8 +276,7 @@ Technical constructs appear only at L4/L5, which is the allocation step. Test ev
 **Architectural requirements are the other kind.** `requirement.architectural` is flat by
 default: a uuid-PK rule, change attribution, tenant scoping. Use it when the requirement
 exists because every entity here looks like this, not because someone asked for something.
-Put `@level` on it only to organise non-functional requirements under a quality taxonomy, or
-because the project sets `levels` to `required`, which asks it of every requirement.
+Put `@level` on it only to organise non-functional requirements under a quality taxonomy.
 
 **Record gaps rather than rounding them off.** `partial` says *this works and here is what
 is wrong with it*, and it is the most useful status in the enum — a ledger with none is
@@ -306,42 +296,27 @@ entity; the dangling ref is allowed, and a planned entry never silences the cove
 
 ```yaml
 - requirement.functional:
-    name: SoloPlay
-    level: 1
+    name: Pacing
+    level: 3
     status: live
-    statement: "A player can run a story without a human game master"
-    counterexample: "A session that cannot go on until a person narrates the next scene"
+    statement: "Scene pacing follows story beats"
+    counterexample: "A scene that advances on a clock rather than on the story"
     children:
       - requirement.functional:
-          name: Pacing
-          level: 3
-          status: live
-          statement: "Scene pacing follows story beats"
-          counterexample: "A scene that advances on a clock rather than on the story"
-          children:
-            - requirement.functional:
-                name: BeatProgression
-                level: 4
-                status: planned            # not built yet -- refs may dangle
-                statement: "A scene advances when its beat completes"
-                counterexample: "A scene that advances with its beat unresolved"
-                trackedBy: ["acme/game#412"]
-                implementedBy: ["game::turn::BeatProgression"]   # does not exist YET
+          name: BeatProgression
+          level: 4
+          status: planned            # not built yet -- refs may dangle
+          statement: "A scene advances when its beat completes"
+          counterexample: "A scene that advances with its beat unresolved"
+          trackedBy: ["acme/game#412"]
+          implementedBy: ["game::turn::BeatProgression"]   # does not exist YET
 
 - requirement.architectural:
-    name: Maintainability
-    level: 1
+    name: UuidPrimaryKeys
     status: live
-    statement: "Every entity is built to the same conventions"
-    counterexample: "An entity that departs from a convention with no recorded reason"
-    children:
-      - requirement.architectural:
-          name: UuidPrimaryKeys
-          level: 4
-          status: live
-          statement: "Every entity has a uuid primary key"
-          counterexample: "An entity keyed by a composite string"
-          implementedBy: ["game::turn::Turn", "game::world::Location"]
+    statement: "Every entity has a uuid primary key"
+    counterexample: "An entity keyed by a composite string"
+    implementedBy: ["game::turn::Turn", "game::world::Location"]
 ```
 
 **A requirement's name and package end up in generated test names.** The `requirement-tests`

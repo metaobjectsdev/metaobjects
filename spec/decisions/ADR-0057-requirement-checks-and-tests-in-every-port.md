@@ -287,9 +287,11 @@ so no project changes until it asks.
      `ERR_REQUIREMENT_L5_WITHOUT_L4` (a functional level 5 not directly under a level 4).
    - `levelOne`: `ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE`, once, when the project's own functional
      level 1 requirements that are not `retired` outnumber it.
-   - `answered`: `ERR_REQUIREMENT_UNANSWERED`, for an architectural requirement at level 3 or
-     deeper in a listed package with no answer, and for a listed package the ledger holds no
-     requirement of.
+   - `answered`: `ERR_REQUIREMENT_UNANSWERED`, for an architectural requirement with no level, or
+     at level 3 or deeper, in a listed package with no answer, and for a listed package the ledger
+     holds no requirement of. A requirement with no level needs an answer too; only levels 1 and 2
+     are excused, because they are headings. In a listed package the answer decides, so
+     `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` is not reported there.
 
    "The project's own" is the coverage-activation rule (Amendment 1, clause 1): a shipped
    library's and a dependency's requirements are never refused for their shape and never counted.
@@ -303,8 +305,8 @@ so no project changes until it asks.
    it true are different questions, so both levels may name any part of the model.
    `ERR_REQUIREMENT_L5_WITHOUT_L4` holds the order between them instead. Links stay illegal at
    levels 1 to 3.
-5. **`meta init` switches on `levels` and `levelOne: 1`** in a new project, and nothing in an
-   existing one.
+5. **`meta init` switches on `levels` only** in a new project, and nothing in an existing one.
+   `levelOne` is not switched on, because a few level 1s are normal for an application.
 6. **The gate reads that there is an answer, never that it is true.** Clause 6 of Amendment 2 holds
    here as well.
 

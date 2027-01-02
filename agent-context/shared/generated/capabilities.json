@@ -1825,7 +1825,7 @@
       ],
       "generators": [],
       "notAGap": false,
-      "hunt": "`@implementedBy` — hunt the mapping from \"capability\" to \"the code that provides it\"\nliving only in someone's head, a wiki table, or a comment. This is the load-bearing\nattribute: it is a REFERENCE the loader resolves, so a rename or deletion that\ninvalidates the claim is caught, where prose would not be. **L4 says WHAT the software does and\nL5 HOW; either may name any part of the model, a node or a dotted `pkg::Owner.member` path** —\nreach for L5 for a rule about how it is done, the kind currently recorded only as a comment\nabove a field. `@disposition`\n(`accepted` / `deferred`) + `@trackedBy` — hunt a known-and-tolerated gap recorded as a TODO,\nor a ticket number in a comment. **ABSENT disposition means UNDECIDED**, which is the point: a\ngap nobody has ruled on reads differently from one deliberately accepted.",
+      "hunt": "`@implementedBy` — hunt the mapping from \"capability\" to \"the code that provides it\"\nliving only in someone's head, a wiki table, or a comment. This is the load-bearing\nattribute: it is a REFERENCE the loader resolves, so a rename or deletion that\ninvalidates the claim is caught, where prose would not be. **L4 binds an object; L5 binds\none MEMBER of it, as a dotted `pkg::Owner.member` path** — reach for L5 for a rule about ONE\ncolumn, the kind currently recorded only as a comment above a field. `@disposition`\n(`accepted` / `deferred`) + `@trackedBy` — hunt a known-and-tolerated gap recorded as a TODO,\nor a ticket number in a comment. **ABSENT disposition means UNDECIDED**, which is the point: a\ngap nobody has ruled on reads differently from one deliberately accepted.",
       "layers": []
     },
     {

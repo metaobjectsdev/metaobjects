@@ -185,8 +185,8 @@ class RequirementScan:
     #: ``verify.requirements.levelOne``: how many functional level 1s the project has of its
     #: own. ``None`` counts nothing.
     level_one: int | None = None
-    #: ``verify.requirements.answered``: the packages whose non-functional requirements at
-    #: level 3 or deeper each need an answer.
+    #: ``verify.requirements.answered``: the packages whose non-functional requirements with no
+    #: level, or at level 3 or deeper, each need an answer.
     answered: tuple[str, ...] = ()
     #: The requirements that are the PROJECT's (``id(req)``): not a shipped library's and not
     #: a dependency's. The level settings look at these only.
@@ -457,8 +457,8 @@ def _ledger_errors(scan: RequirementScan) -> list[Diagnostic]:
                     ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE,
                     f"{len(level_ones)} functional requirements at level {REQUIREMENT_LEVEL_SOLUTION}, and this "
                     f"project declares {scan.level_one} (verify.requirements.levelOne): {', '.join(level_ones)}. "
-                    "Keep the one that says what the application is for and move the others under it as level 2, "
-                    "or raise the number if there really are more.",
+                    "Move what belongs under another one to level 2, "
+                    "or raise the number if the application has more.",
                 )
             )
     return out
@@ -855,8 +855,7 @@ def check_requirements(root: MetaData, scan: RequirementScan | None = None) -> l
         # -- an answer to every default (verify.requirements.answered)
         if (
             architectural
-            and level is not None
-            and level >= REQUIREMENT_LEVEL_SERVICE
+            and (level is None or level >= REQUIREMENT_LEVEL_SERVICE)
             and effective_package(req) in scan.answered
         ):
             unanswered = _unanswered_message(req, scan.estate_links)
@@ -920,9 +919,16 @@ def check_requirements(root: MetaData, scan: RequirementScan | None = None) -> l
         # -- architectural universality, v1: claim-set arithmetic. Two structural
         # exemptions: `planned` (supposed to be applied to nothing), and an
         # ORGANISATIONAL node of a levelled tree (may_reference_model() is false there).
+        # And in a package `verify.requirements.answered` lists, the answer decides.
         status = req.status()
         live = status is not None and status in REQUIREMENT_STATUSES_REQUIRING_LIVE_NODES
-        if architectural and live and not req.implemented_by() and req.may_reference_model():
+        if (
+            architectural
+            and live
+            and not req.implemented_by()
+            and req.may_reference_model()
+            and effective_package(req) not in scan.answered
+        ):
             out.append(
                 Diagnostic(
                     SEVERITY_ERROR,

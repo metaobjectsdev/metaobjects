@@ -44,8 +44,8 @@ public sealed record RulesSettings(
     /// has of its own. Null (default) counts nothing.</summary>
     public long? RequirementsLevelOne { get; init; }
 
-    /// <summary><c>verify.requirements.answered</c>: the packages whose non-functional requirements at
-    /// level 3 or deeper each need an answer. Empty (default) asks nothing.</summary>
+    /// <summary><c>verify.requirements.answered</c>: the packages whose non-functional requirements with no
+    /// level, or at level 3 or deeper, each need an answer. Empty (default) asks nothing.</summary>
     public IReadOnlyList<string> RequirementsAnswered { get; init; } = [];
 
     /// <summary>Has the project switched on any of <c>levels</c>, <c>levelOne</c> or <c>answered</c>? Then

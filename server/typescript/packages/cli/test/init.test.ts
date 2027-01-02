@@ -205,7 +205,7 @@ describe("init() — happy path", () => {
     await init({ cwd });
     const config = JSON.parse(readFileSync(join(cwd, ".metaobjects", "config.json"), "utf8"));
     expect(config.migrate).toEqual({ foreignKeyIndexes: true });
-    expect(config.verify).toEqual({ handEdits: "fail", requirements: { levels: "required", levelOne: 1 } });
+    expect(config.verify).toEqual({ handEdits: "fail", requirements: { levels: "required" } });
   });
 
   test("a new project passes its own requirement settings as scaffolded", async () => {

@@ -765,11 +765,12 @@ async function writeCodegenTsconfig(opts: InitOptions, result: InitResult): Prom
 /** The `migrate` settings a new project starts with (absent in an existing one: no FK indexes). */
 export const NEW_PROJECT_MIGRATE_DEFAULTS = { foreignKeyIndexes: true } as const;
 /** The `verify` settings a new project starts with (absent in an existing one: hand edits are a
- *  notice, and nothing asks where a requirement stands). `answered` is left out: no list of
- *  default requirements ships with MetaObjects yet. */
+ *  notice, and nothing asks where a requirement stands). `levelOne` is left out: a few level 1
+ *  requirements are normal for an application. `answered` is left out: no list of default
+ *  requirements ships with MetaObjects yet. */
 export const NEW_PROJECT_VERIFY_DEFAULTS = {
   handEdits: "fail",
-  requirements: { levels: "required", levelOne: 1 },
+  requirements: { levels: "required" },
 } as const;
 
 /**

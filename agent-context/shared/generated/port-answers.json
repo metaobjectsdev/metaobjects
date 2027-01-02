@@ -2801,6 +2801,7 @@
     "requirement-check-conformance/answered-clean",
     "requirement-check-conformance/answered-live-notes",
     "requirement-check-conformance/answered-live-nothing-behind",
+    "requirement-check-conformance/answered-no-level",
     "requirement-check-conformance/answered-package-not-loaded",
     "requirement-check-conformance/answered-unanswered",
     "requirement-check-conformance/arch-estate-link-is-not-an-implementer",

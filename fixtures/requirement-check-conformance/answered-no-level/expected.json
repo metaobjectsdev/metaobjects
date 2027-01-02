@@ -1,0 +1,38 @@
+{
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_UNANSWERED",
+      "path": "Backups",
+      "message": "nobody has answered this default. Set status live with the claim that makes it true, or disposition deferred with a ticket, or, when it does not apply, disposition accepted with the reason in notes."
+    },
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_DANGLING_REF",
+      "path": "Timestamps",
+      "message": "'Ghost' does not resolve in the loaded model (status 'live' — the model moved and the requirement is stale)."
+    },
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS",
+      "path": "Audited",
+      "message": "architectural requirement is 'live' but nothing implements it. Its check is universality — a claim set of zero means the policy is declared and unapplied."
+    }
+  ],
+  "summary": {
+    "total": 7,
+    "functional": 0,
+    "architectural": 7,
+    "byStatus": {
+      "planned": 3,
+      "live": 4
+    },
+    "undecided": 2,
+    "deferredUntracked": 0,
+    "liveLinked": 0,
+    "verificationMeasured": false,
+    "untouchedStubs": 0,
+    "entitiesClaimed": 0,
+    "entitiesTotal": 0
+  }
+}

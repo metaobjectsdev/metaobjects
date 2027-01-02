@@ -183,7 +183,9 @@ rule claimed by every entity, rather than thousands of per-field entries.
 
 By default an architectural requirement is **flat** — object-independent, no level, and free
 to name the model directly. That is the original form and still the right one for a single
-platform-wide policy.
+platform-wide policy. A project with [`levels: "required"`](#refusing-a-wrong-shape-levels-levelone-answered),
+which is what `meta init` writes in a new project, needs a level on it, so there the policy goes
+in the tree.
 
 Add a `@level` and the node opts into a **tree**, which is what you want when organising
 non-functional requirements under a quality taxonomy. From that point it behaves exactly like
@@ -381,10 +383,10 @@ the project [switches them on](#refusing-a-wrong-shape-levels-levelone-answered)
 | `ERR_REQUIREMENT_NO_LEVEL` | error, *setting* | `levels` is `required` and an architectural requirement of the project's own has no level. (A functional one without a level is always `ERR_REQUIREMENT_BAD_LEVEL`.) |
 | `ERR_REQUIREMENT_NO_LEVEL_ONE` | error, *setting* | `levels` is `required` and a requirement of the project's own at L2 to L5 is nested under no other. |
 | `ERR_REQUIREMENT_L5_WITHOUT_L4` | error, *setting* | `levels` is `required` and a functional L5 of the project's own is not directly under an L4. |
-| `ERR_REQUIREMENT_UNANSWERED` | error, *setting* | An architectural requirement at L3 to L5 in a package `answered` lists has no answer. |
+| `ERR_REQUIREMENT_UNANSWERED` | error, *setting* | An architectural requirement with no level, or at L3 to L5, in a package `answered` lists has no answer. Only levels 1 and 2 are excused. |
 | `ERR_REQUIREMENT_LINK_ABOVE_FLOOR` | error | `@implementedBy` on a levelled requirement at L1 to L3. Nothing further is reported for that node: the checks below this row are skipped, and those above it have already run. |
 | `ERR_REQUIREMENT_DANGLING_REF` | error | An `@implementedBy` reference does not resolve on `live` or `partial`, or `@supersededBy` does not name a requirement in the ledger. |
-| `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` | error | A `live` or `partial` architectural requirement that may name the model (a flat policy, or one at L4 or L5) has an empty `@implementedBy`. A registry `ref`-facet link does not count here. |
+| `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` | error | A `live` or `partial` architectural requirement that may name the model (a flat policy, or one at L4 or L5) has an empty `@implementedBy`. A registry `ref`-facet link does not count here. Not reported in a package [`answered`](#refusing-a-wrong-shape-levels-levelone-answered) lists. |
 | `WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE` | warn | `@disposition` on a status other than `planned` or `partial`. |
 | `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` | warn | A `live` or `partial` functional requirement where neither it nor anything nested under it has a typed link (`@implementedBy` or any registry `ref`-facet link between a requirement and a non-requirement node). An error under [the strict switch](#requiring-implementers). |
 | `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` | warn | A `live` functional requirement at L4 or L5 whose requirement test failed, was skipped, or was absent from the `--requirement-results` JUnit XML. An error under [`--require-verified`](#verifying-against-test-results---requirement-results). |
@@ -524,7 +526,7 @@ project that wants its requirements in order before anything is built says so in
   "verify": {
     "requirements": {
       "levels": "required",
-      "levelOne": 1,
+      "levelOne": 3,
       "answered": ["acme::defaults"]
     }
   }
@@ -538,16 +540,16 @@ project that wants its requirements in order before anything is built says so in
 | `answered` | a list of packages whose architectural requirements each need an answer | nothing has to be answered |
 
 Each is off until the project sets it, and each works without the others, so a project can turn
-on the first two the day its tree is right and the third when it has answered the defaults. Any
+on `levels` the day its tree is right and `answered` when it has answered the defaults. Any
 other value stops the command and names the key. The settings, codes and messages are the same
-in every port. `meta init` writes `"levels": "required"` and `"levelOne": 1` in a new project.
+in every port. `meta init` writes only `"levels": "required"` in a new project.
 
 **`levels: "required"`** asks for a place in the tree. Every requirement has a level, every tree
 starts at level 1, and every functional level 5 sits directly under a level 4.
 
-**`levelOne`** counts the functional requirements at level 1 that are not `retired`. Most
-applications have one: what the application is for. More than declared is an error naming them
-all; fewer is not.
+**`levelOne`** counts the functional requirements at level 1 that are not `retired`. A few
+level 1s are normal for an application, and the setting is for a project that wants a limit.
+More than declared is an error naming them all; fewer is not.
 
 **Both look at the project's own requirements only.** One that comes from a shipped library or a
 dependency is never refused and never counted, whether or not the project overlays it or hangs
@@ -556,8 +558,8 @@ its own entries under it. A requirement hung under a library's or dependency's e
 package, or put it in your own tree, to have it checked.
 
 **`answered`** is for a package of default policies that every project loads and each has to
-rule on. For every architectural requirement in a listed package at level 3 or deeper, one of
-these is an answer, written in an overlay of it:
+rule on. For every architectural requirement in a listed package with no level, or at level 3 or
+deeper, one of these is an answer, written in an overlay of it:
 
 | The default | Answer |
 |---|---|
@@ -566,8 +568,10 @@ these is an answer, written in an overlay of it:
 | does not apply, or the gap stays open | `disposition: accepted`, with the reason in `notes` |
 | must never come back | `status: retired` |
 
-The package name is matched exactly; a package below it is listed on its own. Levels 1 and 2 are
-headings and need no answer. A listed package the ledger holds no requirement of is an error
+The package name is matched exactly; a package below it is listed on its own. A requirement with
+no level needs an answer too, and only levels 1 and 2 are excused, because they are headings. In a
+listed package the answer decides, so `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` is not reported
+there. A listed package the ledger holds no requirement of is an error
 too, so a wrong name or a package that stopped loading cannot pass as "all answered"; a
 dependency's package has to be in [`requirements.inherit`](metadata-dependencies.md#inheriting-a-dependencys-requirements)
 as well. The gate reads that there is an answer, never that the answer is true. If you

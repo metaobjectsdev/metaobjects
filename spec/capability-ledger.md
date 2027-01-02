@@ -92,10 +92,9 @@ not, and should be rejected in review.
 organisational tiers about organisation and puts every reference to an object, field or view
 where it can be resolved and checked.
 
-L1 is usually a single entry: for one solution in one repository it is the root and carries
-nothing else, and it earns its keep at enterprise scale where several solutions sit side by
-side. **L5 is optional** — a ledger may stop at L4. L4 says what the software does and L5 how it does
-it, so an L5 sits directly under the L4 it explains. Both may name any part of the model, an
+An application may have a few L1 entries; at enterprise scale several solutions sit side by
+side. **L5 is optional** — a ledger may stop at L4. L4 says what the software does and L5 how it
+does it, so an L5 sits directly under the L4 it explains. Both may name any part of the model, an
 object or a member of one.
 
 **Hierarchy is nesting.** A requirement contains its child requirements, so an L1 solution

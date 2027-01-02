@@ -687,8 +687,8 @@ public static class RequirementCheck
         yield return new RequirementDiagnostic(SeverityError, ERR_REQUIREMENT_TOO_MANY_LEVEL_ONE, null, Invariant(
             $"{levelOnes.Count} functional requirements at level {REQUIREMENT_LEVEL_SOLUTION}, and this project declares ") +
             Invariant($"{declared} (verify.requirements.levelOne): {string.Join(", ", levelOnes)}. ") +
-            "Keep the one that says what the application is for and move the others under it as level 2, " +
-            "or raise the number if there really are more.");
+            "Move what belongs under another one to level 2, " +
+            "or raise the number if the application has more.");
     }
 
     // -- the gate ---------------------------------------------------------------------------
@@ -771,7 +771,7 @@ public static class RequirementCheck
 
             // -- an answer to every default (verify.requirements.answered) ------------------
             if (architectural
-                && level >= REQUIREMENT_LEVEL_SERVICE
+                && (level is null || level >= REQUIREMENT_LEVEL_SERVICE)
                 && answered.Contains(EffectivePackage(req), StringComparer.Ordinal)
                 && UnansweredMessage(req, scan.EstateLinks) is { } unanswered)
             {
@@ -835,10 +835,12 @@ public static class RequirementCheck
             // exemptions, both structural: `planned` is SUPPOSED to be applied to nothing yet,
             // and an ORGANISATIONAL node of a levelled architectural tree names nothing, exactly
             // as an L1 functional node does (MayReferenceModel encodes "is this tier allowed to
-            // name the model at all").
+            // name the model at all"). And in a package `verify.requirements.answered` lists, the
+            // answer decides.
             var status = req.Status;
             var live = req.RequiresLiveNodes();
-            if (architectural && live && refs.Count == 0 && req.MayReferenceModel())
+            if (architectural && live && refs.Count == 0 && req.MayReferenceModel()
+                && !answered.Contains(EffectivePackage(req), StringComparer.Ordinal))
             {
                 output.Add(Error(ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS, reqPath,
                     $"architectural requirement is '{Show(status)}' but nothing implements it. " +
