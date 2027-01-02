@@ -129,6 +129,18 @@ def assert_response(
                 raise AssertionError(
                     f"{scenario_name} / {request_id}: expected no {present!r} in envelope, got: {body!r}"
                 )
+        if "rowsAbsent" in expect_body:
+            keys = expect_body["rowsAbsent"]
+            for i, row in enumerate(rows):
+                if not isinstance(row, dict):
+                    raise AssertionError(
+                        f"{scenario_name} / {request_id}: expected object at rows[{i}] for rowsAbsent, got: {row!r}"
+                    )
+                present = [k for k in keys if k in row]
+                if present:
+                    raise AssertionError(
+                        f"{scenario_name} / {request_id}: expected no {present!r} in rows[{i}], got: {row!r}"
+                    )
         return
 
     if "error" in expect_body:
@@ -275,16 +287,29 @@ def assert_response(
             )
 
     if "absent" in expect_body:
-        # The listed keys must not be on the object at all (not even as null): a key the
-        # client may not set never reached storage and so never comes back in the echo.
-        if not isinstance(body, dict):
+        # The listed keys must not be on the object (or any object in a list) at all (not even as
+        # null): a key the client may not set or read never comes back.
+        keys = expect_body["absent"]
+        if isinstance(body, list):
+            for i, row in enumerate(body):
+                if not isinstance(row, dict):
+                    raise AssertionError(
+                        f"{scenario_name} / {request_id}: expected object at [{i}] for absent, got: {row!r}"
+                    )
+                present = [k for k in keys if k in row]
+                if present:
+                    raise AssertionError(
+                        f"{scenario_name} / {request_id}: expected no {present!r} in row [{i}], got: {row!r}"
+                    )
+        elif isinstance(body, dict):
+            present = [k for k in keys if k in body]
+            if present:
+                raise AssertionError(
+                    f"{scenario_name} / {request_id}: expected no {present!r} in body, got: {body!r}"
+                )
+        else:
             raise AssertionError(
-                f"{scenario_name} / {request_id}: expected object for absent, got: {body!r}"
-            )
-        present = [k for k in expect_body["absent"] if k in body]
-        if present:
-            raise AssertionError(
-                f"{scenario_name} / {request_id}: expected no {present!r} in body, got: {body!r}"
+                f"{scenario_name} / {request_id}: expected object or array for absent, got: {body!r}"
             )
 
     if "unset" in expect_body:

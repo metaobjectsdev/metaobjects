@@ -98,6 +98,20 @@ internal static class ApiContractAssertions
                     throw new Xunit.Sdk.XunitException(
                         $"{scenarioName} / {request.Id}: expected no {string.Join(", ", present)} in envelope, got: {Render(body)}");
             }
+            if (want.TryGetValue("rowsAbsent", out var rowsAbsentObj) && rowsAbsentObj is List<object?> rowsAbsentKeys)
+            {
+                var keys = rowsAbsentKeys.Select(k => k?.ToString() ?? "").ToList();
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    if (rows[i] is not Dictionary<string, object?> rowMap)
+                        throw new Xunit.Sdk.XunitException(
+                            $"{scenarioName} / {request.Id}: expected object at rows[{i}] for rowsAbsent, got: {Render(rows[i])}");
+                    var present = keys.Where(rowMap.ContainsKey).ToList();
+                    if (present.Count > 0)
+                        throw new Xunit.Sdk.XunitException(
+                            $"{scenarioName} / {request.Id}: expected no {string.Join(", ", present)} in rows[{i}], got: {Render(rowMap)}");
+                }
+            }
             return;
         }
         if (want.TryGetValue("error", out var errObj) && errObj is string wantErr)
@@ -206,17 +220,36 @@ internal static class ApiContractAssertions
                         $"{scenarioName} / {request.Id}: expected row.{kvp.Key}={Render(kvp.Value)}, got {Render(actual)}");
             }
         }
-        // The listed keys must not be on the object at all (not even as null): a key the client
-        // may not set never reached storage and so never comes back in the echo.
+        // The listed keys must not be on the object (or any object in a list) at all (not even as
+        // null): a key the client may not set or read never comes back.
         if (want.TryGetValue("absent", out var absentObj) && absentObj is List<object?> absentKeys)
         {
-            if (body is not Dictionary<string, object?> absentRow)
+            var keys = absentKeys.Select(k => k?.ToString() ?? "").ToList();
+            if (body is List<object?> absentList)
+            {
+                for (int i = 0; i < absentList.Count; i++)
+                {
+                    if (absentList[i] is not Dictionary<string, object?> rowMap)
+                        throw new Xunit.Sdk.XunitException(
+                            $"{scenarioName} / {request.Id}: expected object at [{i}] for absent, got: {Render(absentList[i])}");
+                    var present = keys.Where(rowMap.ContainsKey).ToList();
+                    if (present.Count > 0)
+                        throw new Xunit.Sdk.XunitException(
+                            $"{scenarioName} / {request.Id}: expected no {string.Join(", ", present)} in row [{i}], got: {Render(rowMap)}");
+                }
+            }
+            else if (body is Dictionary<string, object?> absentRow)
+            {
+                var present = keys.Where(absentRow.ContainsKey).ToList();
+                if (present.Count > 0)
+                    throw new Xunit.Sdk.XunitException(
+                        $"{scenarioName} / {request.Id}: expected no {string.Join(", ", present)} in body, got: {Render(body)}");
+            }
+            else
+            {
                 throw new Xunit.Sdk.XunitException(
-                    $"{scenarioName} / {request.Id}: expected object for absent, got: {Render(body)}");
-            var present = absentKeys.Select(k => k?.ToString() ?? "").Where(absentRow.ContainsKey).ToList();
-            if (present.Count > 0)
-                throw new Xunit.Sdk.XunitException(
-                    $"{scenarioName} / {request.Id}: expected no {string.Join(", ", present)} in body, got: {Render(body)}");
+                    $"{scenarioName} / {request.Id}: expected object or array for absent, got: {Render(body)}");
+            }
         }
         // Each listed key is missing or null: a value the client may not set never reached storage.
         // (Missing-or-null, not strictly missing: ports differ on echoing an unset column as null.)

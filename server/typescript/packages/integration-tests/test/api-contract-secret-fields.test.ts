@@ -98,7 +98,12 @@ for (const lane of API_LANES) for (const layout of OUTPUT_LAYOUTS) describe(`api
         server = await startGeneratedTphServer(pg.connectionUri, TPH_META_PATH, layout, lane);
         await server.applySeed(TPH_SEED);
         for (const req of scenario.requests) {
-          const res = await fetch(server.baseUrl + req.path, { method: req.method });
+          const init: RequestInit = { method: req.method };
+          if (req.body !== undefined) {
+            init.body = JSON.stringify(req.body);
+            init.headers = { "content-type": "application/json" };
+          }
+          const res = await fetch(server.baseUrl + req.path, init);
           const bodyText = await res.text();
           let body: unknown = null;
           if (bodyText.length > 0) {

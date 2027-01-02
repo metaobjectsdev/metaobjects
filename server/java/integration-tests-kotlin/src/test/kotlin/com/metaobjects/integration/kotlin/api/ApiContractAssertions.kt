@@ -16,7 +16,7 @@ object ApiContractAssertions {
     private val EXPECT_BODY_KEYS = setOf(
         "absent", "empty", "envelope", "equals", "error", "field", "fieldsEqual", "fieldsNotEqual", "hasId",
         "ids", "issues", "length", "limit", "more", "names", "namesUnordered", "nextIsNull", "nextIsString",
-        "param", "row", "rowsIds", "rowsLength", "text", "total", "unset", "xml",
+        "param", "row", "rowsAbsent", "rowsIds", "rowsLength", "text", "total", "unset", "xml",
     )
 
     private fun escapeText(s: String?): String =
@@ -139,6 +139,15 @@ object ApiContractAssertions {
                 if (present.isNotEmpty())
                     throw AssertionError("$scenarioName / ${request.id}: expected envelope keys $present absent, got: $body")
             }
+            (want["rowsAbsent"] as? List<*>)?.let { keys ->
+                for ((i, item) in rows.withIndex()) {
+                    val rowMap = item as? Map<*, *>
+                        ?: throw AssertionError("$scenarioName / ${request.id}: expected object at rows[$i] for rowsAbsent, got: $item")
+                    val present = keys.filter { rowMap.containsKey(it) }
+                    if (present.isNotEmpty())
+                        throw AssertionError("$scenarioName / ${request.id}: expected no $present in rows[$i], got: $rowMap")
+                }
+            }
             return
         }
         (want["error"] as? String)?.let { wantErr ->
@@ -206,14 +215,26 @@ object ApiContractAssertions {
                     throw AssertionError("$scenarioName / ${request.id}: expected row.$k=$v, got $actual")
             }
         }
-        // The listed keys must not be on the object at all (not even as null): a key the client
-        // may not set never reached storage and so never comes back in the echo.
+        // The listed keys must not be on the object (or any object in a list) at all (not even as
+        // null): a key the client may not set or read never comes back.
         (want["absent"] as? List<*>)?.let { keys ->
-            val row = body as? Map<*, *>
-                ?: throw AssertionError("$scenarioName / ${request.id}: expected object for absent, got: $body")
-            val present = keys.filter { row.containsKey(it) }
-            if (present.isNotEmpty())
-                throw AssertionError("$scenarioName / ${request.id}: expected no $present in body, got: $body")
+            when (body) {
+                is List<*> -> {
+                    for ((i, item) in body.withIndex()) {
+                        val row = item as? Map<*, *>
+                            ?: throw AssertionError("$scenarioName / ${request.id}: expected object at [$i] for absent, got: $item")
+                        val present = keys.filter { row.containsKey(it) }
+                        if (present.isNotEmpty())
+                            throw AssertionError("$scenarioName / ${request.id}: expected no $present in row [$i], got: $row")
+                    }
+                }
+                is Map<*, *> -> {
+                    val present = keys.filter { body.containsKey(it) }
+                    if (present.isNotEmpty())
+                        throw AssertionError("$scenarioName / ${request.id}: expected no $present in body, got: $body")
+                }
+                else -> throw AssertionError("$scenarioName / ${request.id}: expected object or array for absent, got: $body")
+            }
         }
         // Each listed key is missing or null: a value the client may not set never reached storage.
         // (Missing-or-null, not strictly missing: ports differ on echoing an unset column as null.)
