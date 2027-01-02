@@ -438,7 +438,8 @@ with no generators) and an empty, loadable `metaobjects/meta.app.yaml`, and repo
 wrote. It never overwrites a file it finds; it says it kept it. `metaobjects init --with-docs`
 also adds a `docs` target running `api-docs`; without the flag no documentation generator is
 wired. Nothing writes docs until the config lists `api-docs`. It also writes `.metaobjects/config.json`
-with the `api` block (a page size, `api.unknownFields: reject`, and `api.guard: required`), `verify.handEdits: "fail"` and
+with the `api` block (a page size, `api.unknownFields: reject`, and `api.guard: required`), `verify.handEdits: "fail"`,
+[`verify.requirements.levels: "required"`](../features/requirements.md#refusing-a-wrong-shape-levels-levelone-answered) and
 `migrate.foreignKeyIndexes: true`, unless that file exists ([the `api` block](#page-size-undeclared-body-keys-and-guarded-routes-the-api-block)). It also writes the agent-context files: `.metaobjects/AGENTS.md`, the `metaobjects-*` skills and the import line in the root `AGENTS.md` and `CLAUDE.md` — an existing root file keeps its words and gains the import once; `--no-wire-root` leaves the root files alone. The "Model / metadata" link on
 each api page is emitted only when `apiDocs.modelBaseUrl` is set (the Python port writes no
 model page, so a relative link would be dead).

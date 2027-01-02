@@ -30,6 +30,7 @@ Prompt / template drift is still checked via the `metaobjects-render` `Verify` A
 
 **Start a project.** `mvn metaobjects:init` writes `.metaobjects/config.json` (a page size of 50 on
 every generated list route, `api.unknownFields: reject`, `api.guard: required`, `verify.handEdits: fail`,
+[`verify.requirements.levels: required`](../features/requirements.md#refusing-a-wrong-shape-levels-levelone-answered),
 `migrate.foreignKeyIndexes: true`) and an empty, loadable `metaobjects/meta.app.json`, and reports
 what it wrote. It never overwrites a file it finds; it says it kept it. The generator list is the
 `<generators>` of the plugin in your `pom.xml`, which the goal never edits: it prints the `<plugin>`
