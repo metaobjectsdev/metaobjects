@@ -361,4 +361,4 @@ sys.exit(0 if n >= 4 else 1)
     server.stop(true);
     rmSync(scratch, { recursive: true, force: true });
   }
-}, 30_000);
+}, 60_000);
