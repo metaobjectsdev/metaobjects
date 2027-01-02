@@ -5,4 +5,5 @@
   `$and` or `$or`, silently dropping sibling keys on the same object (`{ $or: [...], status: "open" }`).
   Both now compose every condition with `AND` across reads, `count`, `updateMany`, and `deleteMany`,
   keep single-operator output unchanged, and refuse unknown operators by name with `MetadataError`.
+  `$and: undefined` and `$or: undefined` are now refused by name instead of silently skipped.
   Generated code is unchanged.
