@@ -242,6 +242,15 @@ describe("compileFilter — $and and $or", () => {
       ],
     });
   });
+
+  test("$and: undefined and $or: undefined are refused by name, alone and beside a field", () => {
+    expect(() => compileFilter(makePost(), { $and: undefined } as never)).toThrow(MetadataError);
+    expect(() => compileFilter(makePost(), { $and: undefined } as never)).toThrow(/\$and/);
+    expect(() => compileFilter(makePost(), { $or: undefined } as never)).toThrow(MetadataError);
+    expect(() => compileFilter(makePost(), { $or: undefined } as never)).toThrow(/\$or/);
+    expect(() => compileFilter(makePost(), { title: "x", $and: undefined } as never)).toThrow(/\$and/);
+    expect(() => compileFilter(makePost(), { title: "x", $or: undefined } as never)).toThrow(/\$or/);
+  });
 });
 
 describe("compileFilter — column name resolution", () => {

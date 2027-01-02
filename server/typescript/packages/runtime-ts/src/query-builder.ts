@@ -56,8 +56,8 @@ export function hasOwnReadView(entity: MetaData): boolean {
 
 export type Filter =
   | Record<string, FilterValue>
-  | ({ $and: Filter[]; $or?: Filter[] | undefined } & Record<string, FilterValue | Filter[] | undefined>)
-  | ({ $or: Filter[]; $and?: Filter[] | undefined } & Record<string, FilterValue | Filter[] | undefined>);
+  | ({ $and: Filter[]; $or?: Filter[] } & Record<string, FilterValue | Filter[]>)
+  | ({ $or: Filter[]; $and?: Filter[] } & Record<string, FilterValue | Filter[]>);
 
 export type FilterValue =
   | string | number | boolean | null
@@ -178,7 +178,6 @@ export function compileFilter(
   const clauses: WhereClause[] = [];
   for (const [key, value] of Object.entries(filter)) {
     if (key === "$and") {
-      if (value === undefined) continue;
       if (!Array.isArray(value)) {
         throw new MetadataError(`Filter '$and' expects an array of filters`, { entity: entity.name });
       }
@@ -189,7 +188,6 @@ export function compileFilter(
       continue;
     }
     if (key === "$or") {
-      if (value === undefined) continue;
       if (!Array.isArray(value)) {
         throw new MetadataError(`Filter '$or' expects an array of filters`, { entity: entity.name });
       }

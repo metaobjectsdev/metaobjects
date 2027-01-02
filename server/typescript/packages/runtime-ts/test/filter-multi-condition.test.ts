@@ -224,5 +224,26 @@ for (const d of DRIVERS) {
       await expect(om.updateMany("Person", bad, { note: "x" })).rejects.toThrow(/\$foo/);
       await expect(om.deleteMany("Person", bad)).rejects.toThrow(/\$foo/);
     });
+
+    test("$and: undefined and $or: undefined are refused by name on findMany and deleteMany, alone and beside a field", async () => {
+      const om = await seeded();
+      const cases: Array<[string, Record<string, unknown>]> = [
+        ["$and", { $and: undefined }],
+        ["$or", { $or: undefined }],
+        ["$and", { status: "OPEN", $and: undefined }],
+        ["$or", { status: "OPEN", $or: undefined }],
+      ];
+
+      for (const [key, filter] of cases) {
+        const pattern = new RegExp(`\\${key}`);
+        await expect(om.findMany("Person", filter as never)).rejects.toThrow(MetadataError);
+        await expect(om.findMany("Person", filter as never)).rejects.toThrow(pattern);
+        await expect(om.deleteMany("Person", filter as never)).rejects.toThrow(MetadataError);
+        await expect(om.deleteMany("Person", filter as never)).rejects.toThrow(pattern);
+      }
+
+      // None of the refused deleteMany calls may delete any row.
+      expect(idsOf(await om.findMany("Person"))).toEqual([1, 2, 3, 4, 5]);
+    });
   });
 }

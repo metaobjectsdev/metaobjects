@@ -283,20 +283,22 @@ function primaryKeyField(root: MetaRoot, entityName: string): string {
 }
 
 function toRuntimeFilter(filter: Record<string, unknown>): Filter {
-  // Top-level `and: [filter, filter, ...]` lowers to the runtime's `$and` form.
-  // Compose-by-AND is the only logical combinator supported today; `or` would
-  // need both runtime-ts compileFilter AND the C# adapter to grow it first.
-  if (Array.isArray(filter.and)) {
-    return {
-      $and: (filter.and as Record<string, unknown>[]).map(toRuntimeFilter),
-    } as Filter;
-  }
-  // Otherwise: each top-level key is a field name; its value is a {op: value} object.
+  // Lower every key on the filter object: `and` / `or` combinator arrays become `$and` / `$or`,
+  // and field entries become `{ $op: value }`. Keeping all keys ensures sibling fields beside
+  // `and` / `or` are never silently dropped.
   const out: Record<string, unknown> = {};
-  for (const [field, ops] of Object.entries(filter)) {
+  for (const [key, value] of Object.entries(filter)) {
+    if (key === "and" && Array.isArray(value)) {
+      out["$and"] = (value as Record<string, unknown>[]).map(toRuntimeFilter);
+      continue;
+    }
+    if (key === "or" && Array.isArray(value)) {
+      out["$or"] = (value as Record<string, unknown>[]).map(toRuntimeFilter);
+      continue;
+    }
     const ops$: Record<string, unknown> = {};
-    for (const [op, value] of Object.entries(ops as Record<string, unknown>)) ops$["$" + op] = value;
-    out[field] = ops$;
+    for (const [op, operand] of Object.entries(value as Record<string, unknown>)) ops$["$" + op] = operand;
+    out[key] = ops$;
   }
   return out as Filter;
 }
