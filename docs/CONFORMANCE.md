@@ -26,7 +26,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 
 | Corpus | Fixtures |
 |---|---|
-| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 724 |
+| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 725 |
 | [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 27 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 |
@@ -110,7 +110,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `codegen-conformance/` | all 8 | all 8 | all 8 | all 8 | all 8 | 2 of 8 |
 | `codegen-noop/` | all 5 | 3 of 5 | 3 of 5 | 3 of 5 | 3 of 5 | 2 of 5 |
 | `codegen-skip-conformance/` | all 27 | all 27 | all 27 | all 27 | 26 of 27 | 25 of 27 |
-| `conformance/` | all 721 | all 721 | all 721 | all 721 | all 721 | 720 of 721 |
+| `conformance/` | all 722 | all 722 | all 722 | all 722 | all 722 | 721 of 722 |
 | `contract-conformance/` | all 27 | none | none | none | none | none |
 | `cube-model/` | all 47 | none | none | none | none | none |
 | `decimal-wire/` | all 4 | all 4 | all 4 | all 4 | all 4 | all 4 |
@@ -555,7 +555,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ## Fixture-to-doc mapping
 
-### `fixtures/conformance/` — metamodel loader + canonical serializer (724)
+### `fixtures/conformance/` — metamodel loader + canonical serializer (725)
 
 | Fixture prefix | Feature doc |
 |---|---|
@@ -1209,7 +1209,7 @@ shared input.
 
 ## Orphaned fixtures (tested but not yet documented)
 
-The fixtures in the nine corpora mapped above (metamodel 724 + yaml 27 + verify 45
+The fixtures in the nine corpora mapped above (metamodel 725 + yaml 27 + verify 45
 + render 48 + persistence 76 + api-contract 308 + source-resolution 30 + scope 10 +
 dependency 55) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `api-field-names-conformance`, `json-name-conformance`, `shared-table-conformance`, `rules-check-conformance`, `renamed-from-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining

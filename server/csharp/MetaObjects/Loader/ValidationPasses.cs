@@ -16,6 +16,7 @@ using MetaObjects.Core.Renames;
 using MetaObjects.Core.Requirement;
 using MetaObjects.Meta;
 using MetaObjects.Persistence.Source;
+using MetaObjects.Presentation.Screens;
 using MetaObjects.Source;
 
 namespace MetaObjects.Loader;
@@ -2701,6 +2702,14 @@ public static partial class ValidationPasses
         return node.Name != "" ? $"{head} '{node.Name}'" : head;
     }
 
+    private static string ViewUnderGroupMessage(MetaData child, MetaData group)
+    {
+        MetaData? owner = group.Parent;
+        string onObject = owner is not null && owner.Name != "" ? $" on object '{owner.Name}'" : "";
+        return $"Child {NodeLabel(child)} is not allowed under {NodeLabel(group)}{onObject} — " +
+            "declare the view under its field and name it in @views";
+    }
+
     private static void ValidateAttrSchemaNode(
         MetaData node,
         TypeRegistry registry,
@@ -2796,27 +2805,34 @@ public static partial class ValidationPasses
         // attr.* MetaData children, so OwnChildren() includes them — they are
         // filtered out (Type == TYPE_ATTR) so they stay on the ERR_UNKNOWN_ATTR path.
         // Mirrors the TS reference Check 0b in attr-schema-validate.ts + Python's
-        // Check 0b in validation_passes.py.
-        if (strict)
+        // Check 0b in validation_passes.py. A `view.*` child directly under
+        // `group.views` is always refused (both strict and default/lax loads) with
+        // fix guidance naming the view, group and object.
+        var parentDef = registry.Find(node.Type, node.SubType);
+        if (parentDef is not null)
         {
-            var parentDef = registry.Find(node.Type, node.SubType);
-            if (parentDef is not null)
+            var rules = parentDef.ChildRules;
+            foreach (var child in node.OwnChildren())
             {
-                var rules = parentDef.ChildRules;
-                foreach (var child in node.OwnChildren())
+                if (child.Type == TYPE_ATTR) continue; // attrs -> Check 0
+                bool isViewUnderViewsGroup =
+                    node.Type == TYPE_GROUP &&
+                    node.SubType == ScreensConstants.GROUP_SUBTYPE_VIEWS &&
+                    child.Type == TYPE_VIEW;
+                if (!strict && !isViewUnderViewsGroup) continue;
+                bool admitted = rules.Any(r =>
+                    ChildRuleHelper.ChildRuleMatches(r, child.Type, child.SubType, child.Name));
+                if (!admitted)
                 {
-                    if (child.Type == TYPE_ATTR) continue; // attrs -> Check 0
-                    bool admitted = rules.Any(r =>
-                        ChildRuleHelper.ChildRuleMatches(r, child.Type, child.SubType, child.Name));
-                    if (!admitted)
-                    {
-                        errors.Add(new MetaError(
-                            $"Child {NodeLabel(child)} is not allowed under {NodeLabel(node)} — " +
-                            $"no registered child rule for {typeKey} admits " +
-                            $"(type='{child.Type}', subType='{child.SubType}', name='{child.Name}')",
-                            ErrorCode.ERR_CHILD_NOT_ALLOWED,
-                            Envelope: node.Source));
-                    }
+                    string message = isViewUnderViewsGroup
+                        ? ViewUnderGroupMessage(child, node)
+                        : $"Child {NodeLabel(child)} is not allowed under {NodeLabel(node)} — " +
+                          $"no registered child rule for {typeKey} admits " +
+                          $"(type='{child.Type}', subType='{child.SubType}', name='{child.Name}')";
+                    errors.Add(new MetaError(
+                        message,
+                        ErrorCode.ERR_CHILD_NOT_ALLOWED,
+                        Envelope: node.Source));
                 }
             }
         }

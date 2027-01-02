@@ -27,7 +27,10 @@ pub const ERR_CHILD_NOT_ALLOWED: &str = "ERR_CHILD_NOT_ALLOWED";
 pub const ERR_ENUM_EXTENDS_VALUES_CONFLICT: &str = "ERR_ENUM_EXTENDS_VALUES_CONFLICT";
 
 const TYPE_FIELD: &str = "field";
+const TYPE_GROUP: &str = "group";
+const TYPE_VIEW: &str = "view";
 const TYPE_METADATA: &str = "metadata";
+const SUB_VIEWS: &str = "views";
 const SUB_ENUM: &str = "enum";
 const SUB_STRING: &str = "string";
 const ATTR_SUBTYPE_PROPERTIES: &str = "properties";
@@ -475,6 +478,21 @@ fn check_db_column_type(tree: &Tree, id: NodeId, out: &mut Findings) {
     }
 }
 
+fn view_under_group_message(tree: &Tree, child: NodeId, group: NodeId) -> String {
+    let on_object = tree
+        .node(group)
+        .parent
+        .map(|p| tree.node(p).name.as_str())
+        .filter(|n| !n.is_empty())
+        .map(|n| format!(" on object '{n}'"))
+        .unwrap_or_default();
+    format!(
+        "Child {} is not allowed under {}{on_object} — declare the view under its field and name it in @views",
+        child_label(tree, child),
+        child_label(tree, group),
+    )
+}
+
 /// Run the attribute-schema pass.
 pub fn attr_schema(ctx: &Ctx<'_>, out: &mut Findings) {
     let tree = ctx.tree;
@@ -546,31 +564,40 @@ pub fn attr_schema(ctx: &Ctx<'_>, out: &mut Findings) {
                     ),
                 ));
             }
-            // Check 0b (FR-033): structural child placement.
-            if let Some(def) = eff.def {
-                // ADR-0039: own: an inherited child was placement-checked on its declarer.
-                for &child in tree.own_children(id) {
-                    let c = tree.node(child);
-                    if !def
-                        .child_rules
-                        .iter()
-                        .any(|r| r.matches(&c.type_name, &c.sub_type, &c.name))
-                    {
-                        out.errors.push(error_at(
-                            tree,
-                            id,
-                            ERR_CHILD_NOT_ALLOWED,
-                            format!(
-                                "Child {} is not allowed under {} — no registered child rule for {} admits (type='{}', subType='{}', name='{}')",
-                                child_label(tree, child),
-                                child_label(tree, id),
-                                type_key(),
-                                c.type_name,
-                                c.sub_type,
-                                c.name
-                            ),
-                        ));
-                    }
+        }
+        // Check 0b (FR-033): structural child placement.
+        // Strict-load only, except a `view.*` child directly under `group.views`,
+        // which is always refused with fix guidance naming the view, group and object.
+        if let Some(def) = eff.def {
+            // ADR-0039: own: an inherited child was placement-checked on its declarer.
+            for &child in tree.own_children(id) {
+                let c = tree.node(child);
+                let is_view_under_views_group = node.type_name == TYPE_GROUP
+                    && node.sub_type == SUB_VIEWS
+                    && c.type_name == TYPE_VIEW;
+                if !ctx.strict && !is_view_under_views_group {
+                    continue;
+                }
+                if !def
+                    .child_rules
+                    .iter()
+                    .any(|r| r.matches(&c.type_name, &c.sub_type, &c.name))
+                {
+                    let msg = if is_view_under_views_group {
+                        view_under_group_message(tree, child, id)
+                    } else {
+                        format!(
+                            "Child {} is not allowed under {} — no registered child rule for {} admits (type='{}', subType='{}', name='{}')",
+                            child_label(tree, child),
+                            child_label(tree, id),
+                            type_key(),
+                            c.type_name,
+                            c.sub_type,
+                            c.name
+                        )
+                    };
+                    out.errors
+                        .push(error_at(tree, id, ERR_CHILD_NOT_ALLOWED, msg));
                 }
             }
         }

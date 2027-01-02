@@ -20,6 +20,7 @@ import com.metaobjects.attr.MetaAttribute;
 import com.metaobjects.field.MetaField;
 // ✅ MIGRATED: MetaKey import removed - using MetaRelationship instead
 import com.metaobjects.object.MetaObject;
+import com.metaobjects.screens.MetaGroup;
 import com.metaobjects.validator.MetaValidator;
 import com.metaobjects.view.MetaView;
 import com.metaobjects.loader.MetaDataLoader;
@@ -1333,6 +1334,23 @@ public class MetaData implements Cloneable, Serializable {
             : MetaDataRegistry.getInstance();
         if (!registry.acceptsChild(this.getType(), this.getSubType(),
                                  data.getType(), data.getSubType(), data.getName())) {
+            if (MetaGroup.TYPE_GROUP.equals(this.getType())
+                    && MetaGroup.SUBTYPE_VIEWS.equals(this.getSubType())
+                    && MetaView.TYPE_VIEW.equals(data.getType())) {
+                String viewLabel = data.getType() + "." + data.getSubType()
+                    + (data.getShortName() != null && !data.getShortName().isEmpty()
+                        ? " '" + data.getShortName() + "'" : "");
+                String groupLabel = this.getType() + "." + this.getSubType()
+                    + (this.getShortName() != null && !this.getShortName().isEmpty()
+                        ? " '" + this.getShortName() + "'" : "");
+                MetaData owner = this.getParent();
+                String onObject = (owner != null && owner.getShortName() != null && !owner.getShortName().isEmpty())
+                    ? " on object '" + owner.getShortName() + "'" : "";
+                throw new InvalidMetaDataException(data,
+                    "Child " + viewLabel + " is not allowed under " + groupLabel + onObject
+                        + " — declare the view under its field and name it in @views",
+                    ErrorCode.ERR_CHILD_NOT_ALLOWED, this.getSource());
+            }
             String supportedChildren = registry.getSupportedChildrenDescription(this.getType(), this.getSubType());
             throw new InvalidMetaDataException(data, String.format(
                 "%s.%s does not accept child '%s' of type %s.%s. %s",

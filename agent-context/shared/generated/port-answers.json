@@ -5315,6 +5315,7 @@
     "conformance/error-group-nesting-cycle",
     "conformance/error-group-unknown-attr",
     "conformance/error-group-view-ambiguous",
+    "conformance/error-group-view-child-not-allowed",
     "conformance/error-group-view-unresolved",
     "conformance/error-holds-wrong-kind",
     "conformance/error-identity-key-mismatch",

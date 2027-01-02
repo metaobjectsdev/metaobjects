@@ -1,0 +1,22 @@
+{
+  "errors": [
+    {
+      "code": "ERR_CHILD_NOT_ALLOWED",
+      "messageIncludes": [
+        "view.text",
+        "summary",
+        "list",
+        "Order",
+        "declare the view under its field and name it in @views"
+      ],
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[3]['group.views']"
+      }
+    }
+  ],
+  "warnings": []
+}
