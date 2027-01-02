@@ -84,11 +84,15 @@ function coerceTypedValues(
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(values)) {
     const kind = fieldTypes[k];
-    if (kind === "number" && typeof v === "string" && v.trim() !== "") {
+    if (kind === "number" && typeof v === "string") {
+      if (v.trim() === "") continue;
       const n = Number(v);
       out[k] = Number.isNaN(n) ? v : n;
     } else if (kind === "boolean" && typeof v === "string") {
-      out[k] = v === "true" || v === "1" ? true : v === "false" || v === "0" ? false : v;
+      const trimmed = v.trim();
+      if (trimmed === "") continue;
+      const lower = trimmed.toLowerCase();
+      out[k] = lower === "true" || lower === "1" ? true : lower === "false" || lower === "0" ? false : v;
     } else {
       out[k] = v;
     }
@@ -265,7 +269,11 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
     const defaults = Object.keys(boolDefaults).length > 0
       ? { ...boolDefaults, ...this.desc.modelDefaults }
       : this.desc.modelDefaults;
-    return mergeFormDefaults(defaults, opts.parent as Record<string, unknown> | undefined, this.mergedInitial(opts));
+    return mergeFormDefaults(
+      defaults,
+      coerceTypedValues(this.desc.fieldTypes, opts.parent as Record<string, unknown> | undefined),
+      this.mergedInitial(opts),
+    );
   }
 
   open(opts: WholeFormControllerOptions<TRow>): void {

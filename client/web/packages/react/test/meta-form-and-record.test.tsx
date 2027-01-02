@@ -371,4 +371,124 @@ describe("<MetaForm> and <MetaRecord> over /_meta", () => {
     });
     expect(requests[3]).toEqual({ method: "PATCH", body: { title: "Renamed" } });
   });
+
+  test("<MetaForm> converts text initialValues for numbers and booleans, rejects invalid text as typed, and omits cleared @dbDefault on create", async () => {
+    const model = loadMetaModel({
+      "metadata.root": {
+        package: "shop",
+        children: [
+          {
+            "object.entity": {
+              name: "Job",
+              children: [
+                { "source.rdb": { "@table": "jobs" } },
+                { "field.long": { name: "id" } },
+                { "field.string": { name: "title", "@required": true } },
+                { "field.string": { name: "code", "@required": true, "@dbDefault": "'JOB-AUTO'" } },
+                { "field.int": { name: "retries" } },
+                { "field.double": { name: "weight" } },
+                { "field.decimal": { name: "rate", "@precision": 8, "@scale": 2 } },
+                { "field.currency": { name: "budgetCents", "@currency": "USD" } },
+                { "field.boolean": { name: "urgent", "@required": true } },
+                { "field.boolean": { name: "notify" } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    const requests: { method: string; body: unknown }[] = [];
+    const fetcher: EntityFetcher = async <T,>(_path: string, init?: RequestInit): Promise<T> => {
+      const body = JSON.parse(String(init?.body));
+      requests.push({ method: init?.method ?? "POST", body });
+      return { id: requests.length, ...body } as T;
+    };
+    const screens = defineScreens({ fetcher, baseUrl: "/api" });
+
+    // Valid text start values become numbers / booleans; decimal stays string; cleared @dbDefault code is omitted.
+    const validUi = render(
+      <ScreensProvider screens={screens}>
+        <MetaForm
+          entity="Job"
+          model={model}
+          initialValues={{
+            title: "Nightly",
+            retries: "3" as unknown as number,
+            weight: "1.5" as unknown as number,
+            rate: "0.75",
+            budgetCents: "2500" as unknown as number,
+            urgent: "true" as unknown as boolean,
+            notify: "false" as unknown as boolean,
+          }}
+        />
+      </ScreensProvider>,
+    );
+    expect((validUi.getByLabelText("Urgent") as HTMLInputElement).checked).toBe(true);
+    expect((validUi.getByLabelText("Notify") as HTMLInputElement).checked).toBe(false);
+    fireEvent.change(validUi.getByLabelText("Code"), { target: { value: "TEMP" } });
+    fireEvent.change(validUi.getByLabelText("Code"), { target: { value: "" } });
+    fireEvent.click(validUi.getByRole("button", { name: "Create" }));
+    await waitFor(() => {
+      expect(requests).toHaveLength(1);
+    });
+    expect(requests[0]).toEqual({
+      method: "POST",
+      body: {
+        title: "Nightly",
+        retries: 3,
+        weight: 1.5,
+        rate: "0.75",
+        budgetCents: 2500,
+        urgent: true,
+        notify: false,
+      },
+    });
+    cleanup();
+
+    // Invalid text start values are NOT turned into 0 or false: validation rejects them as if typed.
+    const invalidUi = render(
+      <ScreensProvider screens={screens}>
+        <MetaForm
+          entity="Job"
+          model={model}
+          initialValues={{
+            title: "Broken",
+            retries: "abc" as unknown as number,
+            notify: "maybe" as unknown as boolean,
+          }}
+        />
+      </ScreensProvider>,
+    );
+    fireEvent.click(invalidUi.getByRole("button", { name: "Create" }));
+    await waitFor(() => {
+      expect(invalidUi.container.textContent).toContain("Must be an integer");
+      expect(invalidUi.container.textContent).toContain("Must be a boolean");
+    });
+    expect(requests).toHaveLength(1);
+    cleanup();
+
+    // Empty text start values for optional number/boolean are omitted, not 0 or false.
+    const emptyUi = render(
+      <ScreensProvider screens={screens}>
+        <MetaForm
+          entity="Job"
+          model={model}
+          initialValues={{
+            title: "Empty text",
+            retries: "" as unknown as number,
+            notify: "" as unknown as boolean,
+          }}
+        />
+      </ScreensProvider>,
+    );
+    fireEvent.click(emptyUi.getByRole("button", { name: "Create" }));
+    await waitFor(() => {
+      expect(requests).toHaveLength(2);
+    });
+    expect(requests[1]).toEqual({
+      method: "POST",
+      body: { title: "Empty text", urgent: false },
+    });
+  });
 });
