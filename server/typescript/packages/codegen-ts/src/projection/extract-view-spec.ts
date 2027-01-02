@@ -1362,8 +1362,9 @@ export function walkViaPath(
   // @via may be package-qualified ("pkg::Entity.rel"). Resolve package-aware and key
   // the joinTree on resolutionKey() (FQN) so a same-bare-named entity in another
   // package can't win — the passthrough @from lookups key on the same FQN (#244).
-  let currentObj = resolveEntityRef(root, rawEntity, referrerPkg);
-  if (!currentObj) return [];
+  const head = resolveEntityRef(root, rawEntity, referrerPkg);
+  if (!head) return [];
+  let currentObj = head;
   // When a view reads from `options.base` and an inherited origin's `@via` starts at an
   // ancestor of `base`, hop 0 joins against `base`'s real table, never the ancestor's.
   if (options?.base !== undefined && entityLineage(options.base).includes(currentObj)) {
@@ -1375,7 +1376,9 @@ export function walkViaPath(
     // FR-024: a hop may name a relationship OR a reference-only FK
     // (identity.reference — a to-one forward-FK edge). ADR-0039: resolving —
     // a traversed relationship/reference may inherit its target via extends.
-    const resolved = resolveHop(currentObj, relName, root);
+    // An inherited reverse hop names a reference onto the head, which the base does not match.
+    const resolved = resolveHop(currentObj, relName, root)
+      ?? (path.length === 0 ? resolveHop(head, relName, root) : undefined);
     if (!resolved) break;
     const { hop, target, cardinality, reverse } = resolved;
     if (!target) break;

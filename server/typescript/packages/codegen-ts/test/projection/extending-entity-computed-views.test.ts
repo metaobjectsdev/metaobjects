@@ -507,6 +507,70 @@ describe("refusals by name instead of a wrong or missing column", () => {
     );
   });
 
+  // #560: `Account.notes` is no relationship here; it walks Note.accountRef backwards.
+  const reverseHopModel = (extenderTable: unknown[]) => ({
+    "meta.accounts.json": {
+      "metadata.root": {
+        package: "acme::accounts",
+        children: [
+          {
+            "object.entity": {
+              name: "Account",
+              children: [
+                table("accounts"),
+                { "source.rdb": { "@kind": "view", "@role": "replica", "@view": "v_account" } },
+                pk,
+                id,
+                {
+                  "field.long": {
+                    name: "noteCount",
+                    children: [{ "origin.aggregate": { "@agg": "count", "@of": "Note.id", "@via": "Account.notes" } }],
+                  },
+                },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              name: "PremiumAccount",
+              extends: "Account",
+              children: [
+                ...extenderTable,
+                { "source.rdb": { "@kind": "view", "@role": "replica", "@view": "v_premium_account" } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              name: "Note",
+              children: [
+                table("notes"),
+                pk,
+                id,
+                { "field.long": { name: "accountId" } },
+                ref("accountRef", "accountId", "Account"),
+              ],
+            },
+          },
+        ],
+      },
+    },
+  });
+
+  test("an inherited reverse hop joins the table a shared-table extender reads", async () => {
+    const root = await load(reverseHopModel([]));
+    const views = buildProjectionViews(root, { dialect: "postgres" });
+    const premium = views.find((v) => v.name === "v_premium_account");
+    expect(premium!.sql).toContain("LEFT OUTER JOIN notes n ON n.account_id = p.id");
+  });
+
+  test("an inherited reverse hop is refused on a separate-table extender", async () => {
+    const root = await load(reverseHopModel([table("premium_accounts")]));
+    expect(() => buildProjectionViews(root, { dialect: "postgres" })).toThrow(
+      /PremiumAccount\.noteCount \(@via "acme::accounts::Account\.notes"\):.*refused/,
+    );
+  });
+
   // Step 4: all 7 origin forms × 2 @via heads (base entity vs extending entity itself)
   // on an extending entity with its own table, where Note.accountRef targets only the base.
   const formsModel = (
