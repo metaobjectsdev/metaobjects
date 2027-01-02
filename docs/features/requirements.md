@@ -184,7 +184,7 @@ rule claimed by every entity, rather than thousands of per-field entries.
 By default an architectural requirement is **flat** — object-independent, no level, and free
 to name the model directly. That is the original form and still the right one for a single
 platform-wide policy. A project with [`levels: "required"`](#refusing-a-wrong-shape-levels-levelone-answered),
-which is what `meta init` writes in a new project, needs a level on it, so there the policy goes
+which is what every port's init command writes in a new project, needs a level on it, so there the policy goes
 in the tree.
 
 Add a `@level` and the node opts into a **tree**, which is what you want when organising
@@ -542,7 +542,7 @@ project that wants its requirements in order before anything is built says so in
 Each is off until the project sets it, and each works without the others, so a project can turn
 on `levels` the day its tree is right and `answered` when it has answered the defaults. Any
 other value stops the command and names the key. The settings, codes and messages are the same
-in every port. `meta init` writes only `"levels": "required"` in a new project.
+in every port. Every port's init command writes only `"levels": "required"` in a new project.
 
 **`levels: "required"`** asks for a place in the tree. Every requirement has a level, every tree
 starts at level 1, and every functional level 5 sits directly under a level 4.

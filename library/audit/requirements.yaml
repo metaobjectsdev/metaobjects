@@ -1,8 +1,8 @@
 # library/audit/requirements.yaml — what the audit trail PROMISES.
 #
-# HIERARCHY IS NESTING: an L4 names the OBJECT it is about and the fields that carry it hang
-# off it as an L5 child. What the model cannot carry is `partial` + `accepted`, with the part
-# that carries it named in `notes`.
+# HIERARCHY IS NESTING: L4 says what the feature does and L5 how it does it; either may name
+# any part of the model (an object, a template, or a member of one). What the model cannot
+# carry is `partial` + `accepted`, with the part that carries it named in `notes`.
 metadata:
   package: metaobjects::audit
   children:

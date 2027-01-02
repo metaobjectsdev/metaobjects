@@ -1,12 +1,19 @@
 package com.metaobjects.mojo;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.metaobjects.loader.MetaDataLoader;
+import org.apache.maven.plugin.logging.SystemStreamLog;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -21,6 +28,32 @@ public class InitMojoTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
+    private static Path sharedInitConfigFixture() {
+        Path dir = Path.of("").toAbsolutePath();
+        while (dir != null) {
+            Path candidate = dir.resolve("fixtures/init-config.json");
+            if (Files.isRegularFile(candidate)) return candidate;
+            dir = dir.getParent();
+        }
+        throw new AssertionError("Could not locate fixtures/init-config.json by walking up from "
+            + Path.of("").toAbsolutePath());
+    }
+
+    private static JsonObject expectedInitConfig(String port) throws IOException {
+        JsonObject spec = JsonParser.parseString(Files.readString(sharedInitConfigFixture())).getAsJsonObject();
+        JsonObject expected = spec.getAsJsonObject("shared").deepCopy();
+        JsonObject portSpecific = spec.getAsJsonObject("portSpecific");
+        if (portSpecific != null && portSpecific.has(port)) {
+            JsonObject extra = portSpecific.getAsJsonObject(port).getAsJsonObject("extra");
+            for (Map.Entry<String, JsonElement> entry : extra.entrySet()) {
+                assertFalse("portSpecific." + port + ".extra overlaps shared key " + entry.getKey(),
+                    expected.has(entry.getKey()));
+                expected.add(entry.getKey(), entry.getValue().deepCopy());
+            }
+        }
+        return expected;
+    }
+
     @Test
     public void writesTheNeutralConfigAndAnEmptyLoadableModel() throws Exception {
         Path root = tmp.newFolder().toPath();
@@ -28,13 +61,29 @@ public class InitMojoTest {
 
         assertEquals(java.util.List.of(InitMojo.CONFIG, InitMojo.METADATA, InitMojo.GITIGNORE), result.wrote());
         assertTrue(result.kept().isEmpty());
-        String config = Files.readString(root.resolve(InitMojo.CONFIG));
-        assertTrue(config, config.contains("\"defaultLimit\": 50"));
-        assertTrue(config, config.contains("\"unknownFields\": \"reject\""));
-        assertTrue(config, config.contains("\"guard\": \"required\""));
-        assertTrue(config, config.contains("\"handEdits\": \"fail\""));
-        assertTrue(config, config.contains("\"foreignKeyIndexes\": true"));
+        JsonObject actual = JsonParser.parseString(Files.readString(root.resolve(InitMojo.CONFIG))).getAsJsonObject();
+        assertEquals("Java init config must match fixtures/init-config.json", expectedInitConfig("java"), actual);
         assertEquals(InitMojo.EMPTY_METADATA, Files.readString(root.resolve(InitMojo.METADATA)));
+    }
+
+    @Test
+    public void aNewProjectPassesItsOwnVerifyGoalAsScaffolded() throws Exception {
+        Path root = tmp.newFolder().toPath();
+        InitMojo.scaffold(root);
+
+        MetaDataVerifyMojo mojo = new MetaDataVerifyMojo();
+        LoaderParam loaderParam = LoaderParam.builder("init-verify-test")
+            .withClassname("com.metaobjects.loader.MetaDataLoader")
+            .withSourceDir(root.resolve("metaobjects").toString())
+            .withSource("meta.app.json")
+            .build();
+        mojo.setLoader(loaderParam);
+        mojo.setGenerators(Collections.emptyList());
+        mojo.setGlobals(Collections.emptyMap());
+        mojo.setMode("templates");
+        mojo.setTemplateRoot(tmp.newFolder().toString());
+        mojo.setLog(new SystemStreamLog());
+        mojo.execute();
     }
 
     @Test
