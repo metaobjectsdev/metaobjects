@@ -72,12 +72,21 @@ def test_api_prefix_with_a_quote_or_backslash_is_refused(tmp_path: Path, capsys)
     assert "apiPrefix" in capsys.readouterr().err
 
 
+def _expected_init_config(port: str) -> dict:
+    fixture_path = Path(__file__).resolve().parents[4] / "fixtures" / "init-config.json"
+    spec = json.loads(fixture_path.read_text(encoding="utf-8"))
+    expected = dict(spec["shared"])
+    extra = spec.get("portSpecific", {}).get(port, {}).get("extra", {})
+    assert not (set(expected) & set(extra)), f"portSpecific.{port}.extra overlaps shared keys"
+    expected.update(extra)
+    return expected
+
+
 def test_init_writes_the_new_project_api_block_that_typescript_meta_init_writes(
     tmp_path: Path, capsys
 ) -> None:
-    # Oracle: TypeScript `meta init` writes `migrate: {foreignKeyIndexes: true}`,
-    # `verify: {handEdits: "fail"}` and `api: {pagination: {defaultLimit: 50, maxLimit: 1000},
-    # unknownFields: "reject", guard: "required"}` into .metaobjects/config.json for a new project.
+    # Oracle: fixtures/init-config.json holds the shared .metaobjects/config.json settings
+    # every port's init writes for a new project.
     assert main(["init", "--root", str(tmp_path)]) == 0
     assert "wrote .metaobjects/config.json" in capsys.readouterr().out
     neutral = read_neutral_config(tmp_path)
@@ -86,10 +95,9 @@ def test_init_writes_the_new_project_api_block_that_typescript_meta_init_writes(
     assert neutral.api.guard == "required"
     assert neutral.api.guarded
     raw = json.loads((tmp_path / ".metaobjects" / "config.json").read_text())
-    assert raw["api"]["unknownFields"] == "reject"
-    assert raw["api"]["guard"] == "required"
-    assert raw["migrate"] == {"foreignKeyIndexes": True}
-    assert raw["verify"] == {"handEdits": "fail"}
+    assert raw == _expected_init_config("python")
+    # The scaffolded project passes its own verify command with these settings.
+    assert main(["verify", "--config", str(tmp_path / "metaobjects.config.yaml")]) == 0
     # Under api.guard: required, routes requires service in the same run; without it gen refuses.
     (tmp_path / "metaobjects" / "meta.app.yaml").write_text(
         "metadata:\n  package: app\n  children:\n"

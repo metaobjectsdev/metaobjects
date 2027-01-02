@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using MetaObjects.Cli;
 using MetaObjects.Codegen;
 using MetaObjects.Config;
@@ -55,31 +56,72 @@ public sealed class PackageLayoutConfigTests : IDisposable
     public void A_wrong_shaped_value_is_refused(string json) =>
         Assert.Throws<MetaModelException>(() => Read(json));
 
+    private static JsonObject ExpectedInitConfig(string port)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        string? fixturePath = null;
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, "fixtures", "init-config.json");
+            if (File.Exists(candidate))
+            {
+                fixturePath = candidate;
+                break;
+            }
+            dir = dir.Parent;
+        }
+        Assert.True(fixturePath is not null, "Could not locate fixtures/init-config.json by walking up from " + AppContext.BaseDirectory);
+        var spec = JsonNode.Parse(File.ReadAllText(fixturePath!))!.AsObject();
+        var expected = spec["shared"]!.DeepClone().AsObject();
+        var extra = spec["portSpecific"]?[port]?["extra"]?.AsObject();
+        if (extra is not null)
+        {
+            foreach (var kv in extra)
+            {
+                Assert.False(expected.ContainsKey(kv.Key), $"portSpecific.{port}.extra overlaps shared key {kv.Key}");
+                expected[kv.Key] = kv.Value?.DeepClone();
+            }
+        }
+        return expected;
+    }
+
     [Fact]
     public void Init_writes_the_opt_ins_for_a_new_project_and_leaves_an_existing_config_alone()
     {
         var fresh = Path.Combine(_root, "fresh");
         Directory.CreateDirectory(fresh);
         var lines = InitCommand.Run(fresh);
-        Assert.Contains(lines, l => l.Contains(".metaobjects/config.json"));
+        Assert.Contains(lines, l => l.Contains(".metaobjects/config.json") && l.Contains("verify.requirements.levels \"required\""));
         var cfg = NeutralConfig.Read(fresh, validateNaming: false)!;
         Assert.Equal("package", cfg.OutputLayout);
         Assert.True(cfg.PackageNamespaces.FromMetadata);
-        // The same new-project settings TypeScript `meta init` writes: FK indexes on, hand edits
-        // failing verify, a 50/1000 page size and unknownFields spelled out at "reject" (a default
-        // left implicit would hide the choice).
+        // The same new-project settings TypeScript `meta init` writes, held to the shared
+        // fixtures/init-config.json expectation.
         Assert.True(cfg.MigrateForeignKeyIndexes);
         Assert.Equal(new ApiPagination(50, 1000), cfg.Api.Pagination);
         Assert.Equal(ApiGuardMode.Required, cfg.Api.Guard);
-        using (var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(fresh, ".metaobjects", "config.json"))))
-        {
-            Assert.Equal("fail", doc.RootElement.GetProperty("verify").GetProperty("handEdits").GetString());
-            Assert.Equal("reject", doc.RootElement.GetProperty("api").GetProperty("unknownFields").GetString());
-            Assert.Equal("required", doc.RootElement.GetProperty("api").GetProperty("guard").GetString());
-        }
+        var actual = JsonNode.Parse(File.ReadAllText(Path.Combine(fresh, ".metaobjects", "config.json")))!.AsObject();
+        var expected = ExpectedInitConfig("csharp");
+        Assert.True(
+            JsonNode.DeepEquals(expected, actual),
+            $"C# init config differs from fixtures/init-config.json.\nExpected:\n{expected.ToJsonString()}\nActual:\n{actual.ToJsonString()}");
 
         File.WriteAllText(Path.Combine(fresh, ".metaobjects", "config.json"), "{ \"schema_version\": 1 }");
         InitCommand.Run(fresh);
         Assert.Equal("{ \"schema_version\": 1 }", File.ReadAllText(Path.Combine(fresh, ".metaobjects", "config.json")));
+    }
+
+    [Fact]
+    public void A_new_project_passes_its_own_verify_command_as_scaffolded()
+    {
+        var fresh = Path.Combine(_root, "fresh-verify");
+        Directory.CreateDirectory(fresh);
+        InitCommand.Run(fresh);
+        var templates = Path.Combine(fresh, "templates");
+        Directory.CreateDirectory(templates);
+
+        var (exitCode, stdout, stderr) = CliProcess.Run(fresh, "verify", "--templates", "--prompts", templates);
+
+        Assert.True(exitCode == 0, $"exit={exitCode}\nstdout={stdout}\nstderr={stderr}");
     }
 }

@@ -226,6 +226,32 @@ fn usage_errors_exit_2_and_help_exits_0() {
     assert_eq!(text(&v.stdout), concat!(env!("CARGO_PKG_VERSION"), "\n"));
 }
 
+fn expected_init_config(port: &str) -> serde_json::Value {
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/init-config.json");
+    let spec: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&fixture).expect("read fixtures/init-config.json"))
+            .expect("parse fixtures/init-config.json");
+    let mut expected = spec["shared"]
+        .as_object()
+        .expect("fixtures/init-config.json must have object `shared`")
+        .clone();
+    if let Some(extra) = spec
+        .get("portSpecific")
+        .and_then(|p| p.get(port))
+        .and_then(|p| p.get("extra"))
+        .and_then(|e| e.as_object())
+    {
+        for (k, v) in extra {
+            assert!(
+                !expected.contains_key(k),
+                "portSpecific.{port}.extra overlaps shared key {k}"
+            );
+            expected.insert(k.clone(), v.clone());
+        }
+    }
+    serde_json::Value::Object(expected)
+}
+
 #[test]
 fn init_scaffolds_a_project_that_loads_and_never_overwrites() {
     let p = Project::empty("init");
@@ -242,9 +268,7 @@ fn init_scaffolds_a_project_that_loads_and_never_overwrites() {
     assert!(out.contains("next: "), "{out}");
     let config: serde_json::Value =
         serde_json::from_str(&p.read(".metaobjects/config.json")).unwrap();
-    assert_eq!(config["schema_version"], 1);
-    assert_eq!(config["api"]["guard"], "required");
-    assert_eq!(config["api"]["pagination"]["maxLimit"], 1000);
+    assert_eq!(config, expected_init_config("rust"));
 
     // The scaffold is a project the tool itself accepts, and an empty model is in sync.
     ok(&p.run(&["meta", "gen"]));
