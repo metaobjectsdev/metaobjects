@@ -16,7 +16,7 @@ afterAll(() => rmSync(ROOT, { recursive: true, force: true }));
 const LOGIN = { id: "made-up-id", secret: "made-up-login-secret" };
 const PASS = "made-up.pass-token";
 
-type Mode = "ok" | "refuse-login" | "refuse-read" | "broken" | "not-json" | "slow" | "hidden" | "no-place";
+type Mode = "ok" | "refuse-login" | "refuse-read" | "broken" | "not-json" | "slow" | "hidden" | "no-place" | "no-project" | "short-missing";
 
 /** What the made-up Infisical server was asked for, and how it behaves. */
 const server = { mode: "ok" as Mode, keys: {} as Record<string, string>, asked: [] as string[], places: [] as string[], logins: 0 };
@@ -42,8 +42,9 @@ beforeAll(() => {
       if (server.mode === "broken") return new Response("upstream down", { status: 502 });
       if (server.mode === "not-json") return new Response("<html>hello</html>");
       if (server.mode === "no-place") return Response.json({ message: "Folder with path '/' in environment with slug 'x' not found" }, { status: 404 });
+      if (server.mode === "no-project") return Response.json({ message: "Project with ID 'shop' not found" }, { status: 404 });
       const value = server.keys[key];
-      if (value === undefined) return Response.json({ message: `Secret with name '${key}' not found` }, { status: 404 });
+      if (value === undefined) return Response.json({ message: server.mode === "short-missing" ? "Secret not found." : `Secret with name '${key}' not found` }, { status: 404 });
       return Response.json({ secret: { id: "1", secretKey: key, secretValue: server.mode === "hidden" ? "<hidden-by-infisical>" : value, secretValueHidden: server.mode === "hidden", tags: [], metadata: { secretValue: "decoy" } }, imports: [{ secretValue: "decoy" }] });
     },
   });
@@ -228,6 +229,30 @@ describe("an Infisical store", () => {
     expect([...server.asked].sort()).toEqual(["STRIPE_KEY", "mail/key it's"]);
     expect(server.logins).toBe(1);
     expect(new Set(server.places)).toEqual(new Set(["shop/production"]));
+  });
+
+  test('an optional key starts when the store answers "Secret not found.", while a missing required key and a wrong project still refuse', async () => {
+    inMode("short-missing")();
+    server.keys = { STRIPE_KEY: "sk-made-up" };
+    const optionalScript = start([key("STRIPE_KEY"), key("MAIL_KEY", { required: false }), key("LEVEL", { required: false, default: "it's info" })], [infisical()]);
+    expect(await run(optionalScript, PRINT, { ...login, MAIL_KEY: "from-elsewhere" })).toEqual({ code: 0, out: "sk-made-up|unset|it's info", err: "" });
+
+    const requiredScript = start([key("STRIPE_KEY"), key("MAIL_KEY")], [infisical()]);
+    expect(await run(requiredScript, ["echo", "started"], login)).toEqual({
+      code: 1,
+      out: "",
+      err: 'start: api cannot start: setting app.mail_key (MAIL_KEY) is not in store "prod"\n',
+    });
+
+    for (const mode of ["no-project", "no-place"] as const) {
+      for (const required of [false, true]) {
+        const { store, env } = inMode(mode)();
+        const r = await run(start([key("STRIPE_KEY", { required })], [store]), ["echo", "started"], env);
+        expect(r.code).toBe(1);
+        expect(r.out).toBe("");
+        expect(r.err).toContain("no such project or environment");
+      }
+    }
   });
 
   test("keeps line ends, also the last ones", async () => {

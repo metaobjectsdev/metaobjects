@@ -2,7 +2,7 @@
 
 An app as a systemd service on a Linux host (plan row HS1): a server, or the workstation itself.
 For every target whose platform's `emitter` setting is `systemd`, the pack writes each app's unit
-files and a `deploy.sh` that builds a commit, copies it to a release directory of its own, migrates,
+files and a `deploy.sh` that builds a commit, copies it to a release directory of its own, migrates (an app with a `migrate` setting only),
 swaps a symlink, checks health and rolls back when the check fails. The resources kept on such a
 target get a directory of their own with a `provision.sh` (plan row HS3): a database in the PostgreSQL
 cluster already running on the host, a SQLite file, or a volume. TypeScript only

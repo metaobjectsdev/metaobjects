@@ -21,7 +21,7 @@ const swap = (text: string, from: string, to: string): string => {
   return text.replace(from, () => to);
 };
 let estate = swap(ESTATE, "exec python3 -u dist/web.py", "python3 dist/lit.py web && exec python3 -u dist/web.py");
-estate = swap(estate, "command: exec python3 -u dist/worker.py\n", "command: exec python3 -u dist/worker.py\n                    healthCommand: [python3, dist/lit.py, health]\n                    healthTimeoutSeconds: 15\n");
+estate = swap(estate, "command: exec python3 -u dist/worker.py\n", 'command: exec python3 -u dist/worker.py\n                    healthCommand: [python3, dist/lit.py, health, "$HOME", "100%"]\n                    healthTimeoutSeconds: 15\n');
 estate = swap(estate, "exec python3 -u dist/sweep.py", "python3 dist/lit.py sweep");
 
 const LIGHT_APP = "lighthouse::Buoy.light";
@@ -47,13 +47,24 @@ const settingsWith = (adopted: string): string => JSON.stringify({
 const LIT = `import json, os, sys
 who = sys.argv[1]
 open("/srv/buoy/env." + who, "w").write(json.dumps(dict(os.environ)))
-sys.exit(0 if who != "health" or os.environ.get("HORN") else 1)
+if who == "health":
+    assert sys.argv[2:] == ["$HOME", "100%"], sys.argv[2:]
+    assert sys.stdin.read() == ""
+    if not os.environ.get("HORN"):
+        sys.exit(1)
+    p = "/srv/buoy/health-fails"
+    if os.path.exists(p):
+        n = int(open(p).read().strip() or "0")
+        if n > 0:
+            open(p, "w").write(str(n - 1))
+            sys.exit(1)
+sys.exit(0)
 `;
 const STORE = storeOf({ BUOY_LAMP: LAMP, HORN, SOMEONE_ELSES: "not-for-buoy" }, SECRET);
 
 const { script, control, inHost, repo, git, up, down } = buoy("keys", estate, settingsWith("vault"), { "lit.py": LIT });
 const ENV = `/opt/apps/${LIGHT}/app.env`;
-const store = (mode: string): string => inHost(`echo ${mode} > /srv/store/mode && : > /srv/store/asked`);
+const store = (mode: string): string => inHost(`echo ${mode} > /srv/store/mode && : > /srv/store/asked && : > /srv/store/logins`);
 const env = (process: string): Record<string, string> => JSON.parse(inHost(`cat /srv/buoy/env.${process}`)) as Record<string, string>;
 const journal = (unit: string): string => inHost(`journalctl --no-pager -o cat -u ${unit}`);
 /** Everything the host shows of what ran, but for the two files whoever operates it wrote. */
@@ -98,6 +109,33 @@ live("an app in Python gets its own keys and no other, and so does its health co
   }
   expect([...new Set(inHost("cat /srv/store/asked").split("\n"))].sort()).toEqual(["BUOY_LAMP", "HORN"]);
   expect(ok(control("light", "status"))).toContain("health ok");
+}, 120_000);
+
+live("a health command wait loads keys once across retries, passes the keys, and leaves no transient unit behind", () => {
+  const logins = (): number => Number(inHost("wc -l < /srv/store/logins").trim());
+  const transientUnits = (): string => inHost("systemctl list-units --all --no-legend 'run-*.service' 'run-*.scope' 2>/dev/null || true").trim();
+
+  // Good case: health command fails twice, then passes on the 3rd check.
+  // 1 login for worker.service start + 1 login for the whole 3-check wait + 1 login for final status report = 3.
+  store("well");
+  inHost("echo 2 > /srv/buoy/health-fails && chmod 666 /srv/buoy/health-fails && rm -f /srv/buoy/env.health");
+  ok(control("light", "restart", "worker"));
+  expect(inHost("cat /srv/buoy/health-fails").trim()).toBe("0");
+  expect(env("health")).toMatchObject({ LAMP, HORN });
+  expect(logins()).toBe(3);
+  expect(inHost("grep -cx HORN /srv/store/asked")).toBe("3");
+  expect(transientUnits()).toBe("");
+
+  // Timeout case: health command fails for the full 15s wait; still 1 login for the whole wait, and no transient unit left behind.
+  store("well");
+  inHost("echo 99 > /srv/buoy/health-fails && chmod 666 /srv/buoy/health-fails");
+  const timedOut = control("light", "restart", "worker");
+  inHost("rm -f /srv/buoy/health-fails");
+  expect(timedOut.status).toBe(1);
+  expect(timedOut.out).toContain("was not healthy within 15 seconds (health command failed)");
+  expect(logins()).toBe(3);
+  expect(inHost("grep -cx HORN /srv/store/asked")).toBe("3");
+  expect(transientUnits()).toBe("");
 }, 120_000);
 
 live("a stop reaches the app itself, which finishes its work", () => {

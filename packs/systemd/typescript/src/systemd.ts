@@ -912,11 +912,22 @@ function healthFile(a: App): string {
 function deploySh(a: App, send: SnapshotStep | undefined, project: string): string {
   const image = "image" in a.build ? a.build : undefined;
   const owner = ownerOf(a.node.parent!);
+  const body = send === undefined ? DEPLOY_SH : sending(a, send, project);
+  const deployBody =
+    a.migrate !== undefined
+      ? body
+      : swap(
+          body,
+          'say "commit $commit is the running release: migrating and restarting it, nothing to build or copy"',
+          'say "commit $commit is the running release: restarting it, nothing to build or copy"',
+        );
   return [
     "#!/usr/bin/env bash",
     ...header(a, "deploy.sh"),
     "# Deploys a commit of this repository: bash deploy.sh [<commit, tag or branch>], HEAD by default.",
-    "# It builds, copies to a new release directory, migrates, swaps the `current` symlink, checks the new release's",
+    a.migrate !== undefined
+      ? "# It builds, copies to a new release directory, migrates, swaps the `current` symlink, checks the new release's"
+      : "# It builds, copies to a new release directory, swaps the `current` symlink, checks the new release's",
     "# health and rolls back when the check fails. README.md describes each step.",
     ...(send === undefined ? [] : [`# Last, it ${send.summary}.`]),
     `NAME=${a.name}`,
@@ -934,7 +945,7 @@ function deploySh(a: App, send: SnapshotStep | undefined, project: string): stri
     `BUILD_COMMAND=${shell("command" in a.build ? a.build.command : "")}`,
     ...(a.buildEnv.length > 0 ? [`BUILD_ENV=(${a.buildEnv.map((v) => shell(`${v.name}=${v.value}`)).join(" ")})`] : []),
     `IMAGE=${shell(image?.image ?? "")} IMAGE_TAG=${shell(image?.tag ?? "")}`,
-  ].join("\n") + `\n${applyBuildEnv(a, send === undefined ? DEPLOY_SH : sending(a, send, project))}`;
+  ].join("\n") + `\n${applyBuildEnv(a, deployBody)}`;
 }
 
 function applyBuildEnv(a: App, body: string): string {
@@ -1029,7 +1040,9 @@ function rollbackSh(a: App): string {
     "#!/usr/bin/env bash",
     ...header(a, FILE_ROLLBACK),
     "# Goes back to an earlier release that is still on the host: its units and its directory are current again, and its",
-    "# health is checked. Nothing is built, copied or migrated, and the database stays as it is.",
+    a.migrate !== undefined
+      ? "# health is checked. Nothing is built, copied or migrated, and the database stays as it is."
+      : "# health is checked. Nothing is built or copied.",
     "#",
     `#   ${ROLLBACK_USAGE}`,
     "#",
@@ -1074,14 +1087,81 @@ function hostSh(a: App): string {
     `INSTALL_ROOT=${shell(a.on.installRoot)}`,
     `RUN_AS=${a.user ?? "''"}`,
     `IS_IMAGE=${isImage ? "1" : "''"}`,
-    `NEEDS_MIGRATE_ENV=${isImage && a.migrate !== undefined ? "1" : "''"}`,
+    ...(a.migrate !== undefined ? [`NEEDS_MIGRATE_ENV=${isImage ? "1" : "''"}`] : []),
     `KEEP=${a.keep}`,
     `TOOLS=(${tools.join(" ")})`,
     `REQUIRED=(${a.supplied.map((v) => v.name).join(" ")})`,
-    "# The databases backed up before each migration, by the directories their provision.sh made beside this app's.",
-    `BACKUPS=(${a.backups.map((r) => r.name).join(" ")})`,
-    `ROLLBACK_NOTE=${shell(ROLLBACK_NOTE)}`,
-  ].join("\n") + `\n${stepsOnHost(a.steps, serviceOnHost(a, loadedOnHost(a, healthInHome(a, HOST_SH))))}`;
+    ...(a.migrate !== undefined
+      ? [
+          "# The databases backed up before each migration, by the directories their provision.sh made beside this app's.",
+          `BACKUPS=(${a.backups.map((r) => r.name).join(" ")})`,
+          `ROLLBACK_NOTE=${shell(ROLLBACK_NOTE)}`,
+        ]
+      : []),
+  ].join("\n") + `\n${stepsOnHost(a.steps, serviceOnHost(a, withoutMigrate(a, loadedOnHost(a, healthInHome(a, HOST_SH)))))}`;
+}
+
+/** host.sh's body for an app with no migrate command: omits every migration step, check and note. */
+function withoutMigrate(a: App, body: string): string {
+  if (a.migrate !== undefined) return body;
+  const checkMigrate = [
+    '  for name in "${BACKUPS[@]}"; do',
+    `    [ -f "\${dir%/*}/$name/${BACKUP_SCRIPT}" ] || stop "\${dir%/*}/$name/${BACKUP_SCRIPT} does not exist: run the provision.sh of database $name first"`,
+    "  done",
+    `  [ -z "$NEEDS_MIGRATE_ENV" ] || [ -f "$dir/${MIGRATE_ENV_FILE}" ] ||`,
+    `    stop "$dir/${MIGRATE_ENV_FILE} does not exist. On the host, make the directory (install -d $dir), then write that file as README.md says, even empty"`,
+    `  for file in "$dir/${ENV_FILE}" "$dir/${MIGRATE_ENV_FILE}"; do`,
+    '    [ -f "$file" ] || continue',
+    '    mode="$(stat -c %a "$file")"',
+    '    case "$mode" in *0) ;; *) stop "$file has mode $mode, so any account can read it: chmod 600 it" ;; esac',
+    "  done",
+  ].join("\n");
+  const checkEnvOnly = [
+    `  file="$dir/${ENV_FILE}"`,
+    '  if [ -f "$file" ]; then',
+    '    mode="$(stat -c %a "$file")"',
+    '    case "$mode" in *0) ;; *) stop "$file has mode $mode, so any account can read it: chmod 600 it" ;; esac',
+    "  fi",
+  ].join("\n");
+  const migrateBlock = [
+    `  if [ -e "$releases/$sha/${RELEASE_DIR}/units/$migration" ]; then`,
+    '    for name in "${BACKUPS[@]}"; do',
+    '      say "backing up database $name before the migration"',
+    `      bash "\${dir%/*}/$name/${BACKUP_SCRIPT}" "before-$sha" || stop "the backup of $name failed, so nothing was migrated. The running release (\${previous:-none}) was not touched."`,
+    "    done",
+    '    say "migrating. $ROLLBACK_NOTE"',
+    '    mkdir -p "$units"',
+    `    install -m 644 "$releases/$sha/${RELEASE_DIR}/units/$migration" "$units/"`,
+    "    systemctl daemon-reload",
+    '    if ! systemctl start "$NAME-migrate@$sha.service"; then',
+    '      journal --lines=20 --unit "$NAME-migrate@$sha.service" >&2 || true',
+    '      systemctl reset-failed "$NAME-migrate@$sha.service" 2>/dev/null || true',
+    '      stop "the migration failed. The running release (${previous:-none}) was not touched; the schema is as the failed migration left it."',
+    "    fi",
+    "  else",
+    '    say "no migration command is set, so none ran. $ROLLBACK_NOTE"',
+    "  fi",
+    "",
+    "",
+  ].join("\n");
+  return [
+    ...(a.load === undefined ? [["  local tool name file mode\n", "  local tool file mode\n"] as const] : []),
+    [checkMigrate, checkEnvOnly],
+    ["# started by its timer, or by the migration step", "# started by its timer"],
+    [`older_note() { printf 'If a migration changed a table so that %s cannot use it, README.md says what to do: ${ROLLBACK_SECTION}.' "$(title "$1")"; } # <release>\n\n`, ""],
+    ["# Starts a release that is still here, without building, copying or migrating anything.", "# Starts a release that is still here, without building or copying anything."],
+    [', which builds it again and runs its migration command."', ', which builds it again."'],
+    ["# Named by hand after a stop and a restored database, the current one is only started again.", "# Named by hand, the current one is only started again."],
+    ['stop "release $(title "$goal") was started again and is not healthy. $(older_note "$goal")"', 'stop "release $(title "$goal") was started again and is not healthy."'],
+    ['say "going back to $(title "$goal"). $ROLLBACK_NOTE"', 'say "going back to $(title "$goal")"'],
+    ['stop "THE ROLLBACK FAILED: release $(title "$goal") is installed and is not healthy. $(older_note "$goal")$before"', 'stop "THE ROLLBACK FAILED: release $(title "$goal") is installed and is not healthy.$before"'],
+    ['say "rolled back: release $(title "$goal") is running $(runs "$goal") $(older_note "$goal")"', 'say "rolled back: release $(title "$goal") is running $(runs "$goal")"'],
+    ['local sha="$1" staging="$2" previous goal next migration="$NAME-migrate@.service" unit name', 'local sha="$1" staging="$2" previous goal next unit name'],
+    [migrateBlock, ""],
+    ['say "release $sha failed: rolling back to $goal. $ROLLBACK_NOTE" >&2', 'say "release $sha failed: rolling back to $goal" >&2'],
+    [' The failed release is kept in $releases/$sha. $(older_note "$goal")"', ' The failed release is kept in $releases/$sha."'],
+    ['stop "THE ROLLBACK FAILED TOO: release $goal is installed and is not healthy. $(older_note "$goal")"', 'stop "THE ROLLBACK FAILED TOO: release $goal is installed and is not healthy."'],
+  ].reduce((text, [from, to]) => swap(text, from!, to!), body);
 }
 
 /** `text` with `from` replaced. */
@@ -1174,17 +1254,91 @@ function loadedOnHost(a: App, body: string): string {
     [`[ "$steady" -lt ${STEADY_SECONDS} ]`, `[ "$steady" -lt ${STEADY_LOADING_SECONDS} ]`],
   ].reduce((text, [from, to]) => swap(text, from!, to!), body);
   if ("image" in a.build || !healthChecks(a).some((h) => h.command !== undefined)) return checked;
-  // The unit's keys are not in its file, so the health command gets them as the unit did, with time to ask.
+  // The unit's keys are not in its file, so the health command gets them as the unit did. A wait loads the keys once
+  // in a transient unit and asks the health command through it, keeping each check to 5 seconds.
+  const envHome = a.fixed.some((v) => "path" in v && v.path.startsWith("%h")) ? 'line="${line/=%h/=$HOME}"; ' : "";
+  const singleSet =
+    handed.length === 0
+      ? `set -- /bin/sh "$dir/current/${RELEASE_DIR}/${FILE_LOAD_KEYS}" timeout -k 1 5 "$@"`
+      : `# shellcheck disable=SC2016 # the shell in the unit fills it in
+  set -- /bin/sh -c 'exec /usr/bin/env ${handed.map((n) => `${n}_FILE="$CREDENTIALS_DIRECTORY/${n}"`).join(" ")} /bin/sh "$@"' sh "$dir/current/${RELEASE_DIR}/${FILE_LOAD_KEYS}" timeout -k 1 5 "$@"`;
+  const loopScript = `'printf "ready\\n"; while IFS= read -r _; do timeout -k 1 5 "$@" </dev/null >/dev/null 2>&1; printf "%d\\n" "$?"; done'`;
+  const waitSet =
+    handed.length === 0
+      ? `# shellcheck disable=SC2016 # the inner shell runs the loop with the loaded keys in its environment
+  set -- /bin/sh "$dir/current/${RELEASE_DIR}/${FILE_LOAD_KEYS}" /bin/sh -c ${loopScript} sh "$@"`
+      : `# shellcheck disable=SC2016 # the shells in the unit fill these in
+  set -- /bin/sh -c 'exec /usr/bin/env ${handed.map((n) => `${n}_FILE="$CREDENTIALS_DIRECTORY/${n}"`).join(" ")} /bin/sh "$@"' sh "$dir/current/${RELEASE_DIR}/${FILE_LOAD_KEYS}" /bin/sh -c ${loopScript} sh "$@"`;
+  const waitHealth = [
+    "# Waits until a service passes its health command: loads the keys once in a transient unit and asks the",
+    "# command through it until it passes or the deadline runs out. Each check still has 5 seconds.",
+    "wait_health_cmd() { # <unit> <seconds> <shell-quoted command and arguments>",
+    '  local unit="$1" seconds="$2" deadline=$((SECONDS + $2)) line properties=() pid="" status="" ready="" left in_fd="" out_fd="" health_pid=""',
+    '  eval "set -- $3"',
+    "  while IFS= read -r line; do",
+    '    case "$line" in',
+    `      Environment=*) ${envHome}properties+=("--property=\${line//%%/%}") ;;`,
+    `      ${HEALTH_LINES} | LoadCredential=*) properties+=("--property=\${line//%h/$HOME}") ;;`,
+    "    esac",
+    '  done < "$units/$unit"',
+    `  ${waitSet}`,
+    "  while :; do",
+    '    pid="$(systemctl show --property=MainPID --value "$unit")"',
+    '    if systemctl is-active --quiet "$unit" && [ "$pid" != 0 ]; then',
+    '      if [ -z "$ready" ]; then',
+    "        left=$((deadline - SECONDS))",
+    '        [ "$left" -ge 15 ] || left=15',
+    "        coproc MO_HEALTH {",
+    '          systemd_run --quiet --wait --collect --pipe --property=RuntimeMaxSec="$((left + 20))" --property=TimeoutStopSec=1 \\',
+    '            "${properties[@]}" -- "${@//\\$/\\$\\$}" 2>/dev/null',
+    "        }",
+    '        health_pid="${MO_HEALTH_PID:-}" in_fd="${MO_HEALTH[1]:-}" out_fd="${MO_HEALTH[0]:-}"',
+    '        if [ -n "$out_fd" ] && IFS= read -r -t "$left" line <&"$out_fd" && [ "$line" = ready ]; then',
+    "          ready=1",
+    "        else",
+    '          [ -z "$in_fd" ] || exec {in_fd}>&-',
+    '          [ -z "$out_fd" ] || exec {out_fd}<&-',
+    '          [ -z "$health_pid" ] || { kill "$health_pid" 2>/dev/null || true; wait "$health_pid" 2>/dev/null || true; }',
+    '          in_fd="" out_fd="" health_pid=""',
+    "        fi",
+    "      fi",
+    '      if [ -n "$ready" ]; then',
+    "        trap '' PIPE",
+    "        if printf '\\n' 2>/dev/null 1>&\"$in_fd\" && IFS= read -r -t 10 status <&\"$out_fd\"; then",
+    "          trap - PIPE",
+    '          if [ "$status" = 0 ] && [ "$(systemctl show --property=MainPID --value "$unit")" = "$pid" ]; then',
+    "            exec {in_fd}>&- {out_fd}<&-",
+    '            wait "$health_pid" 2>/dev/null || true',
+    "            return 0",
+    "          fi",
+    "        else",
+    "          trap - PIPE",
+    '          ready=""',
+    "          exec {in_fd}>&- {out_fd}<&-",
+    '          kill "$health_pid" 2>/dev/null || true',
+    '          wait "$health_pid" 2>/dev/null || true',
+    '          in_fd="" out_fd="" health_pid=""',
+    "        fi",
+    "      fi",
+    "    fi",
+    '    if [ "$SECONDS" -ge "$deadline" ]; then',
+    '      if [ -n "$in_fd" ]; then exec {in_fd}>&- {out_fd}<&-; fi',
+    '      if [ -n "$health_pid" ]; then wait "$health_pid" 2>/dev/null || true; fi',
+    '      say "$unit was not healthy within $seconds seconds (health command failed)" >&2',
+    "      return 1",
+    "    fi",
+    "    sleep 1",
+    "  done",
+    "}",
+  ].join("\n");
   return [
     [`${HEALTH_LINES})`, `${HEALTH_LINES} | LoadCredential=*)`],
-    [
-      `set -- /bin/sh -c 'exec "$@"' sh "$@"`,
-      handed.length === 0
-        ? `set -- /bin/sh "$dir/current/${RELEASE_DIR}/${FILE_LOAD_KEYS}" "$@"`
-        : `# shellcheck disable=SC2016 # the shell in the unit fills it in
-  set -- /bin/sh -c 'exec /usr/bin/env ${handed.map((n) => `${n}_FILE="$CREDENTIALS_DIRECTORY/${n}"`).join(" ")} /bin/sh "$@"' sh "$dir/current/${RELEASE_DIR}/${FILE_LOAD_KEYS}" "$@"`,
-    ],
+    [`set -- /bin/sh -c 'exec "$@"' sh "$@"`, singleSet],
     ["--property=RuntimeMaxSec=5 ", "--property=RuntimeMaxSec=20 "],
+    [
+      "wait_for() { # <unit> <seconds> <url, cmd ..., or ->\n",
+      `${waitHealth}\n\nwait_for() { # <unit> <seconds> <url, cmd ..., or ->\n  case "$3" in "cmd "*) wait_health_cmd "$1" "$2" "\${3#cmd }"; return ;; esac\n`,
+    ],
   ].reduce((text, [from, to]) => swap(text, from!, to!), checked);
 }
 
@@ -1215,9 +1369,9 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
       ? `Builds: exports the commit to an empty directory and runs \`${("command" in a.build ? a.build.command : "").replace(/\s*\n\s*/g, "; ")}\` there. Uncommitted changes are not in it.`
       : `Pulls \`${image.image}\` on the host and pins its digest. The image has to say which commit it was built from (label \`org.opencontainers.image.revision\`)${a.checks.includes(" production") ? ", and one built from uncommitted changes is refused" : ""}.`,
     `Copies ${image === undefined ? "the built directory" : "the units and the release record"} to \`${dir}/releases/<commit>\`, a new directory. Nothing is ever copied into the running one.`,
-    a.migrate === undefined
-      ? `Migrates nothing: the settings give no \`${APP_SETTING_MIGRATE}\` command for this app.`
-      : `Migrates: ${a.backups.length > 0 ? `first dumps ${a.backups.map((r) => `database \`${r.script!.database}\` (\`${installRoot}/${r.name}/${BACKUP_SCRIPT}\`)`).join(" and ")}, then ` : ""}${ordered(BEFORE).map((s) => `runs ${s}, then `).join("")}runs \`${a.migrate.replace(/\s*\n\s*/g, "; ")}\` in the new release${ordered(AFTER).map((s) => `, then runs ${s}`).join("")}. If it fails, the deployment stops and the running release is not touched.`,
+    ...(a.migrate === undefined
+      ? []
+      : [`Migrates: ${a.backups.length > 0 ? `first dumps ${a.backups.map((r) => `database \`${r.script!.database}\` (\`${installRoot}/${r.name}/${BACKUP_SCRIPT}\`)`).join(" and ")}, then ` : ""}${ordered(BEFORE).map((s) => `runs ${s}, then `).join("")}runs \`${a.migrate.replace(/\s*\n\s*/g, "; ")}\` in the new release${ordered(AFTER).map((s) => `, then runs ${s}`).join("")}. If it fails, the deployment stops and the running release is not touched.`]),
     `Points \`${dir}/current\` at the new release and ${
       service
         ? "restarts the service. The old process stops before the new one starts, so the port is closed in between"
@@ -1367,41 +1521,47 @@ function rollbackText(a: App): string[] {
     "bash rollback.sh --list",
     "```",
     "",
-    `${a.node.subType === APP_SUBTYPE_JOB ? "It" : "`deploy.sh` goes back by itself when a new release is not healthy. `rollback.sh`"} starts a release that is still on the host: nothing is built, copied or migrated.`,
+    `${a.node.subType === APP_SUBTYPE_JOB ? "It" : "`deploy.sh` goes back by itself when a new release is not healthy. `rollback.sh`"} starts a release that is still on the host: ${a.migrate !== undefined ? "nothing is built, copied or migrated." : "nothing is built or copied."}`,
     "With no name it starts the newest release that passed its health checks, does not run now and was not left by an earlier rollback. When there is none it says so and changes nothing.",
     ...(pausable(a) && a.node.subType !== APP_SUBTYPE_JOB
       ? [`A release deployed while \`control.sh pause\` holds a process was not checked, so it is not kept as good. \`control.sh resume\` does not change that: run \`bash deploy.sh\` once more after it. A release that was good before the pause stays good${"image" in a.build ? ", unless it is deployed again with another image" : ""}.`]
       : []),
-    "For one that is no longer kept, `bash deploy.sh <commit or tag>` builds it again; that runs its migration command too.",
-    "",
-    ...(a.steps.lists === undefined
+    a.migrate !== undefined
+      ? "For one that is no longer kept, `bash deploy.sh <commit or tag>` builds it again; that runs its migration command too."
+      : "For one that is no longer kept, `bash deploy.sh <commit or tag>` builds it again.",
+    ...(a.migrate === undefined
       ? []
       : [
-          "### When the database has moved on",
           "",
-          "Going back stops, and changes nothing, when the database has a change the older release does not know. It names those changes and says what can be done instead. `deploy.sh` keeps to this too when a new release is not healthy: the failed release then stays installed and the app stays down. The last line `deploy.sh` prints says so and names the command to run next.",
+          ...(a.steps.lists === undefined
+            ? []
+            : [
+                "### When the database has moved on",
+                "",
+                "Going back stops, and changes nothing, when the database has a change the older release does not know. It names those changes and says what can be done instead. `deploy.sh` keeps to this too when a new release is not healthy: the failed release then stays installed and the app stays down. The last line `deploy.sh` prints says so and names the command to run next.",
+                "",
+                `Each deployment asks the new release which changes it knows: \`${a.steps.lists.known}\`. Going back asks the database which it has: \`${a.steps.lists.applied}\`. When either cannot be told, nothing goes back either.`,
+                "",
+                "An older release may still run on the database, as when the change only added a column. If you know that it does, `bash deploy.sh <commit or tag>` deploys it again and does not ask.",
+                "",
+              ]),
+          "### When the newer release changed a table",
           "",
-          `Each deployment asks the new release which changes it knows: \`${a.steps.lists.known}\`. Going back asks the database which it has: \`${a.steps.lists.applied}\`. When either cannot be told, nothing goes back either.`,
-          "",
-          "An older release may still run on the database, as when the change only added a column. If you know that it does, `bash deploy.sh <commit or tag>` deploys it again and does not ask.",
-          "",
-        ]),
-    "### When the newer release changed a table",
-    "",
-    `**${ROLLBACK_NOTE}** Nothing here runs a migration backwards.`,
-    ...ROLLBACK_SCHEMA,
-    ...(dumps.length > 0
-      ? [
-          "",
-          `Each deployment that migrates dumps the database first. If the older release cannot use the changed table, either deploy a fixed newer release, or stop the app (\`bash control.sh stop\`), put the dump \`before-<commit>\` back as "Restore" in ${dumps.map((d) => `\`${d}/README.md\``).join(" and ")} says, and run \`bash rollback.sh <version>\`. That loses everything written since the dump.`,
-          "",
-          ROLLBACK_NEW_TABLES,
-        ]
-      : [
-          "",
-          "Back up the database before a migration that renames or drops something: nothing here does it for this app. If the older release cannot use the changed table, either deploy a fixed newer release, or stop the app (`bash control.sh stop`), put the backup back and run `bash rollback.sh <version>`. That loses everything written since the backup.",
-          "",
-          ROLLBACK_NEW_TABLES,
+          `**${ROLLBACK_NOTE}** Nothing here runs a migration backwards.`,
+          ...ROLLBACK_SCHEMA,
+          ...(dumps.length > 0
+            ? [
+                "",
+                `Each deployment that migrates dumps the database first. If the older release cannot use the changed table, either deploy a fixed newer release, or stop the app (\`bash control.sh stop\`), put the dump \`before-<commit>\` back as "Restore" in ${dumps.map((d) => `\`${d}/README.md\``).join(" and ")} says, and run \`bash rollback.sh <version>\`. That loses everything written since the dump.`,
+                "",
+                ROLLBACK_NEW_TABLES,
+              ]
+            : [
+                "",
+                "Back up the database before a migration that renames or drops something: nothing here does it for this app. If the older release cannot use the changed table, either deploy a fixed newer release, or stop the app (`bash control.sh stop`), put the backup back and run `bash rollback.sh <version>`. That loses everything written since the backup.",
+                "",
+                ROLLBACK_NEW_TABLES,
+              ]),
         ]),
   ];
 }
@@ -1442,7 +1602,7 @@ function keysReadme(a: App, load: LoadPlan): string[] {
     "",
     image
       ? `The script runs on the host, around the docker client, so the image needs nothing for it. It needs \`awk\`${load.logins.length > 0 ? " and `curl`" : ""} on the host.`
-      : `It needs \`awk\`${load.logins.length > 0 ? " and `curl`" : ""} on the host.${a.migrate !== undefined ? ` The migration loads the same keys, and they come before what \`${MIGRATE_ENV_FILE}\` sets: give a value only the migration reads a name of its own.` : ""}${healthChecks(a).some((h) => h.command !== undefined) ? " A health command loads them too, each time it runs." : ""}`,
+      : `It needs \`awk\`${load.logins.length > 0 ? " and `curl`" : ""} on the host.${a.migrate !== undefined ? ` The migration loads the same keys, and they come before what \`${MIGRATE_ENV_FILE}\` sets: give a value only the migration reads a name of its own.` : ""}${healthChecks(a).some((h) => h.command !== undefined) ? " A health command loads them too: once for a wait, and once when status checks." : ""}`,
   ];
 }
 
