@@ -31,8 +31,10 @@ public sealed class ApiContractSecretFieldsTphConformanceTest
         using var client = new HttpClient { BaseAddress = new Uri(server.BaseUrl) };
         foreach (var req in scenario.Requests)
         {
-            var response = await client.SendAsync(
-                new HttpRequestMessage(new HttpMethod(req.Method), ApiContractWire.VerbatimUri(client, req.Path)));
+            var message = new HttpRequestMessage(new HttpMethod(req.Method), ApiContractWire.VerbatimUri(client, req.Path));
+            if (req.Body is not null)
+                message.Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(req.Body), System.Text.Encoding.UTF8, "application/json");
+            var response = await client.SendAsync(message);
             string bodyText = await response.Content.ReadAsStringAsync();
             object? parsed = string.IsNullOrEmpty(bodyText) ? null : ToObject(JsonNode.Parse(bodyText));
             ApiContractAssertions.AssertResponse(scenario.Name, req, (int)response.StatusCode, parsed);

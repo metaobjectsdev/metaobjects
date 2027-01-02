@@ -1499,6 +1499,13 @@ Hono idioms rather than contract drift:
    Hono has no prefix-wrapping primitive at the verb level, and string
    concatenation produces the same URL grammar.
 
+For entities that share one table (`@discriminator`), `routesFileHono()` mounts CRUD on the
+base entity as a single resource (carrying the hierarchy's hidden, decimal and write-denied
+column options, and refusing subtype-only body keys with `400 unknown_fields`) and skips
+per-subtype routes with a warning at `meta gen` time. To serve the read-only base and
+discriminator-scoped per-subtype routes on Hono, use `serviceFile()` with
+`serviceRoutesHonoFile()`, which matches `routesFile()` and `serviceRoutesFile()` on Fastify.
+
 ## Jinja templates
 
 `@metaobjectsdev/render` renders Mustache by default and Jinja through nunjucks (ADR-0061),

@@ -1,0 +1,4 @@
+{
+  "format": "text",
+  "note": "an inner field present with null, empty string, or false hides an outer field of the same name for values, sections, and inverted sections; an absent inner field still falls through to the outer context"
+}

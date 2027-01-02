@@ -1,0 +1,4 @@
+null-inner: val=[] sec=[] inv=[no] flag=[] fsec=[] finv=[no]
+empty-inner: val=[] sec=[] inv=[no] flag=[false] fsec=[] finv=[no]
+filled-inner: val=[Inner] sec=[yes] inv=[] flag=[true] fsec=[yes] finv=[]
+absent-inner: val=[Outer] sec=[yes] inv=[] flag=[true] fsec=[yes] finv=[]

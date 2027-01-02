@@ -140,6 +140,18 @@ final class ApiContractAssertions {
                     throw new AssertionError(scenarioName + " / " + request.id()
                         + ": expected no " + present + " in envelope, got: " + body);
             }
+            if (want.get("rowsAbsent") instanceof List<?> rowsAbsentKeys) {
+                for (int i = 0; i < rows.size(); i++) {
+                    Object item = rows.get(i);
+                    if (!(item instanceof Map<?, ?> rowMap))
+                        throw new AssertionError(scenarioName + " / " + request.id()
+                            + ": expected object at rows[" + i + "] for rowsAbsent, got: " + item);
+                    List<?> present = rowsAbsentKeys.stream().filter(rowMap::containsKey).toList();
+                    if (!present.isEmpty())
+                        throw new AssertionError(scenarioName + " / " + request.id()
+                            + ": expected no " + present + " in rows[" + i + "], got: " + rowMap);
+                }
+            }
             return;
         }
         Object errObj = want.get("error");
@@ -224,16 +236,29 @@ final class ApiContractAssertions {
                         + ": expected row." + e.getKey() + "=" + e.getValue() + ", got " + actual);
             }
         }
-        // The listed keys must not be on the object at all (not even as null): a key the client
-        // may not set never reached storage and so never comes back in the echo.
+        // The listed keys must not be on the object (or any object in a list) at all (not even as
+        // null): a key the client may not set or read never comes back.
         if (want.get("absent") instanceof List<?> absentKeys) {
-            if (!(body instanceof Map<?, ?> row))
+            if (body instanceof List<?> list) {
+                for (int i = 0; i < list.size(); i++) {
+                    Object item = list.get(i);
+                    if (!(item instanceof Map<?, ?> row))
+                        throw new AssertionError(scenarioName + " / " + request.id()
+                            + ": expected object at [" + i + "] for absent, got: " + item);
+                    List<?> present = absentKeys.stream().filter(row::containsKey).toList();
+                    if (!present.isEmpty())
+                        throw new AssertionError(scenarioName + " / " + request.id()
+                            + ": expected no " + present + " in row [" + i + "], got: " + row);
+                }
+            } else if (body instanceof Map<?, ?> row) {
+                List<?> present = absentKeys.stream().filter(row::containsKey).toList();
+                if (!present.isEmpty())
+                    throw new AssertionError(scenarioName + " / " + request.id()
+                        + ": expected no " + present + " in body, got: " + body);
+            } else {
                 throw new AssertionError(scenarioName + " / " + request.id()
-                    + ": expected object for absent, got: " + body);
-            List<?> present = absentKeys.stream().filter(row::containsKey).toList();
-            if (!present.isEmpty())
-                throw new AssertionError(scenarioName + " / " + request.id()
-                    + ": expected no " + present + " in body, got: " + body);
+                    + ": expected object or array for absent, got: " + body);
+            }
         }
         // Each listed key is missing or null: a value the client may not set never reached storage.
         // (Missing-or-null, not strictly missing: ports differ on echoing an unset column as null.)

@@ -334,13 +334,11 @@ table, with what to use instead.
 | --- | --- | --- | --- | --- | --- | --- |
 | <a id="operation-permissions"></a>Declared permission points on operations instead of typed handler checks | Works | Works | Works | Works | Works | Works |
 | <a id="stock-route-guards"></a>Guarded stock CRUD mounts and owner-scoped operations | Works | Works | Works | Works | Works | Works |
-| [Credentials excluded from generated routes and secrets kept out of code](#credential-exclusion) | Works | Works | Works | Works | Works | Partly |
+| <a id="credential-exclusion"></a>Credentials excluded from generated routes and secrets kept out of code | Works | Works | Works | Works | Works | Works |
 | [Generated HTTP security test suite for guarded routes and route inventory](#security-tests) | Works | Works | Works | Works | Works | Partly |
 | [Audit history of the generated services' writes](#audit-history) | Works | Missing | Missing | Missing | Missing | Missing |
 | [Generated authorization policy over the iam library's roles](#iam-policy) | Works | Missing | Missing | Missing | Missing | Missing |
 
-- <a id="credential-exclusion"></a>**Credentials excluded from generated routes and secrets kept out of code**
-  - Partly in Rust: The case with an entity that extends another in one table is not run in Rust yet.
 - <a id="security-tests"></a>**Generated HTTP security test suite for guarded routes and route inventory**
   - Partly in Rust: An axum router cannot list its routes, so the generated tests hold no list of all routes. Check by hand that no route is missing a guard.
 - <a id="audit-history"></a>**Audit history of the generated services' writes**

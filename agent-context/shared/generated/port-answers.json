@@ -1465,6 +1465,7 @@
     "render-conformance/render-example-email",
     "render-conformance/render-example-prompt",
     "render-conformance/render-example-spreadsheet",
+    "render-conformance/render-falsy-shadows-parent",
     "render-conformance/render-falsy-values",
     "render-conformance/render-inverted-section",
     "render-conformance/render-list-length",
@@ -1626,6 +1627,7 @@
       "render-conformance/render-example-email",
       "render-conformance/render-example-prompt",
       "render-conformance/render-example-spreadsheet",
+      "render-conformance/render-falsy-shadows-parent",
       "render-conformance/render-falsy-values",
       "render-conformance/render-inverted-section",
       "render-conformance/render-list-length",
@@ -1960,10 +1962,19 @@
    "capability": "Jinja template bodies",
    "cases": [
     "jinja-render-conformance/jinja-render-conditionals",
+    "jinja-render-conformance/jinja-render-engine-global-calls",
+    "jinja-render-conformance/jinja-render-engine-global-is-a-field",
+    "jinja-render-conformance/jinja-render-error-engine-global-cycler",
+    "jinja-render-conformance/jinja-render-error-engine-global-dict",
+    "jinja-render-conformance/jinja-render-error-engine-global-joiner",
+    "jinja-render-conformance/jinja-render-error-engine-global-lipsum",
+    "jinja-render-conformance/jinja-render-error-engine-global-namespace",
+    "jinja-render-conformance/jinja-render-error-engine-global-range",
     "jinja-render-conformance/jinja-render-error-filter-not-registered-constructor",
     "jinja-render-conformance/jinja-render-error-filter-not-registered-to-string",
     "jinja-render-conformance/jinja-render-error-include-cycle",
     "jinja-render-conformance/jinja-render-error-include-unresolved",
+    "jinja-render-conformance/jinja-render-error-missing-subscript",
     "jinja-render-conformance/jinja-render-error-missing-variable",
     "jinja-render-conformance/jinja-render-error-name-not-a-field-chain",
     "jinja-render-conformance/jinja-render-error-name-not-a-field-class",
@@ -3566,18 +3577,10 @@
     "api-contract-conformance/secret-fields/scenarios/read-omits-credential",
     "api-contract-conformance/secret-fields/scenarios/write-ignores-excluded",
     "api-contract-conformance/secret-fields/tph/scenarios/read-omits-sibling-credential",
-    "api-contract-conformance/secret-fields/tph/scenarios/tph-sibling-credential"
+    "api-contract-conformance/secret-fields/tph/scenarios/tph-sibling-credential",
+    "api-contract-conformance/secret-fields/tph/scenarios/write-ignores-sibling-credential"
    ],
-   "gaps": {
-    "rust": {
-     "state": "partly",
-     "why": "The case with an entity that extends another in one table is not run in Rust yet.",
-     "without": [
-      "api-contract-conformance/secret-fields/tph/scenarios/read-omits-sibling-credential",
-      "api-contract-conformance/secret-fields/tph/scenarios/tph-sibling-credential"
-     ]
-    }
-   }
+   "gaps": {}
   },
   {
    "id": "security-tests",

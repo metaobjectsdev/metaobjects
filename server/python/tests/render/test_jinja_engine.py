@@ -283,3 +283,30 @@ def test_a_missing_key_raises_at_any_depth_and_a_null_renders_empty() -> None:
 def test_an_engine_failure_is_a_render_error() -> None:
     with pytest.raises(RenderError, match="jinja render failed"):
         _jinja("{% for i in items %}{{ i }}{% endfor %}", {"items": None})
+
+
+def test_engine_globals_cannot_be_printed_through_filters_or_aliases_but_stay_callable() -> None:
+    for name in ("range", "dict", "lipsum", "cycler", "joiner", "namespace"):
+        for expr in (
+            f"{{{{ {name} }}}}",
+            f"{{{{ {name} | safe }}}}",
+            f"{{{{ {name} | escape }}}}",
+            f"{{{{ {name} | e }}}}",
+            f"{{{{ {name} | forceescape }}}}",
+            f"{{% set g = {name} %}}{{{{ g }}}}",
+            f"{{{{ {name} | string }}}}",
+            f"{{{{ {name} | upper }}}}",
+            f"{{{{ {name} ~ '' }}}}",
+            f"{{{{ [{name}] }}}}",
+            f"{{{{ [{name}] | join }}}}",
+            f"{{{{ {name}._target }}}}",
+        ):
+            with pytest.raises(RenderError, match=r"^render verify failed: ERR_VAR_NOT_ON_PAYLOAD$"):
+                _jinja(expr, {"name": "Ada"})
+    for expr in ("{{ cycler.next }}", "{{ self }}", "{{ self | string }}", "{{ self ~ '' }}"):
+        with pytest.raises(RenderError, match=r"^render verify failed: ERR_VAR_NOT_ON_PAYLOAD$"):
+            _jinja(expr, {"name": "Ada"})
+    assert _jinja("{% block b %}x{% endblock %}{{ self.b() }}", {}) == "xx"
+    assert _jinja("{% set ns = namespace(v=1) %}{{ ns.v }}", {}) == "1"
+    assert _jinja("{{ dict(a=1).a }}", {}) == "1"
+    assert _jinja("{{ lipsum(1) | length > 0 }}", {}) == "true"
