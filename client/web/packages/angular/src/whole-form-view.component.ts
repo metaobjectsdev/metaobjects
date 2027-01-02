@@ -504,6 +504,7 @@ export class WholeFormViewComponent implements OnChanges {
     if (node.view === "timestamp" || node.fieldType === "timestamp") return "datetime-local";
     if (node.view === "email") return "email";
     if (node.view === "url") return "url";
+    if (node.fieldType === "decimal") return "text";
     if (node.view === "number" || node.fieldType === "number") return "number";
     return "text";
   }

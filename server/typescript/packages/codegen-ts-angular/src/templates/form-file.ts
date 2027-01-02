@@ -78,7 +78,7 @@ function blankFieldsOf(entries: readonly WholeFormFieldEntry[], mode: "create" |
 }
 
 const NUMERIC_SUBTYPES = new Set<string>([
-  FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_CURRENCY, "decimal",
+  FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_CURRENCY,
 ]);
 
 function fieldInputType(f: MetaField): string {
@@ -88,6 +88,7 @@ function fieldInputType(f: MetaField): string {
   if (f.subType === FIELD_SUBTYPE_TIME) return "time";
   if (f.subType === FIELD_SUBTYPE_TIMESTAMP) return "timestamp";
   if (f.subType === FIELD_SUBTYPE_ENUM) return "enum";
+  if (f.subType === "decimal") return "decimal";
   if (NUMERIC_SUBTYPES.has(f.subType)) return "number";
   if (f.subType === FIELD_SUBTYPE_OBJECT) return "object";
   return "string";
@@ -279,6 +280,7 @@ function writeWholeFormFile(
 
   const fieldTypes: Record<string, "number" | "boolean"> = {};
   for (const f of entity.fields()) {
+    if (f.resolvedIsArray()) continue;
     if (f.subType === FIELD_SUBTYPE_BOOLEAN) fieldTypes[f.name] = "boolean";
     else if (NUMERIC_SUBTYPES.has(f.subType)) fieldTypes[f.name] = "number";
   }

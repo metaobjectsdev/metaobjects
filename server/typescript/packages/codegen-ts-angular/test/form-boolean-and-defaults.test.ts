@@ -17,6 +17,7 @@ function ticketModel(grouped: boolean): string {
               { "field.string": { name: "title", "@required": true } },
               { "field.string": { name: "code", "@required": true, "@dbDefault": "'AUTO'" } },
               { "field.int": { name: "count" } },
+              { "field.decimal": { name: "amount", "@precision": 20, "@scale": 2 } },
               { "field.boolean": { name: "done", "@required": true } },
               { "field.boolean": { name: "active", "@required": true, "@default": true } },
               { "field.boolean": { name: "archived", "@default": false } },
@@ -24,8 +25,8 @@ function ticketModel(grouped: boolean): string {
               { "field.boolean": { name: "pinned" } },
               ...(grouped
                 ? [
-                    { "group.views": { name: "create", "@views": ["title", "code", "count", "done", "active", "archived", "synced", "pinned"] } },
-                    { "group.views": { name: "update", "@views": ["title", "code", "count", "done", "active", "archived", "synced", "pinned"] } },
+                    { "group.views": { name: "create", "@views": ["title", "code", "count", "amount", "done", "active", "archived", "synced", "pinned"] } },
+                    { "group.views": { name: "update", "@views": ["title", "code", "count", "amount", "done", "active", "archived", "synced", "pinned"] } },
                   ]
                 : []),
             ],
@@ -166,7 +167,7 @@ describe("Angular generated forms — optional booleans, @dbDefault, and text st
       expect(await editFix.componentInstance.submit()).toBe(true);
       expect(requests[3]).toEqual({ method: "PATCH", body: { pinned: false } });
 
-      // Text initialValues convert numbers and booleans; invalid text is not turned into 0 or false.
+      // Text initialValues convert numbers and booleans; decimal stays exact text; invalid text is not turned into 0 or false.
       ng.TestBed.resetTestingModule();
       ng.TestBed.configureTestingModule({
         imports: [TicketFormComponent],
@@ -174,13 +175,44 @@ describe("Angular generated forms — optional booleans, @dbDefault, and text st
       });
       const initFix = ng.TestBed.createComponent(TicketFormComponent);
       initFix.componentInstance.initialValues = {
-        title: "Preset", count: "12" as unknown as number, done: "true" as unknown as boolean, pinned: "false" as unknown as boolean,
+        title: "Preset",
+        count: "12" as unknown as number,
+        amount: "12345678901234567.10",
+        done: "true" as unknown as boolean,
+        pinned: "false" as unknown as boolean,
       };
       initFix.detectChanges();
+      const amountInput = (initFix.nativeElement as DomEl).querySelector('input[name="amount"]')!;
+      expect(amountInput.value).toBe("12345678901234567.10");
       expect(await initFix.componentInstance.submit()).toBe(true);
       expect(requests[4]).toEqual({
         method: "POST",
-        body: { title: "Preset", count: 12, done: true, active: true, archived: false, pinned: false },
+        body: {
+          title: "Preset",
+          count: 12,
+          amount: "12345678901234567.10",
+          done: true,
+          active: true,
+          archived: false,
+          pinned: false,
+        },
+      });
+      // Typing a high-precision decimal also stays exact text rather than rounding through Number().
+      amountInput.value = "98765432109876543.20";
+      fire(amountInput, "input");
+      initFix.detectChanges();
+      expect(await initFix.componentInstance.submit()).toBe(true);
+      expect(requests[5]).toEqual({
+        method: "POST",
+        body: {
+          title: "Preset",
+          count: 12,
+          amount: "98765432109876543.20",
+          done: true,
+          active: true,
+          archived: false,
+          pinned: false,
+        },
       });
 
       ng.TestBed.resetTestingModule();
