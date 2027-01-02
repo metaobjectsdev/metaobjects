@@ -38,6 +38,12 @@ ready() {
   local wait="${PROVISION_WAIT:-300}" err=""
   local deadline=$((SECONDS + wait))
   until err=$(echo 'SELECT 1;' | sql "$1" "$2" 2>&1); do
+    case "$err" in
+      *signup_required*)
+        echo "provision: railway ssh was refused with signup_required ($err)" >&2
+        echo "provision: if ~/.ssh/config sets IdentityAgent, ssh uses it instead of SSH_AUTH_SOCK and offers that agent's keys instead of Railway's" >&2
+        return 1 ;;
+    esac
     [ "$SECONDS" -lt "$deadline" ] || { echo "provision: $1 took no connection over railway ssh within $wait seconds${err:+: $err}" >&2; return 1; }
     sleep 5
   done

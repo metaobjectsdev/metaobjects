@@ -28,7 +28,7 @@ GRANT tolls_ledger TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;
 SELECT 'CREATE DATABASE tolls_db OWNER tolls_ledger'
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'tolls_db')\gexec
 ALTER DATABASE tolls_db OWNER TO tolls_ledger;
--- Only the roles below may connect.
+-- Only the roles below may connect to tolls_db.
 REVOKE ALL ON DATABASE tolls_db FROM PUBLIC;
 GRANT CONNECT ON DATABASE tolls_db TO tolls_gate, tolls_ledger;
 

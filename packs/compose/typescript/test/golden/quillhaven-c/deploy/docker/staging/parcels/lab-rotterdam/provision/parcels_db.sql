@@ -63,7 +63,7 @@ GRANT parcels_support TO parcels_dana;
 SELECT 'CREATE DATABASE parcels_db OWNER parcels_migrator'
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'parcels_db')\gexec
 ALTER DATABASE parcels_db OWNER TO parcels_migrator;
--- Only the roles below may connect.
+-- Only the roles below may connect to parcels_db.
 REVOKE ALL ON DATABASE parcels_db FROM PUBLIC;
 GRANT CONNECT ON DATABASE parcels_db TO parcels_api, parcels_dana, parcels_exporter, parcels_importer, parcels_migrator, parcels_support;
 

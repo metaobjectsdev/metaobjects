@@ -4,6 +4,9 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [Unreleased]
 
+- **Fixed: `deploy.sh` copies `release/` aside before running `BUILD_COMMAND`.** A build command that tidies the exported source folder (for example removing `deploy/`) no longer removes `release/` before `deploy.sh` copies it into `.release`.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
 - **New: scripts of your own around the database change.** The app's settings `beforeMigrate` and `afterMigrate` name scripts of your repository.
   `deploy.sh` runs them in that order, with the app's own variables and keys. One that fails stops the deployment, and the message says which one it was
   and whether the database has been changed. See [scripts around the database change](README.md#scripts-around-the-database-change).

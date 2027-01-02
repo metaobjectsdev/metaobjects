@@ -39,11 +39,6 @@ if [ "$#" -gt 1 ]; then
         confirm_deletions="${1#*=}"
         [ -n "$confirm_deletions" ] || { echo "deploy: --confirm-deletions needs the fingerprint shown for the deletions" >&2; exit 2; }
         ;;
-      --confirm-deletions)
-        shift
-        [ "$#" -gt 0 ] && [ -n "$1" ] || { echo "deploy: --confirm-deletions needs the fingerprint shown for the deletions" >&2; exit 2; }
-        confirm_deletions="$1"
-        ;;
       *) echo 'usage: bash deploy/railway/signals/deploy.sh <environment> [--first] [--yes] [--confirm-deletions=<hash>] [--redeploy]' >&2; exit 2 ;;
     esac
     shift

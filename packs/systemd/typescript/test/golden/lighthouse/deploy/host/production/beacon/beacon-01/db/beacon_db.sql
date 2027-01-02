@@ -28,7 +28,7 @@ GRANT beacon_migrator TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;
 SELECT 'CREATE DATABASE beacon_db OWNER beacon_migrator'
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'beacon_db')\gexec
 ALTER DATABASE beacon_db OWNER TO beacon_migrator;
--- Only the roles below may connect.
+-- Only the roles below may connect to beacon_db.
 REVOKE ALL ON DATABASE beacon_db FROM PUBLIC;
 GRANT CONNECT ON DATABASE beacon_db TO beacon_api, beacon_migrator;
 

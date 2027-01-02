@@ -34,7 +34,7 @@ GRANT signals_yard TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;
 SELECT 'CREATE DATABASE signals_db OWNER signals_yard'
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'signals_db')\gexec
 ALTER DATABASE signals_db OWNER TO signals_yard;
--- Only the roles below may connect.
+-- Only the roles below may connect to signals_db.
 REVOKE ALL ON DATABASE signals_db FROM PUBLIC;
 GRANT CONNECT ON DATABASE signals_db TO signals_console, signals_reports, signals_yard;
 

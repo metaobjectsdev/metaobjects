@@ -34,7 +34,7 @@ GRANT tides_migrator TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;
 SELECT 'CREATE DATABASE tides_db OWNER tides_migrator'
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'tides_db')\gexec
 ALTER DATABASE tides_db OWNER TO tides_migrator;
--- Only the roles below may connect.
+-- Only the roles below may connect to tides_db.
 REVOKE ALL ON DATABASE tides_db FROM PUBLIC;
 GRANT CONNECT ON DATABASE tides_db TO tides_migrator, tides_sweeper, tides_web;
 

@@ -193,4 +193,16 @@ describe("provisioning SQL: identifiers", () => {
     expect(sql).toContain('CREATE SCHEMA IF NOT EXISTS "user" AUTHORIZATION parcels_migrator;');
     expect(sql).toContain('CREATE SCHEMA IF NOT EXISTS "Archive" AUTHORIZATION parcels_migrator;');
   });
+
+  test("the connect-restriction comment names the database it applies to", async () => {
+    for (const s of provisioningSql(root!)) {
+      expect(s.sql).toContain(`-- Only the roles below may connect to ${s.database}.\nREVOKE ALL ON DATABASE ${s.database} FROM PUBLIC;`);
+    }
+    const { root: ungranted, errors } = await loadEstate(
+      parcels((y) => y.replace("          - resource.rdb:\n              name: db\n", "          - resource.rdb:\n              name: scratch\n          - resource.rdb:\n              name: db\n")),
+    );
+    expect(errors).toEqual([]);
+    const scratchSql = provisioningSql(ungranted!).find((s) => s.database === "parcels_scratch")!.sql;
+    expect(scratchSql).toContain("-- No grant.rdb names parcels_scratch: only the administrator may connect to parcels_scratch.\nREVOKE ALL ON DATABASE parcels_scratch FROM PUBLIC;");
+  });
 });

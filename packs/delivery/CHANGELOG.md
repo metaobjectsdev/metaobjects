@@ -2,6 +2,11 @@
 
 This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
+## [Unreleased]
+
+- **Fixed: provisioning SQL connect-restriction comment names the database** (`-- Only the roles below may connect to <db>.` / `-- No grant.rdb names <db>: only the administrator may connect to <db>.`) so it is explicit that `REVOKE ALL ON DATABASE` applies only to that database.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
 ## [0.2.0]
 
 - **The pack is `stable`** ([Stability labels](../../docs/features/stability-labels.md)). The words and the generated Compose and systemd output were proven on real applications.
