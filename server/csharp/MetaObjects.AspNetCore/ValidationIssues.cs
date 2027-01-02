@@ -31,6 +31,7 @@ public sealed class ValidationIssues
 {
     private readonly List<Dictionary<string, object?>> _issues = [];
     private readonly HashSet<string> _seen = [];
+    private readonly HashSet<string> _missingRequired = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>How many distinct issues have been recorded.</summary>
     public int Count => _issues.Count;
@@ -62,7 +63,11 @@ public sealed class ValidationIssues
     }
 
     /// <summary>A @required key that is absent or null.</summary>
-    public void AddRequired(string wireName) => Add("invalid_type", $"{wireName} is required", wireName);
+    public void AddRequired(string wireName)
+    {
+        _missingRequired.Add(wireName);
+        Add("invalid_type", $"{wireName} is required", wireName);
+    }
 
     /// <summary>
     /// Record a failure to read a value. The exception's own path locates it below <paramref name="prefix"/>;
@@ -239,22 +244,53 @@ public sealed class ValidationIssues
 
     private bool Validate(object instance, JsonSerializerOptions? options, IReadOnlyCollection<string> skip, object[] prefix)
     {
-        var before = Count;
+        var propertyFailed = false;
         foreach (var property in instance.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
             if (property.GetIndexParameters().Length != 0 || !property.CanRead || skip.Contains(property.Name)) continue;
-            ValidateProperty(instance, property, property.GetValue(instance), WireName(property, options), prefix);
+            var wire = WireName(property, options);
+            // A top-level @required key already recorded absent/null via AddRequired holds only its CLR
+            // default (null / 0 / default), never a caller-supplied value: skip property attributes on it.
+            if (prefix.Length == 0 && _missingRequired.Contains(wire))
+            {
+                propertyFailed = true;
+                continue;
+            }
+            if (ValidateProperty(instance, property, property.GetValue(instance), wire, prefix))
+                propertyFailed = true;
         }
-        if (Count != before) return false;
-        var results = new List<ValidationResult>();
-        if (Validator.TryValidateObject(instance, new ValidationContext(instance), results, validateAllProperties: true)) return true;
-        var counted = results
-            .Where(r => skip.Count == 0 || !r.MemberNames.Any() || r.MemberNames.Any(m => !skip.Contains(m)))
-            .ToList();
-        foreach (var result in counted)
+        if (propertyFailed) return false;
+
+        // Evaluate class-level attributes and IValidatableObject directly rather than via
+        // Validator.TryValidateObject, which re-evaluates property [Required] attributes and would
+        // emit a second "custom" issue for a missing required field already recorded above.
+        var context = new ValidationContext(instance);
+        var typeFailed = false;
+        foreach (var attribute in instance.GetType().GetCustomAttributes<ValidationAttribute>(inherit: true))
+        {
+            var result = attribute.GetValidationResult(instance, context);
+            if (result is null || result == ValidationResult.Success || IsSkipped(result, skip)) continue;
             Add("custom", result.ErrorMessage ?? "invalid", [.. prefix, .. ResultPath(instance, result, options)]);
-        return counted.Count == 0;
+            typeFailed = true;
+        }
+        if (typeFailed) return false;
+
+        if (instance is IValidatableObject validatable)
+        {
+            var validatableFailed = false;
+            foreach (var result in validatable.Validate(context))
+            {
+                if (result is null || result == ValidationResult.Success || IsSkipped(result, skip)) continue;
+                Add("custom", result.ErrorMessage ?? "invalid", [.. prefix, .. ResultPath(instance, result, options)]);
+                validatableFailed = true;
+            }
+            if (validatableFailed) return false;
+        }
+        return true;
     }
+
+    private static bool IsSkipped(ValidationResult result, IReadOnlyCollection<string> skip) =>
+        skip.Count > 0 && result.MemberNames.Any() && result.MemberNames.All(skip.Contains);
 
     private static IEnumerable<object> ResultPath(object instance, ValidationResult result, JsonSerializerOptions? options)
     {
@@ -271,20 +307,21 @@ public sealed class ValidationIssues
     {
         var property = owner.GetType().GetProperty(clrName);
         if (property is null) return true;
-        var before = Count;
-        ValidateProperty(owner, property, value, WireName(property, options), prefix);
-        return Count == before;
+        return !ValidateProperty(owner, property, value, WireName(property, options), prefix);
     }
 
-    private void ValidateProperty(object owner, PropertyInfo property, object? value, string wire, object[] prefix)
+    private bool ValidateProperty(object owner, PropertyInfo property, object? value, string wire, object[] prefix)
     {
+        var failed = false;
         foreach (var attribute in property.GetCustomAttributes<ValidationAttribute>(inherit: true))
         {
             var context = new ValidationContext(owner) { MemberName = property.Name, DisplayName = wire };
             var result = attribute.GetValidationResult(value, context);
             if (result is null || result == ValidationResult.Success) continue;
             Add(CodeFor(attribute, value), result.ErrorMessage ?? $"{wire} is invalid", [.. prefix, wire]);
+            failed = true;
         }
+        return failed;
     }
 
     /// <summary>The Zod code for a DataAnnotations attribute that rejected <paramref name="value"/>.</summary>

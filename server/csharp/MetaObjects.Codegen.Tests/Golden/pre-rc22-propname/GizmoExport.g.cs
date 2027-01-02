@@ -34,7 +34,7 @@ public static class GizmoExport
         global::Acme.Generated.ReportExportWriter.Cell(row.TokenHash),
         global::Acme.Generated.ReportExportWriter.Cell(row.CreatedAt),
         global::Acme.Generated.ReportExportWriter.Cell(row.UpdatedAt),
-        global::Acme.Generated.ReportExportWriter.Cell(row.Dims),
+        global::Acme.Generated.ReportExportWriter.JsonCell(row.Dims),
         global::Acme.Generated.ReportExportWriter.Cell(row.Extras),
     ];
 

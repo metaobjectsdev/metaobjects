@@ -120,7 +120,11 @@ public class ReportExportGenerator : IGenerator
         var listObjects = ctx.Entities.Where(e => !e.IsReport() && ExportsList(e)).ToList();
         if (reports.Count == 0 && listObjects.Count == 0) yield break;
 
-        yield return new EmittedFile("ReportExportWriter.g.cs", SharedWriter(ctx, HasDurationColumn(reports.Concat(listObjects)))) { WholeModel = true };
+        var served = reports.Concat(listObjects).ToList();
+        var durations = HasDurationColumn(served);
+        var valueObjects = HasValueObjectColumn(reports, listObjects, ctx.Root);
+        var writerSource = valueObjects ? SharedWriter(ctx, durations, valueObjects: true) : SharedWriter(ctx, durations);
+        yield return new EmittedFile("ReportExportWriter.g.cs", writerSource) { WholeModel = true };
         foreach (var report in reports)
             yield return new EmittedFile(OutputPaths.Of(report, ctx, CSharpNaming.Pascal(report.Name) + "Export.g.cs"), ReportModule(report, ctx)) { SourceNode = report.ResolutionKey() };
         foreach (var obj in listObjects)
@@ -160,7 +164,7 @@ public class ReportExportGenerator : IGenerator
             w.Line($"public static {cell}[] Cells({readCls} row) =>");
             w.Open("[");
             foreach (var f in fields)
-                w.Line($"{writer}.Cell(row.{CSharpNaming.PropertyName(f, ctx.Config)}),");
+                w.Line($"{writer}.{(IsValueObjectCell(f) ? "JsonCell" : "Cell")}(row.{CSharpNaming.PropertyName(f, ctx.Config)}),");
             w.Close("];");
             w.Blank();
             w.Line("/// <summary>Writes the rows as RFC 4180 CSV.</summary>");
@@ -221,7 +225,7 @@ public class ReportExportGenerator : IGenerator
             w.Line($"public static {cell}[] Cells({cls} row) =>");
             w.Open("[");
             foreach (var f in fields)
-                w.Line($"{writer}.Cell(row.{CSharpNaming.PropertyName(f, ctx.Config)}),");
+                w.Line($"{writer}.{(IsValueObjectCell(f) ? "JsonCell" : "Cell")}(row.{CSharpNaming.PropertyName(f, ctx.Config)}),");
             w.Close("];");
             w.Blank();
             w.Line("/// <summary>Writes the rows as RFC 4180 CSV.</summary>");
@@ -247,10 +251,28 @@ public class ReportExportGenerator : IGenerator
     protected static bool HasDurationColumn(IEnumerable<MetaObject> served) =>
         served.Any(r => r.Fields().Any(f => f.SubType == FIELD_SUBTYPE_DURATION));
 
+    // A scalar value-object field (non-array field.object) is a generated or @provided POCO that does
+    // not implement IEnumerable or IFormattable; it serializes as compact JSON via ReportExportWriter.JsonCell
+    // (matching TypeScript, Python, Java, Kotlin, and Rust) instead of falling through to Object.ToString().
+    protected static bool IsValueObjectCell(MetaField field) =>
+        field.SubType == FIELD_SUBTYPE_OBJECT && !field.ResolvedIsArray();
+
+    // True when any exported column of a served report, entity, or projection is a scalar value object.
+    // Models without one keep ReportExportWriter.g.cs byte-identical to before.
+    protected static bool HasValueObjectColumn(
+        IEnumerable<MetaObject> reports, IEnumerable<MetaObject> listObjects, MetaRoot root) =>
+        reports.Any(r => r.Fields().Where(f => !InstanceArtifacts.IsCredentialField(f)).Any(IsValueObjectCell))
+        || listObjects.Any(o => ListExportColumns(o, root).Any(IsValueObjectCell));
+
     // The shared writer: the C# it holds is full of braces, so it is written as raw interpolated
-    // text with `{{ }}` for the few values that vary; the optional duration parts are their own pieces.
+    // text with `{{ }}` for the few values that vary; the optional duration and value-object parts are their own pieces.
     /// <summary>The shared <c>ReportExportWriter.g.cs</c>: the CSV and XML writers and the wire form of a cell.</summary>
-    protected virtual string SharedWriter(GenContext ctx, bool durations)
+    protected virtual string SharedWriter(GenContext ctx, bool durations) =>
+        SharedWriter(ctx, durations, valueObjects: false);
+
+    /// <summary>The shared <c>ReportExportWriter.g.cs</c>: the CSV and XML writers and the wire form of a cell,
+    /// emitting <c>JsonCell</c> when <paramref name="valueObjects"/> is true.</summary>
+    protected virtual string SharedWriter(GenContext ctx, bool durations, bool valueObjects)
     {
         var w = new CsWriter();
         w.Text($$"""
@@ -290,7 +312,7 @@ public readonly record struct ReportExportCell(string? Value, bool IsText);
     public static readonly bool XmlNil = {{Literal(XmlNulls == ReportExportXmlNulls.Nil)}};
 """);
             w.Blank();
-            if (hasProvided)
+            if (hasProvided && !valueObjects)
             {
                 w.Text($$"""
     private static readonly {{fx}}System.Text.Json.JsonSerializerOptions CellJsonOptions = new()
@@ -301,6 +323,21 @@ public readonly record struct ReportExportCell(string? Value, bool IsText);
         },
     };
 """);
+            }
+            else if (valueObjects)
+            {
+                w.Line($"private static readonly {fx}System.Text.Json.JsonSerializerOptions CellJsonOptions = new()");
+                w.Open("{");
+                w.Line($"PropertyNamingPolicy = {fx}System.Text.Json.JsonNamingPolicy.CamelCase,");
+                w.Line($"Converters = {{ new {fx}System.Text.Json.Serialization.JsonStringEnumConverter() }},");
+                if (hasProvided)
+                {
+                    w.Line($"TypeInfoResolver = new {fx}System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver");
+                    w.Open("{");
+                    w.Line($"Modifiers = {{ {ProvidedJsonNames.Ref(ctx.Config)}.Apply }},");
+                    w.Close("},");
+                }
+                w.Close("};");
             }
             w.Text($$"""
     private const string XsiNamespace = "http://www.w3.org/2001/XMLSchema-instance";
@@ -325,7 +362,7 @@ public readonly record struct ReportExportCell(string? Value, bool IsText);
             case IPAddress ip: return new(ip.ToString(), false);
 """);
                 if (durations) w.Line(DurationCase);
-                var serializeCall = hasProvided
+                var serializeCall = hasProvided || valueObjects
                     ? $"{fx}System.Text.Json.JsonSerializer.Serialize(value, CellJsonOptions)"
                     : $"{fx}System.Text.Json.JsonSerializer.Serialize(value)";
                 w.Text($$"""
@@ -333,6 +370,12 @@ public readonly record struct ReportExportCell(string? Value, bool IsText);
             case IFormattable f: return new(f.ToString(null, CultureInfo.InvariantCulture), false);
             default: return new(Convert.ToString(value, CultureInfo.InvariantCulture), true);
 """);
+            }
+            if (valueObjects)
+            {
+                w.Blank();
+                w.Line("/// <summary>A value-object cell as compact JSON (<c>null</c> as an empty cell, never formula-guarded).</summary>");
+                w.Line($"public static ReportExportCell JsonCell(object? value) => value is null ? new(null, false) : new({fx}System.Text.Json.JsonSerializer.Serialize(value, CellJsonOptions), false);");
             }
             w.Blank();
             w.Text($$"""
