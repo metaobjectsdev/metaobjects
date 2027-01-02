@@ -54,23 +54,26 @@ export function hasOwnReadView(entity: MetaData): boolean {
   return sources.some(isWritableSource);
 }
 
-export type Filter = Record<string, FilterValue> | { $and: Filter[] } | { $or: Filter[] };
+export type Filter =
+  | Record<string, FilterValue>
+  | ({ $and: Filter[]; $or?: Filter[] | undefined } & Record<string, FilterValue | Filter[] | undefined>)
+  | ({ $or: Filter[]; $and?: Filter[] | undefined } & Record<string, FilterValue | Filter[] | undefined>);
 
 export type FilterValue =
   | string | number | boolean | null
   | (string | number)[]
   | {
-      $eq?: string | number | boolean | null;
-      $ne?: string | number | boolean | null;
-      $gt?: string | number;
-      $gte?: string | number;
-      $lt?: string | number;
-      $lte?: string | number;
-      $like?: string;
+      $eq?: string | number | boolean | null | undefined;
+      $ne?: string | number | boolean | null | undefined;
+      $gt?: string | number | undefined;
+      $gte?: string | number | undefined;
+      $lt?: string | number | undefined;
+      $lte?: string | number | undefined;
+      $like?: string | undefined;
       /** Case-INSENSITIVE LIKE (`%`/`_` wildcards), as a REST list's `?search` matches. */
-      $ilike?: string;
-      $in?: (string | number)[];
-      $isNull?: boolean;
+      $ilike?: string | undefined;
+      $in?: (string | number)[] | undefined;
+      $isNull?: boolean | undefined;
     };
 
 export type OrderBySpec = [string, "asc" | "desc"] | [string, "asc" | "desc", TextSortCaseValue];
@@ -159,8 +162,9 @@ function rowToColumns(entity: MetaData, data: Row, strategy: ColumnNamingStrateg
 }
 
 /**
- * Returns null when `filter` has no clauses ({} or { $and: [] }) — meaning "match all"
- * (callers should treat null the same as omitting the where clause entirely).
+ * Returns null when `filter` has no clauses ({}, { $and: [] }, or { $or: [] }) — meaning
+ * "match all" (callers should treat null the same as omitting the where clause entirely).
+ * Every key on `filter` — `$and`, `$or`, and field entries — takes part, joined with AND.
  */
 export function compileFilter(
   entity: MetaData,
@@ -168,34 +172,40 @@ export function compileFilter(
   strategy: ColumnNamingStrategy = DEFAULT_COLUMN_NAMING_STRATEGY,
   dialect?: Dialect,
 ): WhereClause | null {
-  if ("$and" in filter && Array.isArray(filter.$and)) {
-    // TS can't narrow $and away from the Record branch, so the runtime check above
-    // proves it's a Filter[] but the element type still needs a bridge cast.
-    const andFilters = filter.$and as Filter[];
-    const clauses = andFilters
-      .map((f) => compileFilter(entity, f, strategy, dialect))
-      .filter((c): c is WhereClause => c !== null);
-    if (clauses.length === 0) return null;
-    return clauses.length === 1 ? clauses[0]! : { kind: "and", clauses };
+  if (filter === null || typeof filter !== "object" || Array.isArray(filter)) {
+    throw new MetadataError(`Filter on entity '${entity.name}' must be an object`, { entity: entity.name });
   }
-  if ("$or" in filter && Array.isArray(filter.$or)) {
-    // An OR with no branch matches nothing, but `{ $or: [] }` reads as "no condition" the way
-    // `{ $and: [] }` does, so it is treated as one (null — match all) rather than as `false`.
-    const clauses = (filter.$or as Filter[])
-      .map((f) => compileFilter(entity, f, strategy, dialect))
-      .filter((c): c is WhereClause => c !== null);
-    if (clauses.length === 0) return null;
-    return clauses.length === 1 ? clauses[0]! : { kind: "or", clauses };
+  const clauses: WhereClause[] = [];
+  for (const [key, value] of Object.entries(filter)) {
+    if (key === "$and") {
+      if (value === undefined) continue;
+      if (!Array.isArray(value)) {
+        throw new MetadataError(`Filter '$and' expects an array of filters`, { entity: entity.name });
+      }
+      for (const f of value as Filter[]) {
+        const c = compileFilter(entity, f, strategy, dialect);
+        if (c !== null) clauses.push(c);
+      }
+      continue;
+    }
+    if (key === "$or") {
+      if (value === undefined) continue;
+      if (!Array.isArray(value)) {
+        throw new MetadataError(`Filter '$or' expects an array of filters`, { entity: entity.name });
+      }
+      // An OR with no branch matches nothing, but `{ $or: [] }` reads as "no condition" the way
+      // `{ $and: [] }` does, so it contributes no clause rather than `false`.
+      const subClauses = (value as Filter[])
+        .map((f) => compileFilter(entity, f, strategy, dialect))
+        .filter((c): c is WhereClause => c !== null);
+      if (subClauses.length === 1) clauses.push(subClauses[0]!);
+      else if (subClauses.length > 1) clauses.push({ kind: "or", clauses: subClauses });
+      continue;
+    }
+    clauses.push(compileEntry(entity, key, value as FilterValue, strategy, dialect));
   }
-  const entries = Object.entries(filter);
-  if (entries.length === 0) return null;
-  if (entries.length === 1) {
-    return compileEntry(entity, entries[0]![0], entries[0]![1] as FilterValue, strategy, dialect);
-  }
-  return {
-    kind: "and",
-    clauses: entries.map(([k, v]) => compileEntry(entity, k, v as FilterValue, strategy, dialect)),
-  };
+  if (clauses.length === 0) return null;
+  return clauses.length === 1 ? clauses[0]! : { kind: "and", clauses };
 }
 
 function compileEntry(
@@ -219,29 +229,77 @@ function compileEntry(
   if (Array.isArray(value)) {
     return { kind: "in", column, values: (value as PrimitiveValue[]).map(enc) };
   }
+  if (typeof value !== "object") {
+    throw new MetadataError(`No recognized operator on filter for field '${fieldName}'`, { entity: entity.name });
+  }
 
-  // If multiple operators are set on one field ({ $gte: 5, $lte: 10 }), the FIRST match wins
-  // and later operators are silently ignored. Range queries must use $and: [...] explicitly.
-  const op = value;
-  if ("$eq" in op && op.$eq !== undefined) {
-    if (op.$eq === null) return { kind: "isNull", column, not: false };
-    return { kind: "eq", column, value: enc(op.$eq) };
+  // Every operator set on the field takes part, joined with `and`; a single operator
+  // returns its clause directly. Any unrecognized operator key is refused by name.
+  const clauses: WhereClause[] = [];
+  for (const [opKey, opVal] of Object.entries(value)) {
+    switch (opKey) {
+      case "$eq":
+        if (opVal === undefined) continue;
+        clauses.push(
+          opVal === null
+            ? { kind: "isNull", column, not: false }
+            : { kind: "eq", column, value: enc(opVal as PrimitiveValue) },
+        );
+        break;
+      case "$ne":
+        if (opVal === undefined) continue;
+        clauses.push(
+          opVal === null
+            ? { kind: "isNull", column, not: true }
+            : { kind: "ne", column, value: enc(opVal as PrimitiveValue) },
+        );
+        break;
+      case "$gt":
+        if (opVal === undefined) continue;
+        clauses.push({ kind: "gt", column, value: enc(opVal as string | number) });
+        break;
+      case "$gte":
+        if (opVal === undefined) continue;
+        clauses.push({ kind: "gte", column, value: enc(opVal as string | number) });
+        break;
+      case "$lt":
+        if (opVal === undefined) continue;
+        clauses.push({ kind: "lt", column, value: enc(opVal as string | number) });
+        break;
+      case "$lte":
+        if (opVal === undefined) continue;
+        clauses.push({ kind: "lte", column, value: enc(opVal as string | number) });
+        break;
+      case "$like":
+        if (opVal === undefined) continue;
+        clauses.push({ kind: "like", column, pattern: opVal as string });
+        break;
+      case "$ilike":
+        if (opVal === undefined) continue;
+        clauses.push({ kind: "ilike", column, pattern: opVal as string });
+        break;
+      case "$in":
+        if (opVal === undefined) continue;
+        if (!Array.isArray(opVal)) {
+          throw new MetadataError(`Filter operator '$in' for field '${fieldName}' expects an array`, { entity: entity.name });
+        }
+        clauses.push({ kind: "in", column, values: (opVal as PrimitiveValue[]).map(enc) });
+        break;
+      case "$isNull":
+        if (opVal === undefined) continue;
+        clauses.push({ kind: "isNull", column, not: !opVal });
+        break;
+      default:
+        throw new MetadataError(
+          `Unknown filter operator '${opKey}' for field '${fieldName}'`,
+          { entity: entity.name },
+        );
+    }
   }
-  if ("$ne" in op && op.$ne !== undefined) {
-    if (op.$ne === null) return { kind: "isNull", column, not: true };
-    return { kind: "ne", column, value: enc(op.$ne) };
+  if (clauses.length === 0) {
+    throw new MetadataError(`No recognized operator on filter for field '${fieldName}'`, { entity: entity.name });
   }
-  if ("$gt" in op && op.$gt !== undefined) return { kind: "gt", column, value: enc(op.$gt) };
-  if ("$gte" in op && op.$gte !== undefined) return { kind: "gte", column, value: enc(op.$gte) };
-  if ("$lt" in op && op.$lt !== undefined) return { kind: "lt", column, value: enc(op.$lt) };
-  if ("$lte" in op && op.$lte !== undefined) return { kind: "lte", column, value: enc(op.$lte) };
-  if ("$like" in op && op.$like !== undefined) return { kind: "like", column, pattern: op.$like };
-  if ("$ilike" in op && op.$ilike !== undefined) return { kind: "ilike", column, pattern: op.$ilike };
-  if ("$in" in op && op.$in !== undefined) return { kind: "in", column, values: op.$in.map(enc) };
-  if ("$isNull" in op && op.$isNull !== undefined) {
-    return { kind: "isNull", column, not: !op.$isNull };
-  }
-  throw new MetadataError(`No recognized operator on filter for field '${fieldName}'`);
+  return clauses.length === 1 ? clauses[0]! : { kind: "and", clauses };
 }
 
 /**

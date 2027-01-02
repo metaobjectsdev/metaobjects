@@ -115,9 +115,60 @@ describe("compileFilter — operators", () => {
       kind: "in", column: "id", values: [1, 2],
     });
   });
+
+  test("multiple operators on one field join with and (single operator stays unwrapped)", () => {
+    expect(compileFilter(makePost(), { id: { $gte: 5 } })).toEqual({
+      kind: "gte", column: "id", value: 5,
+    });
+    expect(compileFilter(makePost(), { id: { $gte: 5, $lte: 10 } })).toEqual({
+      kind: "and",
+      clauses: [
+        { kind: "gte", column: "id", value: 5 },
+        { kind: "lte", column: "id", value: 10 },
+      ],
+    });
+    expect(compileFilter(makePost(), { id: { $gte: 5, $lte: 10, $ne: 7 } })).toEqual({
+      kind: "and",
+      clauses: [
+        { kind: "gte", column: "id", value: 5 },
+        { kind: "lte", column: "id", value: 10 },
+        { kind: "ne", column: "id", value: 7 },
+      ],
+    });
+  });
+
+  test("undefined sibling operator is skipped; single remaining operator stays unwrapped", () => {
+    expect(compileFilter(makePost(), { id: { $gte: 5, $lte: undefined } })).toEqual({
+      kind: "gte", column: "id", value: 5,
+    });
+  });
+
+  test("null under $eq and $ne compiles to isNull, alone or beside another operator", () => {
+    expect(compileFilter(makePost(), { title: { $eq: null } })).toEqual({
+      kind: "isNull", column: "title", not: false,
+    });
+    expect(compileFilter(makePost(), { title: { $ne: null } })).toEqual({
+      kind: "isNull", column: "title", not: true,
+    });
+    expect(compileFilter(makePost(), { title: { $ne: null, $like: "%foo%" } })).toEqual({
+      kind: "and",
+      clauses: [
+        { kind: "isNull", column: "title", not: true },
+        { kind: "like", column: "title", pattern: "%foo%" },
+      ],
+    });
+  });
+
+  test("unknown operator alone or beside a known operator is refused by name", () => {
+    expect(() => compileFilter(makePost(), { id: { $foo: 1 } as never })).toThrow(MetadataError);
+    expect(() => compileFilter(makePost(), { id: { $foo: 1 } as never })).toThrow(/\$foo/);
+    expect(() => compileFilter(makePost(), { id: { $gte: 5, $foo: 1 } as never })).toThrow(MetadataError);
+    expect(() => compileFilter(makePost(), { id: { $gte: 5, $foo: 1 } as never })).toThrow(/\$foo/);
+    expect(() => compileFilter(makePost(), { id: {} })).toThrow(MetadataError);
+  });
 });
 
-describe("compileFilter — $and", () => {
+describe("compileFilter — $and and $or", () => {
   test("explicit $and → and(...)", () => {
     const c = compileFilter(makePost(), { $and: [{ id: 1 }, { title: "x" }] });
     expect(c).not.toBeNull();
@@ -129,6 +180,67 @@ describe("compileFilter — $and", () => {
     const c = compileFilter(makePost(), { $and: [{ $and: [{ id: 1 }] }, { title: "x" }] });
     expect(c).not.toBeNull();
     expect(c!.kind).toBe("and");
+  });
+
+  test("$or beside a sibling field keeps both", () => {
+    expect(compileFilter(makePost(), { $or: [{ id: 1 }, { id: 2 }], title: "x" })).toEqual({
+      kind: "and",
+      clauses: [
+        {
+          kind: "or",
+          clauses: [
+            { kind: "eq", column: "id", value: 1 },
+            { kind: "eq", column: "id", value: 2 },
+          ],
+        },
+        { kind: "eq", column: "title", value: "x" },
+      ],
+    });
+  });
+
+  test("$and beside a sibling field keeps all clauses", () => {
+    expect(compileFilter(makePost(), { $and: [{ id: { $gte: 1 } }, { id: { $lte: 10 } }], isPublished: true })).toEqual({
+      kind: "and",
+      clauses: [
+        { kind: "gte", column: "id", value: 1 },
+        { kind: "lte", column: "id", value: 10 },
+        { kind: "eq", column: "is_published", value: true },
+      ],
+    });
+  });
+
+  test("empty $or / $and beside a sibling field leaves the sibling intact", () => {
+    expect(compileFilter(makePost(), { $or: [], title: "x" })).toEqual({
+      kind: "eq", column: "title", value: "x",
+    });
+    expect(compileFilter(makePost(), { $and: [], title: "x" })).toEqual({
+      kind: "eq", column: "title", value: "x",
+    });
+    expect(compileFilter(makePost(), { $or: [] })).toBeNull();
+    expect(compileFilter(makePost(), { $and: [] })).toBeNull();
+  });
+
+  test("$and and $or together beside a field keep every key", () => {
+    expect(
+      compileFilter(makePost(), {
+        $and: [{ id: { $gte: 1 } }],
+        $or: [{ title: "a" }, { title: "b" }],
+        isPublished: true,
+      }),
+    ).toEqual({
+      kind: "and",
+      clauses: [
+        { kind: "gte", column: "id", value: 1 },
+        {
+          kind: "or",
+          clauses: [
+            { kind: "eq", column: "title", value: "a" },
+            { kind: "eq", column: "title", value: "b" },
+          ],
+        },
+        { kind: "eq", column: "is_published", value: true },
+      ],
+    });
   });
 });
 
