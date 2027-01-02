@@ -7,7 +7,10 @@
 //   {% for p in posts %}{{ p.title }}      `posts` is checked, then `p.title` against
 //                                          posts' element fields
 //   {% set x = … %} / macro params         locals, not payload — never reported
-//   {{ name | upper }}                     the argument is checked, the filter is not
+//   {{ name | upper }}                     the argument is checked; a filter or test the
+//                                          render environment does not know is
+//                                          ERR_TEMPLATE_SYNTAX, naming the template,
+//                                          the line and the name
 //   {% if %} / {{ a if b else c }}         every operand is checked
 //   {% include "x" %} / import / extends   resolved through the provider, walked
 //
@@ -29,7 +32,14 @@ import {
   type VerifyOptions,
 } from "../verify-shared.js";
 import { TEMPLATE_ENGINE_JINJA, partialEngineMismatch } from "../engine.js";
-import { childNodes, isNode, parseJinja, refOfTemplateName, type NjNode } from "./nunjucks.js";
+import {
+  childNodes,
+  isNode,
+  parseJinja,
+  refOfTemplateName,
+  renderEnvironmentNames,
+  type NjNode,
+} from "./nunjucks.js";
 
 /** A value whose shape the payload declares. `path` is the expression as written. */
 interface Typed {
@@ -122,6 +132,32 @@ export function verifyJinja(
   const report = (code: string, path: string): void => {
     errors.push({ code, path });
   };
+
+  // The filter and test names the render environment knows — asked of it, never a
+  // hand-written list, so the check and the render cannot disagree about what exists.
+  const { filters: knownFilters, tests: knownTests } = renderEnvironmentNames();
+
+  /**
+   * An unknown filter or test is ERR_TEMPLATE_SYNTAX (Jinja itself calls it a template
+   * error): the message names the template — when the name is in an included one, as
+   * the parser's own messages do — the line and the name.
+   */
+  function reportUnknownName(scope: Scope, kind: "filter" | "test", name: string, node: NjNode): void {
+    const ref = scope.seen.length > 0 ? scope.seen[scope.seen.length - 1] : undefined;
+    const where = node.lineno !== undefined ? `line ${node.lineno + 1}` : "unknown line";
+    const message = `unknown ${kind} "${name}" (${where})`;
+    report(ERR_TEMPLATE_SYNTAX, ref !== undefined ? `${ref}: ${message}` : message);
+  }
+
+  /** The node carrying an `is <test>`'s name: the test itself, or a call's callee. */
+  function testNameNodeOf(test: NjNode): NjNode | undefined {
+    if (test.typename === "Symbol") return test;
+    if (test.typename === "FunCall") {
+      const callee = test["name"] as NjNode;
+      return callee.typename === "Symbol" ? callee : undefined;
+    }
+    return undefined;
+  }
 
   function lookupName(name: string, scope: Scope): Value | undefined {
     for (let i = scope.frames.length - 1; i >= 0; i--) {
@@ -256,6 +292,7 @@ export function verifyJinja(
 
   function evalFilter(node: NjNode, scope: Scope): Value {
     const name = String((node["name"] as NjNode)["value"]);
+    if (!knownFilters.has(name)) reportUnknownName(scope, "filter", name, node);
     const { positional, keywords } = splitArgs(node["args"] as NjNode);
     const [subject, ...rest] = positional;
     const receiver = subject === undefined ? OPAQUE : evalExpr(subject, scope);
@@ -369,9 +406,15 @@ export function verifyJinja(
         walkCallable(node, scope);
         return OPAQUE;
       case "Is": {
-        // `x is defined` / `x is divisibleby(3)`: the subject is checked, the test is not.
+        // `x is defined` / `x is divisibleby(3)`: the subject is checked, and the test
+        // name is checked against the render environment's tests.
         evalExpr(node["left"] as NjNode, scope);
         const test = node["right"] as NjNode;
+        const nameNode = testNameNodeOf(test);
+        if (nameNode !== undefined) {
+          const name = String(nameNode["value"]);
+          if (!knownTests.has(name)) reportUnknownName(scope, "test", name, nameNode);
+        }
         if (test.typename === "FunCall") {
           const { positional, keywords } = splitArgs(test["args"] as NjNode);
           positional.forEach((a) => evalExpr(a, scope));

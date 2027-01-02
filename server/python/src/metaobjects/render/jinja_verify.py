@@ -9,7 +9,9 @@ actually does:
 * ``{% for p in posts %}{{ p.title }}`` — ``posts`` is checked, then ``p.title`` against
   posts' element fields
 * ``{% set x = … %}`` / macro params — locals, not payload; never reported
-* ``{{ name | upper }}`` — the argument is checked, the filter is not
+* ``{{ name | upper }}`` — the argument is checked; a filter or test the render
+  environment does not know is ``ERR_TEMPLATE_SYNTAX``, naming the template, the
+  line and the name
 * ``{% if %}`` / ``{{ a if b else c }}`` — every operand is checked
 * ``{% include "x" %}`` / import / extends — resolved through the provider, walked
 
@@ -141,8 +143,24 @@ def verify_jinja(
     referenced_at_root: set[str] = set()
     static_texts: list[str] = [template_text]
 
+    # The filter and test names the render environment knows — asked of it, never a
+    # hand-written list, so the check and the render cannot disagree about what exists.
+    # Imported here and not at module level: jinja_render imports this module.
+    from .jinja_render import render_environment_names
+
+    known_filters, known_tests = render_environment_names()
+
     def report(code: str, path: str) -> None:
         errors.append(VerifyError(code, path))
+
+    def report_unknown_name(scope: _Scope, kind: str, name: str, lineno: int | None) -> None:
+        # Jinja itself calls an unknown filter or test a template error, so it carries
+        # ERR_TEMPLATE_SYNTAX. The message names the template (when the name is in an
+        # included one, as the parser's own messages do), the line and the name.
+        where = f"line {lineno}" if lineno is not None else "unknown line"
+        message = f'unknown {kind} "{name}" ({where})'
+        ref = scope.seen[-1] if scope.seen else None
+        report(ERR_TEMPLATE_SYNTAX, f"{ref}: {message}" if ref is not None else message)
 
     def lookup_name(name: str, scope: _Scope) -> Any:
         for frame in reversed(scope.frames):
@@ -266,6 +284,8 @@ def verify_jinja(
                 eval_expr(extra, scope)
 
     def eval_filter(node: Any, scope: _Scope, subject: Any) -> Any:
+        if node.name not in known_filters:
+            report_unknown_name(scope, "filter", node.name, node.lineno)
         receiver = _OPAQUE if subject is None else eval_expr(subject, scope)
         for i, a in enumerate(node.args):
             if i == _ATTRIBUTE_ARG_INDEX.get(node.name):
@@ -367,7 +387,10 @@ def verify_jinja(
         if isinstance(node, nodes.Filter):
             return eval_filter(node, scope, node.node)
         if isinstance(node, nodes.Test):
-            # `x is defined` / `x is divisibleby(3)`: the subject is checked, the test is not.
+            # `x is defined` / `x is divisibleby(3)`: the subject is checked, and the
+            # test's existence is checked against the render environment's tests.
+            if node.name not in known_tests:
+                report_unknown_name(scope, "test", node.name, node.lineno)
             eval_expr(node.node, scope)
             for a in node.args:
                 eval_expr(a, scope)

@@ -2022,6 +2022,7 @@
     "jinja-verify-conformance/jinja-verify-set-in-if-visible-after",
     "jinja-verify-conformance/jinja-verify-set-locals",
     "jinja-verify-conformance/jinja-verify-syntax-error",
+    "jinja-verify-conformance/jinja-verify-unknown-filter",
     "jinja-verify-conformance/jinja-verify-unknown-function",
     "jinja-verify-conformance/jinja-verify-var-clean",
     "jinja-verify-conformance/jinja-verify-var-unknown"

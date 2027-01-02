@@ -1,4 +1,5 @@
 [
+  { "code": "ERR_TEMPLATE_SYNTAX", "path": "" },
   { "code": "ERR_VAR_NOT_ON_PAYLOAD", "path": "missing" },
   { "code": "ERR_VAR_NOT_ON_PAYLOAD", "path": "nope" },
   { "code": "ERR_VAR_NOT_ON_PAYLOAD", "path": "posts.author.zz" },

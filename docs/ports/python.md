@@ -1423,7 +1423,7 @@ Welcome back, {{ displayName }}. You have written {{ postCount }} posts.
 `metaobjects verify` and the render-helper generator check a Jinja body against the payload
 exactly as they check Mustache, walking the parsed template; `ERR_TEMPLATE_NOT_STATIC` marks
 a reference they cannot settle without running it, and `ERR_TEMPLATE_SYNTAX` a body that does
-not parse. A render helper over a Jinja body also passes the payload field tree to `render`,
+not parse or that uses a filter or test the engine does not know. A render helper over a Jinja body also passes the payload field tree to `render`,
 so the check runs again at runtime. The output matches the TypeScript port (nunjucks) on the
 shared `fixtures/jinja-render-conformance/` corpus; the findings match on
 `fixtures/jinja-verify-conformance/`. The engine differences outside that corpus are listed in

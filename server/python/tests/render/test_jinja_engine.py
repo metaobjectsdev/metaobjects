@@ -14,6 +14,7 @@ import pytest
 
 from metaobjects.render import (
     ERR_TEMPLATE_ENGINE_UNSUPPORTED,
+    ERR_TEMPLATE_SYNTAX,
     ERR_VAR_NOT_ON_PAYLOAD,
     FilesystemProvider,
     InMemoryProvider,
@@ -144,6 +145,52 @@ def test_verify_engine_jinja_and_default_mustache() -> None:
     found = verify("{{ user.nope }}", fields, engine="jinja")
     assert [(e.code, e.path) for e in found] == [(ERR_VAR_NOT_ON_PAYLOAD, "user.nope")]
     assert verify("{{user.name}}", fields) == []
+
+
+def test_verify_reports_an_unknown_filter_naming_the_line_and_filter() -> None:
+    fields = [PayloadField("name"), PayloadField("tags", is_array=True)]
+    found = verify("{{ name }}\n{{ name | nosuchfilter }}", fields, engine="jinja")
+    assert [(e.code, e.path) for e in found] == [
+        (ERR_TEMPLATE_SYNTAX, 'unknown filter "nosuchfilter" (line 2)')
+    ]
+
+
+def test_verify_reports_an_unknown_test_the_same_way() -> None:
+    found = verify("{{ name is nosuchtest }}", [PayloadField("name")], engine="jinja")
+    assert [(e.code, e.path) for e in found] == [
+        (ERR_TEMPLATE_SYNTAX, 'unknown test "nosuchtest" (line 1)')
+    ]
+
+
+def test_verify_finds_a_filter_in_a_branch_a_loop_a_filter_block_and_an_include() -> None:
+    provider = InMemoryProvider({"p/part": "{{ name | incbad }}"}, engine="jinja")
+    fields = [PayloadField("name"), PayloadField("tags", is_array=True)]
+    found = verify(
+        '{% if name %}{{ name | branchbad }}{% endif %}{% for t in tags %}{{ t | loopbad }}{% endfor %}'
+        '{% filter blockbad %}{{ name }}{% endfilter %}{% include "p/part" %}',
+        fields,
+        provider=provider,
+        engine="jinja",
+    )
+    assert [(e.code, e.path) for e in found] == [
+        (ERR_TEMPLATE_SYNTAX, 'unknown filter "branchbad" (line 1)'),
+        (ERR_TEMPLATE_SYNTAX, 'unknown filter "loopbad" (line 1)'),
+        (ERR_TEMPLATE_SYNTAX, 'unknown filter "blockbad" (line 1)'),
+        (ERR_TEMPLATE_SYNTAX, 'p/part: unknown filter "incbad" (line 1)'),
+    ]
+
+
+def test_verify_accepts_the_engine_s_own_and_this_port_s_filters_and_tests() -> None:
+    # escape / e / forceescape are re-registered by this port's render environment; the
+    # check asks that environment, so these and the engine's own stay clean.
+    fields = [PayloadField("name"), PayloadField("tags", is_array=True)]
+    found = verify(
+        '{{ name | upper }} {{ tags | join(", ") }} {{ tags | sum }} {{ name | escape }}'
+        ' {{ name | default("x") }} {{ name is defined }}',
+        fields,
+        engine="jinja",
+    )
+    assert found == []
 
 
 _MIX_FIELDS = [PayloadField("name"), PayloadField("tags", is_array=True)]

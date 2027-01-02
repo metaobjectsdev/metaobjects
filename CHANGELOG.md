@@ -10,6 +10,10 @@ here.**
 
 ## [Unreleased]
 
+### Fixed
+
+- **`meta verify --templates` reports a Jinja filter or test the engine does not know.** The check asks each port's render environment and raises `ERR_TEMPLATE_SYNTAX` naming the template, the line and the name, in TypeScript and Python alike — where before the template passed the check and failed only when it rendered.
+
 ## [1.4.1] — 2027-01-01
 
 _npm `1.4.1` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates), PyPI `1.4.1`, NuGet `1.4.1`, Maven Central `8.4.1` and crates.io `1.4.1`. `metamodelVersion` stays `1.4`._

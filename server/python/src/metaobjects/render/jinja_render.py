@@ -153,6 +153,18 @@ def _environment(format_: str) -> Any:
     return env
 
 
+@lru_cache(maxsize=1)
+def render_environment_names() -> tuple[frozenset[str], frozenset[str]]:
+    """The filter and test names the Jinja render environment knows — the engine's own
+    plus the ones this port adds in :func:`_environment`. The verify check (:mod:`.jinja_verify`)
+    asks THIS environment, so the check and the render can never disagree about what
+    exists, and no list of names is written by hand. The names do not depend on the
+    format — the format picks the escaper closures only — so any registered format
+    answers for all."""
+    env = _environment(escapers.FORMATS[0])
+    return frozenset(env.filters), frozenset(env.tests)
+
+
 @lru_cache(maxsize=TEMPLATE_CACHE_SIZE)
 def _compiled(format_: str, text: str, name: str | None) -> Any:
     """The code of one template text. The format is part of the key because the compiler
@@ -195,4 +207,4 @@ def render_jinja(body: str, ref: str | None, payload: Any, provider: Provider, f
         raise JinjaRenderError(f"jinja render failed: {type(e).__name__}: {e}") from e
 
 
-__all__ = ["JinjaRenderError", "render_jinja"]
+__all__ = ["JinjaRenderError", "render_environment_names", "render_jinja"]

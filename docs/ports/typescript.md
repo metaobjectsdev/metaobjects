@@ -1511,7 +1511,8 @@ an `InMemoryProvider`, pass `{ engine: "jinja" }` to its constructor, or pass
 `meta verify --templates` and the `renderHelper()` generator check a Jinja
 body against the payload as they check Mustache, walking the parsed template, and the drift
 line names the `.jinja` file and line. `ERR_TEMPLATE_NOT_STATIC` marks a reference they
-cannot settle without running the template; `ERR_TEMPLATE_SYNTAX` a body that does not parse.
+cannot settle without running the template; `ERR_TEMPLATE_SYNTAX` a body that does not parse,
+or one that uses a filter or test the engine does not know.
 A generated helper over a Jinja body passes `engine: "jinja"` to `render`, so it renders as
 Jinja through any provider, and the runtime check runs on it. Output matches the Python port
 (jinja2) on `fixtures/jinja-render-conformance/`; the engine differences outside it are in
