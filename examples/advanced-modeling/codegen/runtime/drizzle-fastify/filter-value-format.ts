@@ -20,16 +20,18 @@ import {
   FIELD_SUBTYPE_DURATION,
 } from "@metaobjectsdev/metadata";
 import type { FilterValueFormat } from "./filter-allowlist.js";
+import type { SqlDialect } from "../sql-dialect.js";
 import { canonicalDecimal } from "../decimal-wire.js";
 import { parseDurationLiteral } from "../duration-wire.js";
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 // Matches the generated write checks (codegen-ts `date-time-regex.ts`): fractional seconds
 // of any precision, and an optional UTC offset (`Z`, `±HH`, `±HHMM`, or `±HH:MM`) on both
-// time and timestamp.
+// time and timestamp (except MySQL `TIME`, which cannot hold an offset).
 const TIME_OF_DAY = "(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?";
 const UTC_OFFSET = "(?:[Zz]|[+-](?:[01]\\d|2[0-3])(?::?[0-5]\\d)?)?";
 const TIME_RE = new RegExp(`^${TIME_OF_DAY}${UTC_OFFSET}$`);
+const TIME_NO_OFFSET_RE = new RegExp(`^${TIME_OF_DAY}$`);
 // Date, then optionally a `T`/space time, then optionally `Z` or a ±HH[[:]MM] offset.
 const TIMESTAMP_RE = new RegExp(`^(\\d{4}-\\d{2}-\\d{2})(?:[Tt ]${TIME_OF_DAY}${UTC_OFFSET})?$`);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -72,7 +74,9 @@ export const FORMAT_EXPECTED: Readonly<Record<FilterValueFormat, string>> = {
 /** `expected` for a temporal rule that does not say WHICH temporal format it is. */
 export const ANY_TEMPORAL_EXPECTED = "date, time or timestamp (ISO 8601)";
 
-export function matchesFormat(format: FilterValueFormat, s: string): boolean {
+export function matchesFormat(format: FilterValueFormat, s: string, dialect?: SqlDialect): boolean {
+  // MySQL TIME has no zone and refuses an offset (matching `ZOD_TIME_NO_OFFSET_EXPR` on writes).
+  if (format === FIELD_SUBTYPE_TIME && dialect === "mysql") return TIME_NO_OFFSET_RE.test(s);
   return CHECKS[format](s);
 }
 
@@ -142,6 +146,6 @@ export function looksLikeUnencodedPlusOffset(s: string): boolean {
 }
 
 /** For a `datetime` rule with no `format` (generated before it existed): any of the three. */
-export function matchesAnyTemporal(s: string): boolean {
-  return isCalendarDate(s) || CHECKS[FIELD_SUBTYPE_TIME](s) || isTimestamp(s);
+export function matchesAnyTemporal(s: string, dialect?: SqlDialect): boolean {
+  return isCalendarDate(s) || matchesFormat(FIELD_SUBTYPE_TIME, s, dialect) || isTimestamp(s);
 }

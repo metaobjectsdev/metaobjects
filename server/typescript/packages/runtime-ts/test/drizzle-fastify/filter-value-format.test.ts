@@ -157,6 +157,28 @@ describe("filter values are checked against the field's wire format", () => {
     const legacy: FilterAllowlist = { genre: { ops: STR, subType: "string", leadingWildcard: false } };
     expect(rejection({ genre: { eq: "romance" } }, legacy).details?.["allowed"]).toEqual(["fiction", "poetry"]);
   });
+
+  test("mysql refuses an offset on a field.time filter (matching MySQL TIME writes)", () => {
+    const parseMysql = (filter: Record<string, unknown>, allowlist: FilterAllowlist = filterAllowlist) =>
+      parseFilterParams({ query: { filter }, table: books, allowlist, sortAllowlist, dialect: "mysql" });
+    for (const zoned of ["09:30:00Z", "09:30:00+05:00", "09:30:00+05", "09:30-0400"]) {
+      let caught: unknown;
+      try {
+        parseMysql({ opensAt: { eq: zoned } });
+      } catch (e) {
+        caught = e;
+      }
+      expect(caught).toBeInstanceOf(FilterParseError);
+      expect((caught as FilterParseError).code).toBe("filter.invalid_value");
+      expect((caught as FilterParseError).details?.["field"]).toBe("opensAt");
+    }
+    // Plain time-of-day without offset, and zoned timestamps, stay accepted on MySQL.
+    expect(parseMysql({ opensAt: { eq: "09:30:15.250" } }).where).toBeDefined();
+    expect(parseMysql({ updatedAt: { eq: "2026-09-21T01:00:00+05" } }).where).toBeDefined();
+    // Legacy datetime allowlist without format also refuses a zoned time on MySQL.
+    const legacy: FilterAllowlist = { opensAt: { ops: CMP, subType: "datetime", leadingWildcard: false } };
+    expect(() => parseMysql({ opensAt: { eq: "09:30:00+05:00" } }, legacy)).toThrow(FilterParseError);
+  });
 });
 
 describe("over HTTP — the reviewer's request, on both mounts", () => {
