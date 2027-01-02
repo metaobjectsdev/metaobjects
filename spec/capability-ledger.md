@@ -67,8 +67,8 @@ focus.
 | **L1 Solution** | the whole solution; at enterprise scale, one of several | enterprise | — |
 | **L2 Segment** | a major segmentation of the problem domain — a capability area, never a module | domain area | — |
 | **L3 Service** | a service-grain capability, as one testable statement | service | — |
-| **L4 Object** | the capability as it lands on a model **object** | object | `implementedBy` (object FQNs) |
-| **L5 Member** | the capability as it lands on a **field, view or identity** | member | `implementedBy` (dotted member refs) |
+| **L4 Minor feature** | **what** the software does | minor feature | `implementedBy` (any part of the model) |
+| **L5 Solution detail** | **how** it does it: when it happens, who may use it, what holds after a step | detail | `implementedBy` (any part of the model) |
 
 **L1–L3 are problem-domain, and that is a contract rather than a preference.** `level`'s
 registered description — byte-gated in `expected-registry.json`, so every port carries it
@@ -131,12 +131,9 @@ policies does not invalidate them.
 
 Once a level is present the tree rules apply exactly as they do to a functional node: the
 level must be `1`–`5`, nesting must agree with it, and only L4/L5 may carry `implementedBy`
-(`ERR_REQUIREMENT_LINK_ABOVE_FLOOR`). One rule is deliberately NOT extended: the L4-is-an-object
-and L5-is-a-member **grain** checks stay functional-only, because on a levelled architectural
-node the upper tiers are a quality taxonomy and L4/L5 retain only their link-floor meaning —
-a policy whose claim set legitimately mixes grains ("every money *field* declares its
-currency", claimed alongside the entities holding them) must not be forced to split by grain
-to say so.
+(`ERR_REQUIREMENT_LINK_ABOVE_FLOOR`). Neither level is tied to a kind of node, on either subtype:
+a claim set may mix them ("every money *field* declares its currency", claimed alongside the
+entities holding them).
 
 This split also dissolves the field-grain ceremony objection. Plumbing fields collapse onto
 a handful of architectural requirements with very high fan-out — one uuid-PK requirement
@@ -247,9 +244,8 @@ than to a coin flip.
 `planned` is the only exemption, and it is the entry doing its job: the plan is written
 before the thing it plans. Every other status asserts the nodes are there now.
 
-An **L4** reference must resolve to an object; an **L5** reference must be a dotted member
-reference *within* an object (`Order.reference`, `Order.total.display`), resolved by walking
-child names.
+An **L4** or **L5** reference may name a root-level node (`Order`) or a member of one by a dotted
+path (`Order.reference`, `Order.total.display`), resolved by walking child names.
 
 ### `verifiedBy` — RETIRED in `0.24.0`
 
