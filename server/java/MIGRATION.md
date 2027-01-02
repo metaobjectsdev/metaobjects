@@ -83,7 +83,7 @@ Use this when ServiceLoader is awkward — embedded scenarios, fat-jar consolida
 
 The default `MetaDataRegistry.getInstance()` still uses ServiceLoader auto-discovery with warn-and-continue semantics — no change for the typical app.
 
-The `metaobjects-codegen-plantuml` module from 6.x continues unchanged. `metaobjects-codegen-mustache` was removed in 1.3.0: use the `template` generator in `metaobjects-codegen-base` instead (see [docs/ports/java.md](../../docs/ports/java.md)).
+The `metaobjects-codegen-plantuml` module from 6.x is deprecated (removed in Maven 8.5.0; use `docs-site` for model diagrams — note it does not write a plain `.puml` file — or eject `plantuml` to keep owning it). `metaobjects-codegen-mustache` was removed in 1.3.0: use the `template` generator in `metaobjects-codegen-base` instead (see [docs/ports/java.md](../../docs/ports/java.md)).
 
 ### Step 3 — source paradigm v2 ([ADR-0007](../../spec/decisions/ADR-0007-source-paradigm-v2.md))
 

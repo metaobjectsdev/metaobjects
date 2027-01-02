@@ -403,6 +403,7 @@ public final class GeneratorRegistry {
         return EJECT_RESOURCE_ROOT + impl.getSimpleName() + ".java";
     }
 
+    @SuppressWarnings({"deprecation", "removal"})
     private static Map<String, GeneratorInfo> buildRegistry() {
         Map<String, GeneratorInfo> m = new LinkedHashMap<>();
         // "entity" and "extractor" live in codegen-base, which ships their reference source
@@ -557,16 +558,20 @@ public final class GeneratorRegistry {
                     + "coverage matrix and the generated files the hash manifest records. Needs no Node.",
                 Tier.NEUTRAL, Layer.DOCS);
         register(m, "plantuml", PLANTUML_GENERATOR,
-                "PlantUML class diagram of the object model.", Tier.NATIVE, Layer.DOCS,
+                "PlantUML class diagram of the object model. Deprecated (removed in Maven 8.5.0): "
+                    + "use `docs-site` for model diagrams (interactive HTML model explorer; does "
+                    + "not write a plain .puml file), or eject to keep owning it.", Tier.NATIVE, Layer.DOCS,
                 EJECT_RESOURCE_ROOT + "PlantUMLGenerator.java", List.of(), null, List.of(PLANTUML_WRITER));
         register(m, "html-docs", MetaDataHtmlDocumentationGenerator.class.getName(),
                 "Single-page HTML reference of the registered metamodel types, read from the "
-                    + "type registry.", Tier.NATIVE, Layer.DOCS,
+                    + "type registry. Deprecated (removed in Maven 8.5.0): use `metamodel-docs` "
+                    + "instead, or eject to keep owning it.", Tier.NATIVE, Layer.DOCS,
                 ejectPath(MetaDataHtmlDocumentationGenerator.class), List.of(), null,
                 List.of(MetaDataHtmlDocumentationWriter.class.getName()));
         register(m, "ai-docs", MetaDataAIDocumentationGenerator.class.getName(),
                 "JSON reference of the registered metamodel types written for an AI reader, "
-                    + "read from the type registry.", Tier.NATIVE, Layer.DOCS,
+                    + "read from the type registry. Deprecated (removed in Maven 8.5.0): use "
+                    + "`metamodel-docs` instead, or eject to keep owning it.", Tier.NATIVE, Layer.DOCS,
                 ejectPath(MetaDataAIDocumentationGenerator.class), List.of(), null,
                 List.of(MetaDataAIDocumentationWriter.class.getName()));
         register(m, "json-schema", MetaDataFileJsonSchemaGenerator.class.getName(),
