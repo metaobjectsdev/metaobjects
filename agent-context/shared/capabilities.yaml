@@ -1578,7 +1578,7 @@ rows:
   - id: requirement-gate
     capability: The requirement gate in `verify`
     requirements: [governanceVocabulary]
-    settings: [requirements.inherit, verify.requirements.missing, verify.requirements.verified]
+    settings: [requirements.inherit, verify.requirements.missing, verify.requirements.verified, verify.requirements.levels, verify.requirements.levelOne, verify.requirements.answered]
     proof: [requirement-check-conformance/*]
     gaps:
       kotlin: { through: java }

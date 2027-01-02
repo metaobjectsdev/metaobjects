@@ -18,7 +18,9 @@
 
   Upgrading: nothing to change in a project. `verify` no longer reports
   `ERR_REQUIREMENT_L4_NOT_OBJECT` or `ERR_REQUIREMENT_L5_NOT_MEMBER`, and the constants of those
-  names are gone from the C#, JVM, Python and Rust packages; delete a suppression or a reference
-  that names one. A Rust program that writes out a `RulesSettings` or a `RequirementScanOptions`
+  names are gone from `RequirementCheck` in C# (`MetaObjects.Core.Requirement`) and on the JVM
+  (`com.metaobjects.requirement`), from `metaobjects.requirement_check` in Python and from
+  `metaobjects::requirement_check` in Rust; nothing replaces them, so delete a suppression or a
+  reference that names one. A Rust program that writes out a `RulesSettings` or a `RequirementScanOptions`
   adds the new fields (or ends it with `..Default::default()`), and `RulesSettings` is `Clone` but no
   longer `Copy`.
