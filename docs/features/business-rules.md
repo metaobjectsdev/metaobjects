@@ -719,8 +719,10 @@ The service covers every object the flat routes serve, with the same answers:
   transports answer every write `405 method_not_allowed`. A report keeps its row cap
   (`serviceFile({ reportMaxRows })`, as `routesFile` takes it) and, with `report-export` wired,
   its `?format=` export.
-- A write-through entity reads through its replica view and answers a write by reading the row
-  back through that view.
+- A write-through entity reads through its replica view, loads `ctx.row` (and `ctx.rows`) for
+  keyed declared commands by locking the base-table row and reading it through that view in the
+  same transaction (falling back to the locked base-table row if the view hides it) whether
+  `api.rowCheck` is on or off, and answers a write by reading the row back through that view.
 - A single-table (TPH) hierarchy's base gets the polymorphic list and get. Each concrete subtype
   gets the five operations at its own path, on the base table, scoped to its discriminator value.
 - A many-to-many relationship gets a query, `<relation>Of<Entity>(id)`, served at

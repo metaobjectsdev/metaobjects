@@ -1074,8 +1074,8 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
         emitTenant();
       }
       // The condition on the row `id` names, and `current`, that row: the one the path names, or each one of a key list.
-      const readView = (viewQuery || (rowCheck && target?.readView === true))
-        ? w.use(`${lowerFirst(target!.obj.name)}View`, modulesOf(path, target!.obj, ctx).entity)
+      const readView = loads && target?.readView === true
+        ? w.use(`${lowerFirst(target.obj.name)}View`, modulesOf(path, target.obj, ctx).entity)
         : undefined;
       const emitCond = () => {
         w.line(`const cond = ${viewQuery ? addressedCond(w, target!, readView!, readView!, runtime, "read") : addressed!.cond(command ? "write" : "read")};`);
