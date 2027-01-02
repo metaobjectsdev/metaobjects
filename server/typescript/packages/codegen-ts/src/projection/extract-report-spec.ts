@@ -33,6 +33,7 @@ import { columnNameFromField } from "../naming.js";
 import { hasWritableRdbSource } from "../source-detect.js";
 import { isTphSubtype, tphDiscriminatorBase, tphDiscriminatorPin } from "../tph.js";
 import {
+  joinStepKey,
   packageOf,
   pathsToJoins,
   projectionViewName,
@@ -101,12 +102,13 @@ function aggregateOf(
   };
 }
 
-/** The join alias a dimension's path ends on: walk the deduplicated tree by relationship name. */
+/** The join alias a dimension's path ends on: walk the deduplicated tree by joinStepKey. */
 function aliasAtEndOf(path: Path, joins: readonly JoinNode[]): string {
   let level = joins;
   let alias = "";
   for (const step of path) {
-    const node = level.find((j) => j.relationship === step.relationship);
+    const key = joinStepKey(step);
+    const node = level.find((j) => joinStepKey(j) === key);
     if (node === undefined) throw new Error(`report join tree lost the hop '${step.relationship}'.`);
     alias = node.alias;
     level = node.children;

@@ -9,6 +9,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { InMemoryStringSource, MetaDataLoader, loadUris, type MetaRoot } from "@metaobjectsdev/metadata";
 import { buildCubeModel } from "../../src/cube/build-cube-model.js";
+import { walkViaPath } from "../../src/projection/extract-view-spec.js";
 import { CubeModelError } from "../../src/cube/cube-errors.js";
 import type { CubeDialect, CubeDimensionSpec, CubeMeasureSpec, CubeModel, CubeSpec } from "../../src/cube/cube-model-spec.js";
 
@@ -1112,6 +1113,41 @@ describe("Table E — joins and reached members", () => {
     const model = await build([node([{ "measure.aggregate": { name: "nodes", "@agg": "count", "@of": "Node.id" } }])]);
     expect(model.cubes.map((c) => c.name)).toEqual(["Node", "Node_fkParent"]);
     expect(cube(model, "Node").joins.map((j) => j.name)).toEqual(["Node_fkParent"]);
+  });
+
+  test("declared to-many self-reference resolves key on the far side and Cube keeps only the parent join", async () => {
+    const childrenRel: Json = {
+      "relationship.association": { name: "children", "@objectRef": "Node", "@cardinality": "many" },
+    };
+    const root = await loadRoots(
+      rootOf([node([childrenRel, { "measure.aggregate": { name: "nodes", "@agg": "count", "@of": "Node.id" } }])]),
+    );
+    const steps = walkViaPath("Node.children", root, PKG, { columnNamingStrategy: "snake_case" });
+    expect(steps).toHaveLength(1);
+    expect(steps[0]!.cardinality).toBe("many");
+    expect(steps[0]!.referenceHolder).toBe("target");
+    expect(steps[0]!.fkColumn).toBe("parent_id");
+    expect(steps[0]!.pkColumn).toBe("id");
+
+    const model = buildCubeModel(root, { dialect: "postgres", columnNamingStrategy: "literal" });
+    expect(model.cubes.map((c) => c.name)).toEqual(["Node", "Node_fkParent"]);
+    expect(cube(model, "Node").joins).toEqual([
+      { name: "Node_fkParent", relationship: "many_to_one", sql: '{CUBE}."parentId" = {Node_fkParent}."id"' },
+    ]);
+
+    const loaded = await new MetaDataLoader().load([
+      new InMemoryStringSource(
+        JSON.stringify(
+          rootOf([
+            node([childrenRel, { "dimension.attribute": { name: "childLabel", "@of": "Node.label", "@via": "Node.children" } }]),
+          ]),
+        ),
+      ),
+    ]);
+    expect(loaded.errors.length).toBeGreaterThan(0);
+    expect(() => buildCubeModel(loaded.root, { dialect: "postgres", columnNamingStrategy: "literal" })).toThrow(
+      /crosses the to-many hop 'children'/,
+    );
   });
 
   test("a @via that crosses one alias cube twice is refused, naming the path", async () => {
