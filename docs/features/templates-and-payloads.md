@@ -266,7 +266,9 @@ Hi {{ displayName | title }}, you have {{ postCount }} posts.
 
 Python and TypeScript render the shared Jinja vocabulary identically
 (`fixtures/jinja-render-conformance/`), and both raise `ERR_VAR_NOT_ON_PAYLOAD` on a printed name
-the payload lacks, while a present null prints empty. Outside it the two engines differ: an empty
+the payload lacks — including engine globals (`range`, `dict`, `lipsum`, `cycler`, `joiner`,
+`namespace`), which remain callable as functions (`range(3)`, `cycler(...)`, `joiner(...)`) and
+yield to payload fields of the same name — while a present null prints empty. Outside it the two engines differ: an empty
 list is
 false in jinja2 and true in nunjucks (write `{% if items | length %}`), a printed list or dict
 is engine-specific text, and Python-only syntax (`{% with %}`, `True`) does

@@ -1,0 +1,10 @@
+{
+  "title": "Outer",
+  "flag": true,
+  "items": [
+    { "label": "null-inner", "title": null, "flag": null },
+    { "label": "empty-inner", "title": "", "flag": false },
+    { "label": "filled-inner", "title": "Inner", "flag": true },
+    { "label": "absent-inner" }
+  ]
+}

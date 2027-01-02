@@ -201,16 +201,20 @@ public class RenderTests
         var payload = new
         {
             title = "Outer",
+            flag = true,
             owner = new { name = "OuterOwner" },
             items = new object[]
             {
-                new { label = "null-inner", title = (string?)null, owner = (object?)null },
+                new { label = "null-inner", title = (string?)null, flag = (bool?)null, owner = (object?)null },
+                new { label = "empty-inner", title = "", flag = false, owner = (object?)null },
                 new { label = "absent-inner" },
             },
         };
         var actual = Render("text", payload, P(),
-            template: "{{#items}}{{label}}:[{{title}}][{{#title}}y{{/title}}][{{^title}}n{{/title}}][{{owner.name}}];{{/items}}");
-        Assert.Equal("null-inner:[][][n][OuterOwner];absent-inner:[Outer][y][][OuterOwner];", actual);
+            template: "{{#items}}{{label}}:[{{title}}][{{#title}}y{{/title}}][{{^title}}n{{/title}}][{{flag}}][{{#flag}}y{{/flag}}][{{^flag}}n{{/flag}}][{{owner.name}}];{{/items}}");
+        Assert.Equal(
+            "null-inner:[][][n][][][n][OuterOwner];empty-inner:[][][n][false][][n][OuterOwner];absent-inner:[Outer][y][][true][y][][OuterOwner];",
+            actual);
     }
 
     [Fact]

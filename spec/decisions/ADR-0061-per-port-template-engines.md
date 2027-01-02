@@ -137,9 +137,12 @@ A name resolves only to a field of the data given to the render, in both engines
 A map offers its keys and an object offers what its own classes declare. A value of the language
 itself (a string, a number, a date) has no fields, so a string has no `length` and no index; a list
 has its items and its `length`. Any other
-name is absent, with the answer Amendment 1 gives. This replaces the earlier rule that the checker
+name is absent, with the answer Amendment 1 gives. Engine globals in Jinja (`range`, `dict`,
+`lipsum`, `cycler`, `joiner`, `namespace`) remain callable as functions, while printing the bare
+global when absent from the payload raises `ERR_VAR_NOT_ON_PAYLOAD` (a payload field of the same
+name still prints its data). This replaces the earlier rule that the checker
 accepts a method call on a payload value: `name.upper()` is refused by the render and reported by
 `verify`, and a filter (`name | upper`) does the same work. A filter
-or test name must be a registered one. Corpus: the `*-name-not-a-field-*`, `*-name-is-a-field` and
-`*-not-registered-*` cases of `fixtures/render-conformance/` and `fixtures/jinja-render-conformance/`,
-and `fixtures/jinja-verify-conformance/jinja-verify-method-call-receiver/`.
+or test name must be a registered one. Corpus: the `*-name-not-a-field-*`, `*-name-is-a-field`,
+`*-engine-global-*` and `*-not-registered-*` cases of `fixtures/render-conformance/` and
+`fixtures/jinja-render-conformance/`, and `fixtures/jinja-verify-conformance/jinja-verify-method-call-receiver/`.

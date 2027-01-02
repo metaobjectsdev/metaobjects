@@ -1,0 +1,1 @@
+{% set sep = joiner(", ") %}{% set cyc = cycler("a", "b") %}{% for i in range(3) %}{{ sep() }}{{ i }}:{{ cyc.next() }}{% endfor %}|{% set comma = joiner(",") %}{% for item in items %}{{ comma() }}{{ item }}{% endfor %}

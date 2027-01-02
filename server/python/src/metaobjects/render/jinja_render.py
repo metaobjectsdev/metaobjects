@@ -103,7 +103,14 @@ def _environment(format_: str) -> Any:
     jinja2 = jinja2_module()
     from markupsafe import Markup
 
+    engine_globals: tuple[Any, ...] = ()
+
+    def is_engine_global(value: Any) -> bool:
+        return any(value is g for g in engine_globals)
+
     def forceescape(value: Any) -> Markup:
+        if is_engine_global(value):
+            raise JinjaRenderError(f"render verify failed: {ERR_VAR_NOT_ON_PAYLOAD}")
         if value is None or isinstance(value, jinja2.Undefined):
             return Markup("")
         return Markup(escapers.escape(format_, _stringify(value)))
@@ -113,9 +120,11 @@ def _environment(format_: str) -> Any:
 
     def finalize(value: Any) -> str:
         # A value absent from the payload is a missing variable and raises, as on the
-        # Mustache path; a present null still prints empty. The engine does not hand the
-        # variable's name over at this point, so the message carries none.
-        if isinstance(value, jinja2.Undefined):
+        # Mustache path; a present null still prints empty. Engine globals (range, dict,
+        # lipsum, cycler, joiner, namespace) stay callable as functions, while printing the
+        # global itself when absent from the payload is refused the same way. The engine
+        # does not hand the variable's name over at this point, so the message carries none.
+        if isinstance(value, jinja2.Undefined) or is_engine_global(value):
             raise JinjaRenderError(f"render verify failed: {ERR_VAR_NOT_ON_PAYLOAD}")
         return str(escape(value))
 
@@ -148,8 +157,16 @@ def _environment(format_: str) -> Any:
         finalize=finalize,
         undefined=jinja2.ChainableUndefined,
     )
+    engine_globals = tuple(env.globals.values())
+    default_safe = env.filters["safe"]
+
+    def safe(value: Any) -> Any:
+        if is_engine_global(value):
+            raise JinjaRenderError(f"render verify failed: {ERR_VAR_NOT_ON_PAYLOAD}")
+        return default_safe(value)
+
     env.concat = _concat
-    env.filters.update(escape=escape, e=escape, forceescape=forceescape)
+    env.filters.update(escape=escape, e=escape, forceescape=forceescape, safe=safe)
     return env
 
 
