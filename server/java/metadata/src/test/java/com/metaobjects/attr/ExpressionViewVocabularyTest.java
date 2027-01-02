@@ -197,4 +197,19 @@ public class ExpressionViewVocabularyTest {
             expr("{\"op\":\"eq\",\"left\":" + fn("lower", S) + ",\"right\":{\"value\":\"a\"}}")));
         assertEquals("the path \"a.b\"", ExpressionAttribute.exprViewOnlyNode(expr("{\"field\":\"a.b\"}")));
     }
+
+    @Test
+    public void bigIntegerLiteralInfersAsIntegralEvenBeyondDoubleMaxValue() {
+        String huge = "9".repeat(320);
+        for (String digits : List.of("100000000000000000000", huge)) {
+            ExpressionAttribute attr = new ExpressionAttribute("expr");
+            attr.setValueAsString("{\"value\":" + digits + "}");
+            Object parsed = attr.getValue().get("value");
+            assertEquals(new java.math.BigInteger(digits), parsed);
+            ExpressionAttribute.InferResult inferred = ExpressionAttribute.inferExprType(
+                attr.getValue(), RESOLVE, name -> name.equals("ie"));
+            assertEquals(digits, List.of(), inferred.errors);
+            assertEquals(digits, "int", inferred.type);
+        }
+    }
 }

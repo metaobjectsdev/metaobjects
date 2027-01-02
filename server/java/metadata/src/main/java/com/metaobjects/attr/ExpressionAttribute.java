@@ -545,6 +545,7 @@ public class ExpressionAttribute extends MetaAttribute<Map<String, Object>> {
     private static String literalType(Object v) {
         if (v instanceof String) return StringField.SUBTYPE_STRING;
         if (v instanceof Boolean) return BooleanField.SUBTYPE_BOOLEAN;
+        if (v instanceof java.math.BigInteger) return IntegerField.SUBTYPE_INT;
         if (v instanceof Number) {
             double d = ((Number) v).doubleValue();
             boolean integral = (d == Math.floor(d)) && !Double.isInfinite(d);

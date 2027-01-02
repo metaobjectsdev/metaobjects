@@ -649,8 +649,9 @@ final class ReportingValidation {
                 || field.hasMetaAttr(MetaObject.ATTR_OBJECT_REF);
     }
 
-    private static boolean isIntegralNumber(Object v) {
-        if (v instanceof Integer || v instanceof Long || v instanceof Short || v instanceof Byte) return true;
+    static boolean isIntegralNumber(Object v) {
+        if (v instanceof Integer || v instanceof Long || v instanceof Short || v instanceof Byte
+                || v instanceof java.math.BigInteger) return true;
         if (v instanceof Number n) {
             double d = n.doubleValue();
             return !Double.isNaN(d) && !Double.isInfinite(d) && d == Math.rint(d);
