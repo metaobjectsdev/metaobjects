@@ -222,4 +222,67 @@ public class RenderTests
         Assert.Equal("[][][n]", Render("text", payload, P(),
             template: "{{#lists}}[{{0}}][{{#0}}y{{/0}}][{{^0}}n{{/0}}]{{/lists}}"));
     }
+
+    private sealed class WireNamedFlags
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("isEnabled")]
+        public bool IsEnabled { get; init; }
+        [System.Text.Json.Serialization.JsonPropertyName("isArchived")]
+        public bool? IsArchived { get; init; }
+        [System.Text.Json.Serialization.JsonPropertyName("flags")]
+        public List<bool> Flags { get; init; } = [];
+    }
+
+    [Fact]
+    public void Booleans_print_lowercase_across_dictionaries_typed_objects_json_values_and_lists()
+    {
+        var dict = Obj(
+            ("t", true),
+            ("f", false),
+            ("flags", new List<object> { true, false }));
+        Assert.Equal(
+            "true|false|true|false|true;false;|[y][n]",
+            Render("text", dict, P(),
+                template: "{{t}}|{{f}}|{{{t}}}|{{&f}}|{{#flags}}{{.}};{{/flags}}|[{{#t}}y{{/t}}][{{#f}}y{{/f}}{{^f}}n{{/f}}]"));
+
+        var typed = new
+        {
+            t = true,
+            f = false,
+            nullableTrue = (bool?)true,
+            nullableFalse = (bool?)false,
+            flags = new List<bool> { true, false },
+            items = new[] { new { active = true }, new { active = false } },
+        };
+        Assert.Equal(
+            "true|false|true|false|true;false;|true;false;",
+            Render("text", typed, P(),
+                template: "{{t}}|{{f}}|{{nullableTrue}}|{{nullableFalse}}|{{#flags}}{{.}};{{/flags}}|{{#items}}{{active}};{{/items}}"));
+
+        var wireNamed = new WireNamedFlags { IsEnabled = true, IsArchived = false, Flags = [false, true] };
+        Assert.Equal(
+            "true|false|false;true;",
+            Render("text", wireNamed, P(),
+                template: "{{isEnabled}}|{{isArchived}}|{{#flags}}{{.}};{{/flags}}"));
+
+        using var doc = System.Text.Json.JsonDocument.Parse("""{"t": true, "f": false}""");
+        var jsonValues = Obj(
+            ("t", doc.RootElement.GetProperty("t")),
+            ("f", doc.RootElement.GetProperty("f")),
+            ("flags", new List<object> { doc.RootElement.GetProperty("t"), doc.RootElement.GetProperty("f") }));
+        Assert.Equal(
+            "true|false|true;false;",
+            Render("text", jsonValues, P(),
+                template: "{{t}}|{{f}}|{{#flags}}{{.}};{{/flags}}"));
+    }
+
+    [Fact]
+    public void Boolean_formatting_leaves_numbers_and_dates_unchanged()
+    {
+        var day = new DateOnly(2026, 9, 21);
+        var stamp = new DateTime(2026, 9, 21, 12, 30, 0, DateTimeKind.Utc);
+        var payload = Obj(("n", 0), ("count", 42L), ("ratio", 1.5), ("day", day), ("stamp", stamp));
+        var expected = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"0|42|1.5|{day}|{stamp}");
+        Assert.Equal(expected, Render("text", payload, P(), template: "{{n}}|{{count}}|{{ratio}}|{{day}}|{{stamp}}"));
+    }
 }

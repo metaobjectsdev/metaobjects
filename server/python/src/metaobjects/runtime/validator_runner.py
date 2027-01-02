@@ -18,6 +18,8 @@ behaviour, because the failure list is byte-compared across the two runners:
 """
 from __future__ import annotations
 
+import datetime as dt
+import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -100,6 +102,45 @@ _IPV6_RE = re.compile(
 _URI_PAD = "".join(chr(c) for c in range(0x21))
 _URI_SCHEME_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:(.*)", re.DOTALL)
 _URI_AUTHORITY_END_RE = re.compile(r"[/?#]")
+
+# Calendar/clock format rules mirrored from TS codegen-ts/src/templates/date-time-regex.ts
+# and runtime-ts/src/validator-runner.ts. ASCII [0-9] only, applied with fullmatch (Python's
+# $ matches before a trailing newline).
+_TIME_OF_DAY = r"(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\.[0-9]+)?)?"
+_UTC_OFFSET = r"(?:[Zz]|[+-](?:[01][0-9]|2[0-3])(?::?[0-5][0-9])?)?"
+_DAY_IN_MONTH = (
+    r"(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])"
+    r"|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)"
+    r"|02-(?:0[1-9]|1[0-9]|2[0-8]))"
+)
+_LEAP_YEAR = r"(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)"
+_CALENDAR_DATE = rf"(?:[0-9]{{4}}-{_DAY_IN_MONTH}|{_LEAP_YEAR}-02-29)"
+
+
+@dataclass(frozen=True)
+class _TemporalContract:
+    pattern: re.Pattern[str]
+    message: str
+    want: str
+
+
+_TEMPORAL_CONTRACTS: dict[str, _TemporalContract] = {
+    fc.FIELD_SUBTYPE_DATE: _TemporalContract(
+        pattern=re.compile(_CALENDAR_DATE),
+        message="must be an ISO date (YYYY-MM-DD)",
+        want="a date or an ISO date (YYYY-MM-DD) string",
+    ),
+    fc.FIELD_SUBTYPE_TIME: _TemporalContract(
+        pattern=re.compile(f"{_TIME_OF_DAY}{_UTC_OFFSET}"),
+        message="must be a time of day (HH:MM[:SS[.fff]], optional offset)",
+        want="a time or a time-of-day (HH:MM[:SS[.fff]]) string",
+    ),
+    fc.FIELD_SUBTYPE_TIMESTAMP: _TemporalContract(
+        pattern=re.compile(rf"{_CALENDAR_DATE}(?:[Tt ]{_TIME_OF_DAY}{_UTC_OFFSET})?"),
+        message="must be an ISO 8601 timestamp (YYYY-MM-DD[THH:MM[:SS[.fff]]][Z|±HH:MM])",
+        want="a datetime or an ISO-8601 timestamp string",
+    ),
+}
 
 
 def run_validators(
@@ -295,22 +336,76 @@ def _array_size_errors(field: MetaData, size: int) -> list[ValidationFailure]:
     return errors
 
 
-def _check_type(sub_type: str, value: object) -> str | None:
+def _is_whole_number(value: int | float | Decimal) -> bool:
+    """True when ``value`` is a finite whole number (int, integral float, or integral Decimal)."""
+    if isinstance(value, int):
+        return not isinstance(value, bool)
+    if isinstance(value, float):
+        return math.isfinite(value) and value.is_integer()
+    return value.is_finite() and value == value.to_integral_value()
+
+
+def _enum_members(field: MetaData) -> list[str] | None:
+    """Declared ``@values`` of a ``field.enum`` (ADR-0039: resolving), or ``None``."""
+    if field.sub_type != fc.FIELD_SUBTYPE_ENUM:
+        return None
+    values = field.get_meta_attr(fc.FIELD_ATTR_VALUES)
+    if not isinstance(values, (list, tuple)):
+        return None
+    return [str(v) for v in values]
+
+
+def _type_failure(label: str, value: object, sub_type: str, what: str) -> ValidationFailure:
+    return ValidationFailure(label, "type", f"'{label}' {what}", sub_type, _js_typeof(value))
+
+
+def _whole_number_failure(label: str, value: int | float | Decimal) -> ValidationFailure:
+    return ValidationFailure(
+        label, "type",
+        f"'{label}' must be a whole number (got {_js_number(value)})",
+        "integer", value,
+    )
+
+
+def _check_type(field: MetaData, value: object, label: str) -> ValidationFailure | None:
+    sub_type = field.sub_type
+    if sub_type == fc.FIELD_SUBTYPE_ENUM:
+        members = _enum_members(field)
+        if members is None:
+            return None if isinstance(value, str) else _type_failure(label, value, sub_type, "must be a string")
+        if not isinstance(value, str) or value not in members:
+            return ValidationFailure(
+                label, "type",
+                f"'{label}' must be one of: {', '.join(members)}",
+                members, value,
+            )
+        return None
     if sub_type in _STRING_FIELD_SUBTYPES:
         if not isinstance(value, str):
-            return "expected string"
+            return _type_failure(label, value, sub_type, "must be a string")
     elif sub_type in _NUMERIC_FIELD_SUBTYPES:
-        if _number(value) is None:
-            return "expected number"
+        if sub_type == fc.FIELD_SUBTYPE_INT:
+            if isinstance(value, Decimal):
+                return None if _is_whole_number(value) else _whole_number_failure(label, value)
+            num = _number(value)
+            if num is None:
+                return _type_failure(label, value, sub_type, "must be a number")
+            if not _is_whole_number(num):
+                return _whole_number_failure(label, num)
+        elif _number(value) is None:
+            return _type_failure(label, value, sub_type, "must be a number")
     elif sub_type in _INT64_FIELD_SUBTYPES:
-        if _number(value) is not None:
-            return None
+        if isinstance(value, Decimal):
+            return None if _is_whole_number(value) else _whole_number_failure(label, value)
+        num = _number(value)
+        if num is not None:
+            return None if _is_whole_number(num) else _whole_number_failure(label, num)
         if isinstance(value, str) and _INT64_STRING_RE.fullmatch(value):
             return None
-        return "expected a 64-bit integer (number, bigint, or numeric string)"
+        return _type_failure(label, value, sub_type, "must be a 64-bit integer (number, bigint, or numeric string)")
     elif sub_type == fc.FIELD_SUBTYPE_BOOLEAN:
         if not isinstance(value, bool):
-            return "expected boolean"
+            return _type_failure(label, value, sub_type, "must be a boolean")
     return None
 
 
@@ -318,9 +413,9 @@ def _scalar_errors(field: MetaData, value: object, required: bool, label: str) -
     """The type, length, regex, numeric and format failures for one scalar value — the
     whole field value, or one element of a scalar array (then ``required`` is false and
     ``label`` is ``name[i]``)."""
-    type_error = _check_type(field.sub_type, value)
+    type_error = _check_type(field, value, label)
     if type_error is not None:
-        return [ValidationFailure(label, "type", type_error, field.sub_type, _js_typeof(value))]
+        return [type_error]
 
     errors: list[ValidationFailure] = []
     if isinstance(value, str):
@@ -362,8 +457,14 @@ def _scalar_errors(field: MetaData, value: object, required: bool, label: str) -
 
     # validator.numeric @min/@max — inclusive value bounds on a numeric field.
     if field.sub_type in _NUMERIC_FIELD_SUBTYPES or field.sub_type in _INT64_FIELD_SUBTYPES:
-        # The type check passed, so a string here is a base-10 int64 literal.
-        num = int(value) if isinstance(value, str) else _number(value)
+        # The type check passed, so a string here is a base-10 int64 literal, and a
+        # Decimal on a whole-number field is finite and integral.
+        if isinstance(value, str):
+            num: int | float | Decimal | None = int(value)
+        elif isinstance(value, Decimal):
+            num = int(value) if value == value.to_integral_value() else value
+        else:
+            num = _number(value)
         lo, hi = _validator_bounds(field, vc.VALIDATOR_SUBTYPE_NUMERIC)
         if num is not None and lo is not None and num < lo:
             errors.append(ValidationFailure(
@@ -390,6 +491,30 @@ def _scalar_errors(field: MetaData, value: object, required: bool, label: str) -
     # column is an interval on Postgres, so a value that is not a duration cannot be stored).
     if isinstance(value, str) and field.sub_type == fc.FIELD_SUBTYPE_DURATION and not is_duration_literal(value):
         errors.append(ValidationFailure(label, "format", f"'{label}' {NOT_A_DURATION}", "duration", value))
+
+    # field.timestamp / field.date / field.time — native Python temporal objects, PyMySQL's
+    # timedelta for TIME (in [0, 24h)), and the calendar/clock text forms accepted by the
+    # generated write checks and database drivers pass; everything else is refused.
+    temporal = _TEMPORAL_CONTRACTS.get(field.sub_type)
+    if temporal is not None:
+        if field.sub_type in (fc.FIELD_SUBTYPE_DATE, fc.FIELD_SUBTYPE_TIMESTAMP) and isinstance(value, dt.date):
+            pass
+        elif field.sub_type == fc.FIELD_SUBTYPE_TIME and isinstance(value, dt.time):
+            pass
+        elif field.sub_type == fc.FIELD_SUBTYPE_TIME and isinstance(value, dt.timedelta):
+            if not (dt.timedelta(0) <= value < dt.timedelta(days=1)):
+                errors.append(ValidationFailure(
+                    label, "type", f"'{label}' must be a valid time", field.sub_type, str(value),
+                ))
+        elif isinstance(value, str):
+            if temporal.pattern.fullmatch(value) is None:
+                errors.append(ValidationFailure(
+                    label, "format", f"'{label}' {temporal.message}", field.sub_type, value,
+                ))
+        else:
+            errors.append(ValidationFailure(
+                label, "type", f"'{label}' must be {temporal.want}", field.sub_type, _js_typeof(value),
+            ))
     return errors
 
 
@@ -417,7 +542,7 @@ def _js_typeof(value: object) -> str:
     """The JS ``typeof`` name a failure's ``received`` carries, so it matches the TS runner."""
     if isinstance(value, bool):
         return "boolean"
-    if isinstance(value, (int, float)):
+    if isinstance(value, (int, float, Decimal)):
         return "number"
     if isinstance(value, str):
         return "string"

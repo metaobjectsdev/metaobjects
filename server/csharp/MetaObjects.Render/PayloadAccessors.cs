@@ -236,6 +236,9 @@ public static class PayloadAccessors
     /// <summary>The overlay type <see cref="ViewLookup"/> is registered for.</summary>
     internal static Type ViewType => typeof(TypedView);
 
+    /// <summary>The underlying value when <paramref name="value"/> is a <see cref="TypedView"/> overlay.</summary>
+    internal static object? Unwrap(object? value) => value is TypedView view ? view.Target : value;
+
     /// <summary>
     /// The engine's value getter for an overlay: the object's own member when it has one of that
     /// name, else the derived <c>-last</c> / <c>has&lt;Field&gt;</c>.
