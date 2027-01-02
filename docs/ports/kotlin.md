@@ -125,7 +125,7 @@ Create `pom.xml`:
 mvn metaobjects:init
 ```
 
-`mvn metaobjects:init` writes `metaobjects/meta.app.json` and `.metaobjects/config.json` with `api.guard: "required"` so generated routes stay protected by default (`KotlinServiceGenerator` is listed in `pom.xml` for that guard).
+`mvn metaobjects:init` writes `metaobjects/meta.app.json` and `.metaobjects/config.json` with `api.guard: "required"` so generated routes stay protected by default (`KotlinServiceGenerator` is listed in `pom.xml` for that guard) and [`verify.requirements.levels: required`](../features/requirements.md#refusing-a-wrong-shape-levels-levelone-answered).
 
 Create `metaobjects/meta.blog.json`:
 
