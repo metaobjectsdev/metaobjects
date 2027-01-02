@@ -139,4 +139,44 @@ public class ValidationIssuesTests
         issues.Add("invalid_type", "x", []);
         Assert.Empty((List<object>)issues.Issues[0]["path"]!);
     }
+
+    public sealed class SpanWithReadOnlyRole : IValidatableObject
+    {
+        [Required] public string? Role { get; private set; }
+        public int Start { get; set; }
+        public int End { get; set; }
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if (End < Start) yield return new ValidationResult("End must be gte Start.", [nameof(End), nameof(Start)]);
+        }
+    }
+
+    [Fact]
+    public void AddRequired_before_ValidateObject_records_a_missing_field_once_without_custom_or_range_duplicates()
+    {
+        var missingString = new ValidationIssues();
+        missingString.AddRequired("name");
+        Assert.False(missingString.ValidateObject(new Doc { Name = null, Rank = 5 }, Web));
+        var onlyName = Assert.Single(missingString.Issues);
+        Assert.Equal("invalid_type", onlyName["code"]);
+        Assert.Equal(["name"], (List<object>)onlyName["path"]!);
+
+        var missingNumeric = new ValidationIssues();
+        missingNumeric.AddRequired("rank");
+        Assert.False(missingNumeric.ValidateObject(new Doc { Name = "ok", Rank = 0 }, Web));
+        var onlyRank = Assert.Single(missingNumeric.Issues);
+        Assert.Equal("invalid_type", onlyRank["code"]);
+        Assert.Equal(["rank"], (List<object>)onlyRank["path"]!);
+    }
+
+    [Fact]
+    public void ValidateObjectExcept_runs_IValidatableObject_even_when_a_skipped_member_has_Required()
+    {
+        var issues = new ValidationIssues();
+        Assert.False(issues.ValidateObjectExcept(new SpanWithReadOnlyRole { Start = 10, End = 5 }, Web, ["Role"]));
+        var only = Assert.Single(issues.Issues);
+        Assert.Equal("custom", only["code"]);
+        Assert.Equal(["end"], (List<object>)only["path"]!);
+    }
 }

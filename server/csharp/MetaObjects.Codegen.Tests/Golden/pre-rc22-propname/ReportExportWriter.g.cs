@@ -29,6 +29,11 @@ public static class ReportExportWriter
     /// <summary>Write a null field as an empty element carrying <c>xsi:nil="true"</c> (and declare <c>xmlns:xsi</c> on the root) instead of as a bare empty element.</summary>
     public static readonly bool XmlNil = true;
 
+    private static readonly global::System.Text.Json.JsonSerializerOptions CellJsonOptions = new()
+    {
+        PropertyNamingPolicy = global::System.Text.Json.JsonNamingPolicy.CamelCase,
+        Converters = { new global::System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
     private const string XsiNamespace = "http://www.w3.org/2001/XMLSchema-instance";
 
     /// <summary>The wire form of a row property: currency as integer minor units, a date as <c>YYYY-MM-DD</c>, a timestamp as UTC with <c>Z</c>, a boolean as <c>true</c>/<c>false</c>, a null as null.</summary>
@@ -48,11 +53,14 @@ public static class ReportExportWriter
             case Enum e: return new(e.ToString(), true);
             case Uri u: return new(u.OriginalString, true);
             case IPAddress ip: return new(ip.ToString(), false);
-            case IEnumerable: return new(global::System.Text.Json.JsonSerializer.Serialize(value), false);
+            case IEnumerable: return new(global::System.Text.Json.JsonSerializer.Serialize(value, CellJsonOptions), false);
             case IFormattable f: return new(f.ToString(null, CultureInfo.InvariantCulture), false);
             default: return new(Convert.ToString(value, CultureInfo.InvariantCulture), true);
         }
     }
+
+    /// <summary>A value-object cell as compact JSON (<c>null</c> as an empty cell, never formula-guarded).</summary>
+    public static ReportExportCell JsonCell(object? value) => value is null ? new(null, false) : new(global::System.Text.Json.JsonSerializer.Serialize(value, CellJsonOptions), false);
 
     // A timestamp as the list route writes it (Iso8601TimestampConverter): UTC with Z, and
     // milliseconds only when the instant has a fraction.

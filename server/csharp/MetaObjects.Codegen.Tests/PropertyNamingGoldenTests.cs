@@ -5,9 +5,10 @@
 // LineRoutes: the credential omit list, the strip helper call, the startup contract check and the PATCH key
 // lookup), and the routes files again for the 1.3.0 default page of 50 (a list with no `api.pagination`
 // pages at 50 and refuses a malformed bound), and GizmoRoutes and VehicleRoutes once more for the line that
-// throws a database error without the driver's text on a table that holds a credential. Callable, Extractor, ReportExport, FilterAllowlist and
-// DbContext are still byte-identical to de59161f5. So with no resolver the output is unchanged except
-// for those three deliberate route changes.
+// throws a database error without the driver's text on a table that holds a credential, and
+// GizmoExport and ReportExportWriter once for value-object CSV serialization (JsonCell). Callable,
+// Extractor, FilterAllowlist, DbContext and the remaining ReportExport files are still byte-identical
+// to de59161f5. So with no resolver the output is unchanged except for those deliberate changes.
 //
 // Capture (re-capture only for a deliberate, reviewed output change): GOLDEN_WRITE=1 dotnet test
 // --filter PropertyNamingGoldenTests. Compare mode is the default.

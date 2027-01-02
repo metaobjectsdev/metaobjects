@@ -457,4 +457,31 @@ public class ReportExportGeneratorTests
         var totalsRoutes = routeFiles.Single(f => f.Path.EndsWith("LineTotalsRoutes.g.cs", StringComparison.Ordinal));
         Assert.Contains("LineTotalsExport", totalsRoutes.Content);
     }
+
+    [Fact]
+    public void Shared_writer_emits_JsonCell_only_when_an_exported_column_is_a_value_object()
+    {
+        var withoutVo = new ReportExportGenerator().Generate(Ctx(Load()))
+            .ToDictionary(f => System.IO.Path.GetFileName(f.Path), f => f.Content);
+        Assert.DoesNotContain("JsonCell", withoutVo["ReportExportWriter.g.cs"]);
+        Assert.DoesNotContain("JsonCell", withoutVo["LineExport.g.cs"]);
+
+        var withVoRoot = Load("""
+            { "metadata.root": { "package": "acme::shop", "children": [
+              { "object.value": { "name": "Address", "children": [
+                { "field.string": { "name": "city", "@required": true } }
+              ] } },
+              { "object.entity": { "name": "Customer", "children": [
+                { "source.rdb": { "@table": "customers" } },
+                { "field.long": { "name": "id", "@required": true } },
+                { "field.object": { "name": "address", "@objectRef": "Address", "@storage": "jsonb" } },
+                { "identity.primary": { "name": "id", "@fields": ["id"] } }
+              ] } }
+            ] } }
+            """);
+        var withVo = new ReportExportGenerator().Generate(Ctx(withVoRoot))
+            .ToDictionary(f => System.IO.Path.GetFileName(f.Path), f => f.Content);
+        Assert.Contains("public static ReportExportCell JsonCell(object? value)", withVo["ReportExportWriter.g.cs"]);
+        Assert.Contains("ReportExportWriter.JsonCell(row.Address)", withVo["CustomerExport.g.cs"]);
+    }
 }
