@@ -1272,9 +1272,66 @@ fn check(
                 format!("param {}, expected {want}", body["param"]),
             ),
             "absent" => {
-                for k in want.as_array().unwrap() {
-                    let k = k.as_str().unwrap();
-                    fault(body.get(k).is_none(), format!("{k} is present in {body}"));
+                let keys: Vec<&str> = want
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|k| k.as_str().unwrap())
+                    .collect();
+                match &body {
+                    Value::Object(map) => {
+                        for k in &keys {
+                            fault(!map.contains_key(*k), format!("{k} is present in {body}"));
+                        }
+                    }
+                    Value::Array(rows) => {
+                        for (i, row) in rows.iter().enumerate() {
+                            let Some(map) = row.as_object() else {
+                                fault(false, format!("row {i} is not an object for absent: {row}"));
+                                continue;
+                            };
+                            for k in &keys {
+                                fault(
+                                    !map.contains_key(*k),
+                                    format!("{k} is present in row {i}: {row}"),
+                                );
+                            }
+                        }
+                    }
+                    _ => fault(
+                        false,
+                        format!("expected object or array for absent, got {body}"),
+                    ),
+                }
+            }
+            "rowsAbsent" => {
+                let keys: Vec<&str> = want
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|k| k.as_str().unwrap())
+                    .collect();
+                let Some(rows) = body["rows"].as_array() else {
+                    fault(
+                        false,
+                        format!("expected envelope rows array for rowsAbsent: {body}"),
+                    );
+                    continue;
+                };
+                for (i, row) in rows.iter().enumerate() {
+                    let Some(map) = row.as_object() else {
+                        fault(
+                            false,
+                            format!("row {i} is not an object for rowsAbsent: {row}"),
+                        );
+                        continue;
+                    };
+                    for k in &keys {
+                        fault(
+                            !map.contains_key(*k),
+                            format!("{k} is present in rows[{i}]: {row}"),
+                        );
+                    }
                 }
             }
             "unset" => {
@@ -2187,4 +2244,34 @@ async fn main() {
         "text-sort-case on Postgres (en-x-icu):\n{}",
         faults.join("\n")
     );
+}
+
+#[test]
+fn the_generated_transport_answers_secret_fields_tph() {
+    run_corpus(&Corpus {
+        tag: "secret-fields-tph",
+        dir: "secret-fields/tph",
+        config: Some(ROOT_CONFIG),
+        scenarios: "secret-fields/tph/scenarios",
+        schema: r#"CREATE TABLE "auths" (
+    "id" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    "type" TEXT NOT NULL,
+    "reference" TEXT NOT NULL,
+    "issuedCurrency" TEXT,
+    "autoCreatedAt" TEXT,
+    "autoUpdatedAt" TEXT,
+    "quantity" INTEGER,
+    "couponAmount" TEXT,
+    "approver" TEXT
+);
+"#,
+        module: r#"
+pub const TABLES: &[(&str, &meta_store::Table)] = &[("auths", &acme_auth_store::auth::TABLE)];
+
+pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+    acme_auth_http::router(acme_auth_service::AuthService::<_, ()>::new(pool), ())
+}
+"#,
+        crates: &["acme_auth_store", "acme_auth_service", "acme_auth_http"],
+    });
 }

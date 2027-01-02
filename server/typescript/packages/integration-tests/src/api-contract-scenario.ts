@@ -27,10 +27,13 @@ export interface ExpectBody {
   namesUnordered?: string[];
   row?: Record<string, unknown>;
   hasId?: boolean;
-  /** The response body is an object and NONE of the listed keys is present on it (not even as
-   *  `null`). Used by the input scenarios to prove a key the client may not set never reached
-   *  storage and came back in the echo. */
+  /** The response body is an object (or an array of objects) and NONE of the listed keys is
+   *  present on it (or on any element), not even as `null`. Used by the input and secret-fields
+   *  scenarios to prove a denied or credential key never comes back. */
   absent?: string[];
+  /** Only meaningful alongside `envelope: true`: none of the listed keys is present on any row in
+   *  `envelope.rows` (not even as `null`). */
+  rowsAbsent?: string[];
   /** The response body is an object and each listed key is MISSING or `null` on it: a value
    *  the client was not allowed to set never reached storage, so it never comes back in the
    *  echo (the 1.2.x input scenarios). */
@@ -314,6 +317,18 @@ export function assertResponse(
         throw new Error(`${scenarioName} / ${request.id}: expected no ${present.join(", ")} in envelope, got: ${stringify(body)}`);
       }
     }
+    if (want.rowsAbsent) {
+      for (let i = 0; i < env.rows.length; i++) {
+        const row = env.rows[i];
+        if (row === null || typeof row !== "object" || Array.isArray(row)) {
+          throw new Error(`${scenarioName} / ${request.id}: expected object at rows[${i}] for rowsAbsent, got: ${stringify(row)}`);
+        }
+        const present = want.rowsAbsent.filter((k) => Object.hasOwn(row, k));
+        if (present.length > 0) {
+          throw new Error(`${scenarioName} / ${request.id}: expected no ${present.join(", ")} in rows[${i}], got: ${stringify(row)}`);
+        }
+      }
+    }
     return;
   }
   if (want.error !== undefined) {
@@ -379,11 +394,25 @@ export function assertResponse(
       throw new Error(`${scenarioName} / ${request.id}: expected numeric id in body, got: ${stringify(body)}`);
   }
   if (want.absent) {
-    if (body === null || typeof body !== "object" || Array.isArray(body))
-      throw new Error(`${scenarioName} / ${request.id}: expected object for absent, got: ${stringify(body)}`);
-    const present = want.absent.filter((k) => Object.hasOwn(body, k));
-    if (present.length > 0)
-      throw new Error(`${scenarioName} / ${request.id}: expected no ${present.join(", ")} in body, got: ${stringify(body)}`);
+    if (Array.isArray(body)) {
+      for (let i = 0; i < body.length; i++) {
+        const row = body[i];
+        if (row === null || typeof row !== "object" || Array.isArray(row)) {
+          throw new Error(`${scenarioName} / ${request.id}: expected object at [${i}] for absent, got: ${stringify(row)}`);
+        }
+        const present = want.absent.filter((k) => Object.hasOwn(row, k));
+        if (present.length > 0) {
+          throw new Error(`${scenarioName} / ${request.id}: expected no ${present.join(", ")} in row [${i}], got: ${stringify(row)}`);
+        }
+      }
+    } else if (body !== null && typeof body === "object") {
+      const present = want.absent.filter((k) => Object.hasOwn(body, k));
+      if (present.length > 0) {
+        throw new Error(`${scenarioName} / ${request.id}: expected no ${present.join(", ")} in body, got: ${stringify(body)}`);
+      }
+    } else {
+      throw new Error(`${scenarioName} / ${request.id}: expected object or array for absent, got: ${stringify(body)}`);
+    }
   }
   if (want.unset) {
     if (body === null || typeof body !== "object" || Array.isArray(body))

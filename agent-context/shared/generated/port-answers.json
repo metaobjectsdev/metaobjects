@@ -3577,18 +3577,10 @@
     "api-contract-conformance/secret-fields/scenarios/read-omits-credential",
     "api-contract-conformance/secret-fields/scenarios/write-ignores-excluded",
     "api-contract-conformance/secret-fields/tph/scenarios/read-omits-sibling-credential",
-    "api-contract-conformance/secret-fields/tph/scenarios/tph-sibling-credential"
+    "api-contract-conformance/secret-fields/tph/scenarios/tph-sibling-credential",
+    "api-contract-conformance/secret-fields/tph/scenarios/write-ignores-sibling-credential"
    ],
-   "gaps": {
-    "rust": {
-     "state": "partly",
-     "why": "The case with an entity that extends another in one table is not run in Rust yet.",
-     "without": [
-      "api-contract-conformance/secret-fields/tph/scenarios/read-omits-sibling-credential",
-      "api-contract-conformance/secret-fields/tph/scenarios/tph-sibling-credential"
-     ]
-    }
-   }
+   "gaps": {}
   },
   {
    "id": "security-tests",

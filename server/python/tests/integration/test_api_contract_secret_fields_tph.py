@@ -53,7 +53,10 @@ def test_api_contract_secret_fields_tph_scenario(scenario_name: str, scenario: d
     _REPO.reset()
     _REPO.seed(_SEED["auths"])
     for req in scenario.get("requests", []):
-        response = _CLIENT.request(str(req["method"]).upper(), str(req["path"]))
+        kwargs: dict[str, Any] = {}
+        if "body" in req and req["body"] is not None:
+            kwargs["json"] = req["body"]
+        response = _CLIENT.request(str(req["method"]).upper(), str(req["path"]), **kwargs)
         text = response.text
         parsed: Any = None
         if text:

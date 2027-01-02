@@ -1,11 +1,12 @@
-// The shared case secret-fields/tph over the generated FLAT HONO routes, on SQLite in
-// memory: the Hono routes of a base entity take the column options of the whole hierarchy,
-// as the Fastify routes do. The generated Fastify routes of the same model are mounted
-// beside them, and a request to the base gets the same answer from both.
+// The shared case secret-fields/tph over the generated Hono and Fastify routes on SQLite in
+// memory, comparing like with like:
+//   - flat Hono (`routesFileHono`) vs flat Fastify (`routesFile`) on base reads and base list queries;
+//   - flat Hono's intentional base write surface (400 `unknown_fields` on subtype-only keys, DB untouched);
+//   - service Hono (`serviceRoutesHonoFile`) vs service Fastify (`serviceRoutesFile`) on both
+//     the read-only base routes and every per-subtype route.
 //
-// The Hono routes are the real artifact: runGen emits them from the corpus model, and
-// this file imports the emitted routes file unmodified and mounts it on a Hono app over
-// a bun:sqlite database. No container.
+// All four servers are the real emitted artifacts imported unmodified over a bun:sqlite database.
+// No container.
 
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -16,7 +17,15 @@ import { Hono } from "hono";
 import Fastify, { type FastifyInstance } from "fastify";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
 import { runGen, defineConfig } from "@metaobjectsdev/codegen-ts";
-import { entityFile, routesFile, routesFileHono } from "@metaobjectsdev/codegen-ts/generators";
+import {
+  contractTypes,
+  entityFile,
+  routesFile,
+  routesFileHono,
+  serviceFile,
+  serviceRoutesFile,
+  serviceRoutesHonoFile,
+} from "@metaobjectsdev/codegen-ts/generators";
 import { API_CONTRACT_SECRET_FIELDS_TPH_DIR } from "../src/paths.ts";
 
 interface TphRow {
@@ -36,13 +45,15 @@ const SEED = JSON.parse(
 ) as { auths: TphRow[] };
 const META_JSON = readFileSync(join(API_CONTRACT_SECRET_FIELDS_TPH_DIR, "meta.json"), "utf8");
 
-describe("api contract secret-fields/tph — Hono base routes take the column options of the whole hierarchy (sqlite)", () => {
+describe("api contract secret-fields/tph — Hono and Fastify like-for-like parity (sqlite)", () => {
   const genTmpRoot = join(dirname(fileURLToPath(import.meta.url)), "..", ".gen-tmp");
   mkdirSync(genTmpRoot, { recursive: true });
   const dir = mkdtempSync(join(genTmpRoot, "api-contract-secret-fields-hono-"));
   let sqlite: Database;
-  let app: Hono;
-  const fastifyApp: FastifyInstance = Fastify();
+  let flatHono: Hono;
+  const flatFastify: FastifyInstance = Fastify();
+  let serviceHono: Hono;
+  const serviceFastify: FastifyInstance = Fastify();
 
   beforeAll(async () => {
     const { root, errors } = await new MetaDataLoader({ strict: true }).load([
@@ -60,7 +71,15 @@ describe("api contract secret-fields/tph — Hono base routes take the column op
         dbImport: "./db",
         dialect: "sqlite",
         apiPrefix: "/api",
-        generators: [entityFile(), routesFileHono(), routesFile()],
+        generators: [
+          entityFile(),
+          routesFileHono(),
+          routesFile(),
+          contractTypes(),
+          serviceFile(),
+          serviceRoutesFile(),
+          serviceRoutesHonoFile(),
+        ],
       }),
       metadata: root,
     });
@@ -95,21 +114,39 @@ export const db = drizzle(sqlite);
       );
     }
 
-    // The generated Hono routes of the base entity, mounted unmodified.
-    app = new Hono();
+    // Flat Hono routes of the base entity, mounted unmodified.
+    flatHono = new Hono();
     const honoRoutes = (await import(pathToFileURL(join(dir, "Auth.routes.hono.ts")).href)) as Record<string, unknown>;
-    (honoRoutes.registerAuthRoutes as (app: Hono, deps: { db: unknown }) => void)(app, { db: mod.db });
+    (honoRoutes.registerAuthRoutes as (app: Hono, deps: { db: unknown }) => void)(flatHono, { db: mod.db });
 
-    // The generated Fastify routes of the same model, mounted beside them.
+    // Flat Fastify routes of the same model, mounted beside them.
     const fastifyRoutes = (await import(pathToFileURL(join(dir, "Auth.routes.ts")).href)) as {
       authRoutes: (app: FastifyInstance) => Promise<void>;
     };
-    await fastifyApp.register(fastifyRoutes.authRoutes);
-    await fastifyApp.ready();
+    await flatFastify.register(fastifyRoutes.authRoutes);
+    await flatFastify.ready();
+
+    // Service layer behind both transports (Hono and Fastify).
+    const svcMod = (await import(pathToFileURL(join(dir, "acme/auth/service/index.ts")).href)) as {
+      createAuthService: (deps: { db: unknown }) => unknown;
+    };
+    const service = svcMod.createAuthService({ db: mod.db });
+    const svcFastifyMod = (await import(pathToFileURL(join(dir, "acme/auth/transport/fastify.ts")).href)) as {
+      authServiceRoutes: (app: FastifyInstance, opts: { service: unknown }) => Promise<void>;
+    };
+    await serviceFastify.register(svcFastifyMod.authServiceRoutes, { service });
+    await serviceFastify.ready();
+
+    serviceHono = new Hono();
+    const svcHonoMod = (await import(pathToFileURL(join(dir, "acme/auth/transport/hono.ts")).href)) as {
+      authServiceHonoRoutes: (app: Hono, opts: { service: unknown }) => void;
+    };
+    svcHonoMod.authServiceHonoRoutes(serviceHono, { service });
   });
 
   afterAll(async () => {
-    await fastifyApp.close();
+    await flatFastify.close();
+    await serviceFastify.close();
     sqlite.close();
     rmSync(dir, { recursive: true, force: true });
   });
@@ -117,52 +154,146 @@ export const db = drizzle(sqlite);
   const storedApprover = (): unknown =>
     (sqlite.query('SELECT approver FROM "auths" WHERE id = 3').get() as { approver: unknown }).approver;
 
-  test("the base's list answers the same from Hono and from Fastify", async () => {
-    const honoRes = await app.request("/api/auths");
+  test("flat base list and single-row reads answer the same from Hono and Fastify, omitting approver", async () => {
+    const honoRes = await flatHono.request("/api/auths?sort=id:asc");
     expect(honoRes.status).toBe(200);
     const honoRows = (await honoRes.json()) as Array<Record<string, unknown>>;
-    const fastifyRes = await fastifyApp.inject({ method: "GET", url: "/api/auths" });
+    const fastifyRes = await flatFastify.inject({ method: "GET", url: "/api/auths?sort=id:asc" });
     expect(fastifyRes.statusCode).toBe(200);
     const fastifyRows = JSON.parse(fastifyRes.body) as Array<Record<string, unknown>>;
     expect(honoRows).toEqual(fastifyRows);
-    // The column one subtype marks is out of every row of the base's list, on both.
     expect(honoRows.map((r) => r.id)).toEqual([1, 2, 3]);
     for (const row of honoRows) expect(Object.keys(row)).not.toContain("approver");
-  });
 
-  test("the base's single row answers the same from Hono and from Fastify", async () => {
-    for (const id of [2, 3]) {
-      const honoRes = await app.request(`/api/auths/${id}`);
-      expect(honoRes.status).toBe(200);
-      const honoRow = (await honoRes.json()) as Record<string, unknown>;
-      const fastifyRes = await fastifyApp.inject({ method: "GET", url: `/api/auths/${id}` });
-      expect(fastifyRes.statusCode).toBe(200);
-      expect(honoRow).toEqual(JSON.parse(fastifyRes.body));
-      expect(Object.keys(honoRow)).not.toContain("approver");
+    // Envelope with withCount=1 omits approver on every row on both.
+    const honoEnv = await flatHono.request("/api/auths?sort=id:asc&withCount=1");
+    expect(honoEnv.status).toBe(200);
+    const fastifyEnv = await flatFastify.inject({ method: "GET", url: "/api/auths?sort=id:asc&withCount=1" });
+    expect(fastifyEnv.statusCode).toBe(200);
+    const honoEnvBody = (await honoEnv.json()) as { rows: Array<Record<string, unknown>>; total: number };
+    expect(honoEnvBody).toEqual(JSON.parse(fastifyEnv.body));
+    expect(honoEnvBody.total).toBe(3);
+    for (const row of honoEnvBody.rows) expect(Object.keys(row)).not.toContain("approver");
+
+    for (const id of [1, 2, 3]) {
+      const h = await flatHono.request(`/api/auths/${id}`);
+      expect(h.status).toBe(200);
+      const hRow = (await h.json()) as Record<string, unknown>;
+      const f = await flatFastify.inject({ method: "GET", url: `/api/auths/${id}` });
+      expect(f.statusCode).toBe(200);
+      expect(hRow).toEqual(JSON.parse(f.body));
+      expect(Object.keys(hRow)).not.toContain("approver");
     }
   });
 
-  test("a write of a column the hierarchy marks takes no effect through the base's routes", async () => {
-    // Through the generated Hono base routes: the base's surface does not hold the column,
-    // and the stored column is untouched.
-    const patch = await app.request("/api/auths/3", {
+  test("flat base filter and sort queries naming a subtype or secret column answer 400 on both Hono and Fastify", async () => {
+    const queries = [
+      ["/api/auths?filter[approver][eq]=Dr.%20Smith", "invalid_filter_field", "approver"],
+      ["/api/auths?filter[quantity][eq]=5", "invalid_filter_field", "quantity"],
+      ["/api/auths?sort=approver:asc", "invalid_sort", "approver"],
+      ["/api/auths?sort=quantity:asc", "invalid_sort", "quantity"],
+    ] as const;
+    for (const [url, error, field] of queries) {
+      const h = await flatHono.request(url);
+      expect(h.status).toBe(400);
+      const hBody = (await h.json()) as { error: string; field: string };
+      expect(hBody.error).toBe(error);
+      expect(hBody.field).toBe(field);
+
+      const f = await flatFastify.inject({ method: "GET", url });
+      expect(f.statusCode).toBe(400);
+      const fBody = JSON.parse(f.body) as { error: string; field: string };
+      expect(fBody.error).toBe(error);
+      expect(fBody.field).toBe(field);
+    }
+  });
+
+  test("service Hono and service Fastify answer identically on both base and subtype routes", async () => {
+    // Base reads match and omit approver.
+    const shList = await serviceHono.request("/api/auths?sort=id:asc");
+    const sfList = await serviceFastify.inject({ method: "GET", url: "/api/auths?sort=id:asc" });
+    expect(shList.status).toBe(200);
+    expect(sfList.statusCode).toBe(200);
+    const shRows = (await shList.json()) as Array<Record<string, unknown>>;
+    expect(shRows).toEqual(JSON.parse(sfList.body));
+    for (const row of shRows) expect(Object.keys(row)).not.toContain("approver");
+
+    // Base writes are not mounted on either service transport (nor on flat Fastify): 404.
+    const shBasePatch = await serviceHono.request("/api/auths/3", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ approver: "someone else" }),
     });
-    expect(patch.status).toBe(400);
-    expect(storedApprover()).toBe("Dr. Smith");
-    // The same write through the generated Fastify subtype routes: ignored, and the
-    // stored column is untouched — the way Fastify answers it.
-    const fastifyPatch = await fastifyApp.inject({
+    const sfBasePatch = await serviceFastify.inject({
       method: "PATCH",
-      url: "/api/auths/permit/3",
+      url: "/api/auths/3",
       payload: { approver: "someone else" },
     });
-    expect(fastifyPatch.statusCode).toBe(200);
+    const ffBasePatch = await flatFastify.inject({
+      method: "PATCH",
+      url: "/api/auths/3",
+      payload: { approver: "someone else" },
+    });
+    expect(shBasePatch.status).toBe(404);
+    expect(sfBasePatch.statusCode).toBe(404);
+    expect(ffBasePatch.statusCode).toBe(404);
+
+    // Subtype writes naming the sibling credential ignore it (200), omit it from echo, and leave DB untouched.
+    for (const [path, id] of [["/api/auths/permit/3", 3], ["/api/auths/coupon/2", 2]] as const) {
+      const shPatch = await serviceHono.request(path, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ approver: "someone else" }),
+      });
+      const sfPatch = await serviceFastify.inject({
+        method: "PATCH",
+        url: path,
+        payload: { approver: "someone else" },
+      });
+      const ffPatch = await flatFastify.inject({
+        method: "PATCH",
+        url: path,
+        payload: { approver: "someone else" },
+      });
+      expect(shPatch.status).toBe(200);
+      expect(sfPatch.statusCode).toBe(200);
+      expect(ffPatch.statusCode).toBe(200);
+      const shEcho = (await shPatch.json()) as Record<string, unknown>;
+      expect(shEcho.id).toBe(id);
+      expect(Object.keys(shEcho)).not.toContain("approver");
+      expect(Object.keys(JSON.parse(sfPatch.body) as Record<string, unknown>)).not.toContain("approver");
+      expect(Object.keys(JSON.parse(ffPatch.body) as Record<string, unknown>)).not.toContain("approver");
+    }
     expect(storedApprover()).toBe("Dr. Smith");
-    // An ordinary write through the base answers without the marked column, and stores.
-    const ref = await app.request("/api/auths/3", {
+
+    // Subtype list filter on a non-secret subtype column works on both service transports.
+    const shBridge = await serviceHono.request("/api/auths/bridge?filter[quantity][eq]=5");
+    const sfBridge = await serviceFastify.inject({ method: "GET", url: "/api/auths/bridge?filter[quantity][eq]=5" });
+    expect(shBridge.status).toBe(200);
+    expect(sfBridge.statusCode).toBe(200);
+    expect(await shBridge.json()).toEqual(JSON.parse(sfBridge.body));
+  });
+
+  test("flat Hono base writes refuse subtype-only columns with 400 and keep approver hidden on base updates", async () => {
+    // Flat Hono serves the base table as one CRUD resource whose knownFields are the base's own
+    // columns, so a subtype-only or secret column is refused with 400 unknown_fields and the DB
+    // stays untouched.
+    for (const [body, field] of [
+      [{ approver: "someone else" }, "approver"],
+      [{ quantity: 99 }, "quantity"],
+    ] as const) {
+      const patch = await flatHono.request("/api/auths/3", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      expect(patch.status).toBe(400);
+      expect(await patch.json()).toEqual({ error: "unknown_fields", fields: [field] });
+    }
+    expect(storedApprover()).toBe("Dr. Smith");
+
+    // An ordinary write of a base column stores and omits approver from its echo.
+    const ref = await flatHono.request("/api/auths/3", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ reference: "REF-3b" }),
@@ -173,5 +304,6 @@ export const db = drizzle(sqlite);
     expect(
       (sqlite.query('SELECT reference FROM "auths" WHERE id = 3').get() as { reference: unknown }).reference,
     ).toBe("REF-3b");
+    expect(storedApprover()).toBe("Dr. Smith");
   });
 });
