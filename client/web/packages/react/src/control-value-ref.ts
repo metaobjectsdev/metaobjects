@@ -12,7 +12,7 @@ export function controlValueRef(value: unknown): UiControlRef {
     const text = value == null ? "" : String(value);
     if (el.type === "checkbox" || el.type === "radio") {
       const input = el as HTMLInputElement;
-      const checked = el.type === "checkbox" ? Boolean(value) : el.value === text;
+      const checked = el.type === "checkbox" ? value === true : el.value === text;
       if (input.checked !== checked) input.checked = checked;
     } else if (el.value !== text && !(typeof value === "number" && el.value !== "" && Number(el.value) === value)) {
       el.value = text;
