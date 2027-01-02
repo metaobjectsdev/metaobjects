@@ -13,7 +13,7 @@ The metadata (`metaobjects/` unless `.metaobjects/config.json` says otherwise) i
 Requirements are opt-in, and a ledger is what makes "is it built?" checkable. When the project keeps one (`requirement.*` nodes; `meta init` writes `metaobjects/meta.requirements.json` empty):
 
 - Before building a feature, declare one `requirement.functional` node for it, `@status: planned`, nested under the ledger's level-1 node (add one first), at `@level: 2` or `3`. It carries no link.
-- Put each claim on an `@level: 4` (an object) or `@level: 5` (a member) child; only these carry `@implementedBy`. A behaviour claim is L5 and points at the transition or operation that does it, not only at the entity it touches: a table exists whether or not the rule is built.
+- Put each claim on an `@level: 4` child (what it does), with any `@level: 5` (how it does it) directly under that; only these carry `@implementedBy`, and either may name any part of the model. A behaviour claim points at the transition or operation that does it, not only at the entity it touches: a table exists whether or not the rule is built.
 - Wire the `requirement-tests` generator: every functional L4/L5 claim gets a test stub,
   skipped while it is `planned` and failing once it is `live` until you write it.
 - Update `@status` in the same commit that builds the claim (`live` once built, never before).

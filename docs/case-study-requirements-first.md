@@ -59,7 +59,7 @@ attribute, received `ERR_UNKNOWN_ATTR`, and recorded the tool as a poor fit.
 That was a **modelling error, not a tool limitation**, and it is worth stating plainly because it
 is an easy one to repeat:
 
-> `@implementedBy` is legal at **L4/L5 only**, and **L5 names a member** — a field, a view, a
+> `@implementedBy` is legal at **L4/L5 only**, and either may name **a member** — a field, a view, a
 > validator, an identity, a template's child, an operation or a transition.
 
 So a live-system fact is not an annotation hung off a requirement. It is modelled as an object,

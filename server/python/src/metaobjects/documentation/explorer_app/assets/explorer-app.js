@@ -246,7 +246,7 @@
 {{/rows}}</table></div>{{/hasRows}}
 {{^hasRows}}<div class="note page">This model declares no <code>template.*</code>.</div>{{/hasRows}}
 `,"explorer-requirements.html.mustache":`<h1>Requirements</h1>
-<div class="sub">Hierarchy is nesting. L1 to L3 describe the problem; only L4 (an object or prompt) and L5 (a member) may name the model.</div>
+<div class="sub">Hierarchy is nesting. L1 to L3 describe the problem; only L4 (what it does) and L5 (how it does it) may name the model.</div>
 <div class="tabs"><a href="{{{featuresHref}}}"{{#isFeatures}} class="on"{{/isFeatures}}>Features ({{featureCount}})</a><a href="{{{qualitiesHref}}}"{{^isFeatures}} class="on"{{/isFeatures}}>Qualities, non-functional ({{qualityCount}})</a></div>
 {{{legendHtml}}}
 {{#hasTree}}<div class="card tree">{{{treeHtml}}}</div>{{/hasTree}}

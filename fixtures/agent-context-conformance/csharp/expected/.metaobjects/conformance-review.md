@@ -251,9 +251,10 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
 - *Layers: every change.* `@implementedBy` — hunt the mapping from "capability" to "the code that provides it"
   living only in someone's head, a wiki table, or a comment. This is the load-bearing
   attribute: it is a REFERENCE the loader resolves, so a rename or deletion that
-  invalidates the claim is caught, where prose would not be. **L4 binds an object; L5 binds
-  one MEMBER of it, as a dotted `pkg::Owner.member` path** — reach for L5 for a rule about ONE
-  column, the kind currently recorded only as a comment above a field. `@disposition`
+  invalidates the claim is caught, where prose would not be. **L4 says WHAT the software does and
+  L5 HOW; either may name any part of the model, a node or a dotted `pkg::Owner.member` path** —
+  reach for L5 for a rule about how it is done, the kind currently recorded only as a comment
+  above a field. `@disposition`
   (`accepted` / `deferred`) + `@trackedBy` — hunt a known-and-tolerated gap recorded as a TODO,
   or a ticket number in a comment. **ABSENT disposition means UNDECIDED**, which is the point: a
   gap nobody has ruled on reads differently from one deliberately accepted.
