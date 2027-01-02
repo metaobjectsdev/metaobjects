@@ -8,6 +8,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         login = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         good = login == {"clientId": "buoy", "clientSecret": "${secret}"}
+        if good: open("/srv/store/logins", "a").write("1\\n")
         self.say(200 if good else 401, {"accessToken": "a-pass"} if good else {"message": "no"})
     def do_GET(self):
         mode = open("/srv/store/mode").read().strip()
