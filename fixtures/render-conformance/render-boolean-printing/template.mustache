@@ -1,0 +1,4 @@
+true: [{{#trueFlag}}yes{{/trueFlag}}{{^trueFlag}}no{{/trueFlag}}] printed: {{trueFlag}} raw: {{{trueFlag}}}
+false: [{{#falseFlag}}yes{{/falseFlag}}{{^falseFlag}}no{{/falseFlag}}] printed: {{falseFlag}} raw: {{{falseFlag}}}
+list: {{#flags}}{{.}};{{/flags}}
+items: {{#items}}{{label}}={{active}};{{/items}}

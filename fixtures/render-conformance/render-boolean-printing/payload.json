@@ -1,0 +1,9 @@
+{
+  "trueFlag": true,
+  "falseFlag": false,
+  "flags": [true, false],
+  "items": [
+    { "label": "on", "active": true },
+    { "label": "off", "active": false }
+  ]
+}
