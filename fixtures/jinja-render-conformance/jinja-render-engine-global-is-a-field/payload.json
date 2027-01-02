@@ -1,0 +1,8 @@
+{
+  "range": "1-10",
+  "dict": "glossary",
+  "lipsum": "sample",
+  "cycler": "ring",
+  "joiner": "comma",
+  "namespace": "core"
+}

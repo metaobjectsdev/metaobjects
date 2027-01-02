@@ -160,7 +160,20 @@ function environment(provider: Provider): nunjucks.Environment {
   const env = new nunjucks.Environment(loader as unknown as nunjucks.ILoader, ENVIRONMENT_OPTIONS);
   registeredNamesOnly(env);
   readAttributesAsFields(env);
+  refuseGlobalsAsText(env);
   return env;
+}
+
+/** The engine's globals stay callable; making text of one is printing a missing variable. */
+function refuseGlobalsAsText(env: nunjucks.Environment): void {
+  const { globals } = env as unknown as { globals: Record<string, (...args: unknown[]) => unknown> };
+  for (const [name, target] of Object.entries(globals)) {
+    globals[name] = Object.defineProperty((...args: unknown[]) => target(...args), "toString", {
+      value: () => {
+        throw new Error(`render verify failed: ${ERR_VAR_NOT_ON_PAYLOAD}`);
+      },
+    });
+  }
 }
 
 /** A filter or test name counts only when it is registered: each table holds its entries and no more. */
@@ -254,14 +267,10 @@ function copyFields(target: object, source: object): object {
 
 /**
  * nunjucks' own `throwOnUndefined` check also refuses `null`, which Mustache (and Jinja's
- * default) render as empty. Narrowed to `undefined` only, so a missing variable raises the
- * same error the Mustache path does and a present `null` still renders empty. The engine
- * does not know the variable's name at this point, so the message carries none.
+ * default) render as empty. Narrowed to `undefined` only.
  */
 function ensureDefinedOnly(value: unknown): unknown {
-  if (value === undefined) {
-    throw new Error(`render verify failed: ${ERR_VAR_NOT_ON_PAYLOAD}`);
-  }
+  if (value === undefined) throw new Error(`render verify failed: ${ERR_VAR_NOT_ON_PAYLOAD}`);
   return value;
 }
 

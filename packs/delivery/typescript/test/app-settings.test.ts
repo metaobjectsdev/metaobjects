@@ -224,3 +224,63 @@ test("a setting that takes a release variable's name is refused before generatio
   expect(messages).toContain('variable "RELEASE_COMMIT"');
   expect(() => namesContract(root!)).toThrow(NamesError);
 });
+
+test("a resource.rdb with product sqlite drops host, port, username and password and keeps only the database name", async () => {
+  const { heldKeys, loadPlan } = await import("../src/index.js");
+  const { resolveApp } = await import("@metaobjectsdev/sdk");
+  const { envRef } = await import("../src/index.js");
+  const root = await estate();
+  const baseContract = contractOf(root);
+
+  // Baseline postgres setup keeps all five DB_* outputs.
+  const pgSettings = await settings();
+  const pgAt = planner(root, pgSettings)[0]!;
+  const pgVars = appVariables(pgSettings, pgAt.environment, pgAt.app, baseContract, { target: pgAt.target });
+  expect(pgVars.filter((v) => v.of === "corvid::wayfinder::Wayfinder.db").map((v) => v.name)).toEqual([
+    "DB_HOST",
+    "DB_NAME",
+    "DB_PASSWORD",
+    "DB_PORT",
+    "DB_USERNAME",
+  ]);
+
+  // Setting product: "sqlite" on the resource drops HOST, PORT, USERNAME, PASSWORD and keeps NAME.
+  const sqliteByResource = await settings((d) => {
+    const doc = d as unknown as { resources?: Record<string, Record<string, unknown>> };
+    doc.resources = { ...(doc.resources ?? {}), "corvid::wayfinder::Wayfinder.db": { product: "sqlite", name: "wayfinder_local" } };
+  });
+  const at = planner(root, sqliteByResource)[0]!;
+  const vars = appVariables(sqliteByResource, at.environment, at.app, baseContract, { target: at.target });
+  expect(vars.filter((v) => v.of === "corvid::wayfinder::Wayfinder.db")).toEqual([
+    { name: "DB_NAME", of: "corvid::wayfinder::Wayfinder.db", output: "name", value: "wayfinder_local" },
+  ]);
+  expect(heldKeys(vars).some((k) => k.name === "DB_PASSWORD")).toBe(false);
+
+  // With loadKeys: true, loadPlan asks only for the app's other secrets, never for DB_PASSWORD.
+  const withLoadKeys = await settings((d) => {
+    const doc = d as unknown as {
+      resources?: Record<string, Record<string, unknown>>;
+      secrets: { stores: Record<string, Record<string, string>>; adopted?: string };
+      environments: Record<string, { apps: Record<string, Record<string, unknown>> }>;
+    };
+    doc.resources = { ...(doc.resources ?? {}), "corvid::wayfinder::Wayfinder.db": { product: "sqlite" } };
+    doc.secrets.stores["vault"] = { product: "infisical", project: "routes", env: "prod" };
+    doc.secrets.adopted = "vault";
+    doc.environments["Production"]!.apps[PLANNER]!["loadKeys"] = true;
+  });
+  const lkAt = planner(root, withLoadKeys)[0]!;
+  const lkVars = appVariables(withLoadKeys, lkAt.environment, lkAt.app, baseContract, { target: lkAt.target });
+  const lkValues = resolveApp(withLoadKeys, { app: PLANNER, environment: envRef(lkAt.environment)! });
+  const plan = loadPlan({ settings: withLoadKeys, app: lkAt.app, environment: lkAt.environment, target: lkAt.target, values: lkValues, variables: lkVars });
+  expect(plan).toBeDefined();
+  expect(plan!.keys.map((k) => k.name)).toEqual(["ROUTING_MAPS_API_KEY"]);
+
+  // Setting product: "sqlite" via resourceDefaults.<platform>.rdb also drops server outputs when target is passed.
+  const sqliteByDefault = await settings((d) => {
+    const doc = d as unknown as { resourceDefaults: Record<string, Record<string, Record<string, unknown>>> };
+    doc.resourceDefaults["railway"]!["rdb"] = { product: "sqlite" };
+  });
+  const defAt = planner(root, sqliteByDefault)[0]!;
+  const defVars = appVariables(sqliteByDefault, defAt.environment, defAt.app, baseContract, { target: defAt.target });
+  expect(defVars.filter((v) => v.of === "corvid::wayfinder::Wayfinder.db").map((v) => v.name)).toEqual(["DB_NAME"]);
+});

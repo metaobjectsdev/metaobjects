@@ -434,7 +434,7 @@ const SECRETS_AT = "/run/secrets";
 
 /** What one app loads when it starts, or undefined; every reason it could not is put in `p.unloadable`. */
 function loadOf(p: Project, app: MetaData, units: readonly Unit[], values: App["values"], names: NameApp | undefined, settings: Settings): LoadPlan | undefined {
-  const variables = appVariables(settings, p.environment, app, names?.variables ?? [], { provisions: provisionsOf(p) });
+  const variables = appVariables(settings, p.environment, app, names?.variables ?? [], { provisions: provisionsOf(p), target: p.target });
   let load: LoadPlan | undefined;
   try {
     load = loadPlan({ settings, app, environment: p.environment, target: p.target, values, variables });
@@ -838,7 +838,7 @@ function appService(p: Project, a: App, u: Unit, stack: Stack, byAddress: Readon
   if (job) lines.push("    profiles:", `      - ${JOBS_PROFILE}`);
   if (process !== undefined) lines.push(...processKeys(process, u, job, stack, a.load !== undefined));
   lines.push(...loaderKeys(a));
-  const vars = appVariables(settings, p.environment, app, a.names?.variables ?? [], { provisions: provisionsOf(p) }).filter((v) => v.phase !== "build");
+  const vars = appVariables(settings, p.environment, app, a.names?.variables ?? [], { provisions: provisionsOf(p), target: p.target }).filter((v) => v.phase !== "build");
   const environment = [
     ...vars.filter((v) => !isLoaded(a.load, v.name)).map((v) => [v.name, variableValue(p, a, v, byAddress, settings)] as const),
     ...loginVariables(p, a),
@@ -1347,7 +1347,7 @@ function buildSh(p: Project, settings: Settings, project: string): string | unde
     apps.map((a) => {
       const build = readBuild(a.node);
       if (build?.kind !== BUILD_SUBTYPE_DOCKERFILE) return [a, []] as const;
-      const bvars = appVariables(settings, p.environment, a.node, a.names?.variables ?? [], { provisions }).filter(
+      const bvars = appVariables(settings, p.environment, a.node, a.names?.variables ?? [], { provisions, target: p.target }).filter(
         (v) => v.phase === "build" && v.secret !== true && v.value !== undefined,
       );
       return [a, bvars] as const;
@@ -1893,7 +1893,7 @@ function collectFacts(p: Project, settings: Settings, estateKept: readonly Resou
     if (routePaths.length > 0) {
       p.facts.push(`app.${a.node.subType} ${local(a.node)} has route paths (${routePaths.join(", ")}) in the settings: Compose has no reverse proxy, so configure path routing on the proxy by hand.`);
     }
-    const buildVars = appVariables(settings, p.environment, a.node, a.names?.variables ?? [], { provisions: provisionsOf(p) }).filter((v) => v.phase === "build");
+    const buildVars = appVariables(settings, p.environment, a.node, a.names?.variables ?? [], { provisions: provisionsOf(p), target: p.target }).filter((v) => v.phase === "build");
     if (buildVars.length > 0) {
       const build = readBuild(a.node);
       if (build?.kind === BUILD_SUBTYPE_DOCKERFILE) {

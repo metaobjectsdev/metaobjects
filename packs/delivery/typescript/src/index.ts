@@ -124,6 +124,7 @@ export { credentialKey, credentialSetting, derivedCredentialKey, grantCredential
 export { readCron, type Cron } from "@metaobjectsdev/metadata";
 export {
   NamesError,
+  PRODUCT_SQLITE,
   addressesMarkdown,
   adminKey,
   keyVariable,
@@ -132,9 +133,11 @@ export {
   namesContract,
   namesFindings,
   namesRule,
+  productHasOutput,
   roleName,
   roleSecretKey,
   variableCredential,
+  variableResource,
   variableSetting,
   type DeliveryNames,
   type KeySource,

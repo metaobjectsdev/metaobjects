@@ -1,0 +1,4 @@
+{
+  "format": "text",
+  "note": "an engine global absent from the payload cannot be printed"
+}

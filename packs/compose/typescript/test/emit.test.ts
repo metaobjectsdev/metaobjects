@@ -310,3 +310,67 @@ metadata:
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a resource.rdb with product sqlite drops host, port, username and password on Compose and keeps only the database name", async () => {
+  const { InMemoryStringSource, MetaDataLoader, composeRegistry, coreProviders } = await import("@metaobjectsdev/metadata");
+  const { provider: deliveryProvider } = await import("@metaobjectsdev/pack-delivery");
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+
+  const yaml = `
+metadata:
+  package: acme
+  children:
+    - organization.company: { name: Acme }
+    - location.jurisdiction: { name: US, countries: [US], children: [ { location.region: { name: East } } ] }
+    - environment.stage: { name: Production, owner: Acme, purpose: production }
+    - system.software:
+        name: Shop
+        owner: Acme
+        children:
+          - resource.rdb: { name: db }
+          - role.service:
+              name: api
+              children:
+                - grant.rdb: { resource: db, access: owner }
+          - app.service:
+              name: api
+              runsAs: api
+              children:
+                - build.image: { name: b, repository: registry.example/shop/api }
+    - deployment.system: { name: shop-prod, system: Shop, environment: Production, locations: [US.East] }
+`;
+  const registry = composeRegistry([...coreProviders, deliveryProvider]);
+  const res = await new MetaDataLoader({ registry, strict: true }).load([new InMemoryStringSource(yaml, { id: "meta.yaml", format: "yaml" })]);
+  expect(res.errors).toEqual([]);
+
+  const dir = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "mo-compose-sqlite-"));
+  try {
+    const file = join(dir, "settings.json");
+    writeFileSync(
+      file,
+      JSON.stringify({
+        platforms: { docker: { emitter: "compose" } },
+        targets: { box: { platform: "docker", country: "US" } },
+        placement: [{ location: "US.East", target: "box" }],
+        resourceDefaults: { docker: { rdb: { product: "sqlite" } } },
+        secrets: { stores: { vault: { product: "openbao" } }, generated: { docker: "vault" } },
+        environments: { Production: { apps: { "acme::Shop.api": { tag: "1.0.0" } } } },
+      }),
+    );
+    const settings = await loadSettingsFile(file);
+    const files = new Map(composeTree(res.root, settings, "ab".repeat(32)).map((f) => [f.path, f.content] as const));
+    const compose = files.get("deploy/docker/production/shop/box/compose.yaml")!;
+    expect(compose).toContain('DB_NAME: "shop_db"');
+    expect(compose).not.toContain("DB_HOST");
+    expect(compose).not.toContain("DB_PORT");
+    expect(compose).not.toContain("DB_USERNAME");
+    expect(compose).not.toContain("DB_PASSWORD");
+    const readme = files.get("deploy/docker/production/shop/box/README.md")!;
+    expect(readme).not.toContain("DB_PASSWORD");
+    expect(readme).not.toContain("DB_HOST");
+    expect(readme).not.toContain("SHOP_API_DB_PASSWORD");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

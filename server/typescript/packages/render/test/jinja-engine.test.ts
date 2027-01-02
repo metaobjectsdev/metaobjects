@@ -105,6 +105,33 @@ describe("render", () => {
     render({ template: "{{ a }}", payload: { a: "<" }, provider, engine: "jinja", format: "text" });
     expect(new nunjucks.Environment(null, { autoescape: true }).renderString("{{ a }}", { a: "<" })).toBe("&lt;");
   });
+
+  test("engine globals cannot be printed through filters or aliases when absent from the payload", () => {
+    const provider = new InMemoryProvider({});
+    for (const name of ["range", "dict", "lipsum", "cycler", "joiner", "namespace"]) {
+      for (const template of [`{{ ${name} }}`, `{% set g = ${name} %}{{ g }}`]) {
+        expect(() => render({ template, payload: { name: "Ada" }, provider, engine: "jinja" })).toThrow(
+          `render verify failed: ${ERR_VAR_NOT_ON_PAYLOAD}`,
+        );
+      }
+    }
+    for (const name of ["range", "cycler", "joiner"]) {
+      for (const template of [
+        `{{ ${name} | safe }}`,
+        `{{ ${name} | escape }}`,
+        `{{ ${name} | e }}`,
+        `{{ ${name} | forceescape }}`,
+        `{{ ${name} | string }}`,
+        `{{ ${name} ~ "" }}`,
+        `{{ [${name}] }}`,
+        `{{ [${name}] | join }}`,
+      ]) {
+        expect(() => render({ template, payload: { name: "Ada" }, provider, engine: "jinja" })).toThrow(
+          `render verify failed: ${ERR_VAR_NOT_ON_PAYLOAD}`,
+        );
+      }
+    }
+  });
 });
 
 describe("an include chain stays in one engine", () => {

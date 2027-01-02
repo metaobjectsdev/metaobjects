@@ -1,0 +1,4 @@
+{
+  "format": "text",
+  "note": "engine globals remain callable as functions while bare printing is refused"
+}
