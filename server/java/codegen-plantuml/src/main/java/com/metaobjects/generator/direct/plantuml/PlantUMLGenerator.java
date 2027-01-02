@@ -13,8 +13,6 @@ import java.util.Map;
 import static com.metaobjects.generator.util.GeneratorUtil.getFilteredMetaData;
 
 /**
- * Generates a PlantUML class diagram of the object model.
- *
  * @deprecated Since 8.4.2; scheduled for removal in Maven 8.5.0 (ADR-0034 Amendment 13).
  *     Use {@code docs-site} ({@code com.metaobjects.generator.DocsSiteGenerator}) for model
  *     diagrams instead (note that {@code docs-site} builds an interactive HTML model explorer

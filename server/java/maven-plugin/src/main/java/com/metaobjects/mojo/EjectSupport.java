@@ -340,7 +340,7 @@ public final class EjectSupport {
     private static final Pattern STOCK_DEPRECATED_JAVADOC = Pattern.compile(
             "(?m)(?:^\\s*\\*\\s*\\R)?^\\s*\\*\\s*@deprecated\\b[\\s\\S]*?(?=^\\s*\\*/\\s*\\R@Deprecated\\([^)]*forRemoval\\s*=\\s*true[^)]*\\))");
     private static final Pattern STOCK_DEPRECATED_ANNOTATION = Pattern.compile(
-            "(?m)^@Deprecated\\([^)]*forRemoval\\s*=\\s*true[^)]*\\)\\s*\\R");
+            "(?m)(?:^/\\*\\*\\s*\\R\\s*\\*/\\s*\\R)?^@Deprecated\\([^)]*forRemoval\\s*=\\s*true[^)]*\\)\\s*\\R");
 
     /**
      * Remove a retiring stock generator's top-level {@code @Deprecated(..., forRemoval = true)}
