@@ -195,6 +195,31 @@ function readAttributesAsFields(env: nunjucks.Environment): void {
   });
 }
 
+/**
+ * The filter and test names the render environment knows — the engine's own plus the
+ * ones this port adds (`readAttributesAsFields`). The verify check
+ * (`./verify.ts`) asks an environment built exactly as the render one is, minus the
+ * loader (which adds no name), so the check and the render can never disagree about
+ * what exists; no list of names is written by hand. Built on first use, like
+ * `compilerEnvironment`.
+ */
+let renderNames:
+  | { readonly filters: ReadonlySet<string>; readonly tests: ReadonlySet<string> }
+  | undefined;
+export function renderEnvironmentNames(): {
+  readonly filters: ReadonlySet<string>;
+  readonly tests: ReadonlySet<string>;
+} {
+  renderNames ??= (() => {
+    const env = new nunjucks.Environment(null, ENVIRONMENT_OPTIONS);
+    registeredNamesOnly(env);
+    readAttributesAsFields(env);
+    const { filters, tests } = env as unknown as { filters: object; tests: object };
+    return { filters: new Set(Object.keys(filters)), tests: new Set(Object.keys(tests)) };
+  })();
+  return renderNames;
+}
+
 /** A dotted attribute name, each part read as a field. It prints as the name, as an error quotes it. */
 function attributeGetter(attribute: unknown): (item: unknown) => unknown {
   const name = String(attribute);

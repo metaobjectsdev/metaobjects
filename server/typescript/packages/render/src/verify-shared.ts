@@ -21,7 +21,11 @@ export const ERR_OUTPUT_TAG_MISSING = "ERR_OUTPUT_TAG_MISSING";
  * template name that is an expression (`{% include name %}`). Reported, never passed.
  */
 export const ERR_TEMPLATE_NOT_STATIC = "ERR_TEMPLATE_NOT_STATIC";
-/** Jinja: the template text does not parse. path = the parser's message. */
+/**
+ * Jinja: the template text does not parse, or it uses a filter or test the render
+ * environment does not know — path = the parser's message, or `unknown filter/test
+ * "name" (line N)`, prefixed with the template ref when the name is in an included one.
+ */
 export const ERR_TEMPLATE_SYNTAX = "ERR_TEMPLATE_SYNTAX";
 /**
  * A body is written for an engine this port does not run (Java, Kotlin and C# run

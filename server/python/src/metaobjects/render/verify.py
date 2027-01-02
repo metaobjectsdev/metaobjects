@@ -51,8 +51,10 @@ ERR_OUTPUT_TAG_MISSING = "ERR_OUTPUT_TAG_MISSING"
 #: dynamic key on an object (``user[key]``), a computed ``attribute=`` argument, or a
 #: template name that is an expression (``{% include name %}``). Reported, never passed.
 ERR_TEMPLATE_NOT_STATIC = "ERR_TEMPLATE_NOT_STATIC"
-#: The template text does not parse. Jinja: path = the parser's message. Mustache: an
-#: unbalanced section, path = the section's name.
+#: The template text does not parse, or Jinja uses a filter or test the render
+#: environment does not know. Jinja: path = the parser's message, or
+#: ``unknown filter/test "name" (line N)`` — prefixed with the template ref when the
+#: name is in an included one. Mustache: an unbalanced section, path = the section's name.
 ERR_TEMPLATE_SYNTAX = "ERR_TEMPLATE_SYNTAX"
 #: A body is written for an engine this port does not run (Java, Kotlin and C# run
 #: Mustache only, so a ``.jinja`` template there is refused with this code).

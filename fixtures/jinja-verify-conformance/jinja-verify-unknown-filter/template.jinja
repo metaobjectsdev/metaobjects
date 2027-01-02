@@ -1,0 +1,6 @@
+{{ displayName | nosuchfilter }}
+{% if count %}{{ user.name | branchbad }}{% endif %}
+{% for p in posts %}{{ p.title | loopbad }}{% endfor %}
+{% filter blockbad %}{{ count }}{% endfilter %}
+{{ count is nosuchtest }}
+{% include "partials/inside" %}

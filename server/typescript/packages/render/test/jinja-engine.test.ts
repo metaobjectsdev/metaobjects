@@ -12,6 +12,7 @@ import {
   jinjaReferenceLine,
   ERR_VAR_NOT_ON_PAYLOAD,
   ERR_TEMPLATE_ENGINE_UNSUPPORTED,
+  ERR_TEMPLATE_SYNTAX,
 } from "../src/index.js";
 import { FilesystemProvider } from "../src/providers.js";
 
@@ -147,5 +148,62 @@ describe("verify", () => {
     expect(jinjaReferenceLine("a\n{% if x %}\n{{ user.nope }}\n{% endif %}", "user.nope")).toBe(3);
     expect(jinjaReferenceLine("{{ a }}", "b")).toBeUndefined();
     expect(jinjaReferenceLine("{{ broken", "a")).toBeUndefined();
+  });
+});
+
+describe("verify reports a filter or test the engine does not know", () => {
+  const fields = [{ name: "name" }, { name: "tags", isArray: true }];
+
+  test("an unknown filter is ERR_TEMPLATE_SYNTAX naming the line and the filter", () => {
+    expect(verify("{{ name }}\n{{ name | nosuchfilter }}", fields, { engine: "jinja" })).toEqual([
+      { code: ERR_TEMPLATE_SYNTAX, path: 'unknown filter "nosuchfilter" (line 2)' },
+    ]);
+  });
+
+  test("an unknown test is reported the same way", () => {
+    expect(verify("{{ name is nosuchtest }}", fields, { engine: "jinja" })).toEqual([
+      { code: ERR_TEMPLATE_SYNTAX, path: 'unknown test "nosuchtest" (line 1)' },
+    ]);
+  });
+
+  test("a filter in a branch, a loop, a filter block and an include is found; the include names its template", () => {
+    const provider = new InMemoryProvider({ "p/part": "{{ name | incbad }}" }, { engine: "jinja" });
+    expect(
+      verify(
+        '{% if name %}{{ name | branchbad }}{% endif %}{% for t in tags %}{{ t | loopbad }}{% endfor %}{% filter blockbad %}{{ name }}{% endfilter %}{% include "p/part" %}',
+        fields,
+        { provider, engine: "jinja" },
+      ),
+    ).toEqual([
+      { code: ERR_TEMPLATE_SYNTAX, path: 'unknown filter "branchbad" (line 1)' },
+      { code: ERR_TEMPLATE_SYNTAX, path: 'unknown filter "loopbad" (line 1)' },
+      { code: ERR_TEMPLATE_SYNTAX, path: 'unknown filter "blockbad" (line 1)' },
+      { code: ERR_TEMPLATE_SYNTAX, path: 'p/part: unknown filter "incbad" (line 1)' },
+    ]);
+  });
+
+  test("a test named by a string argument of select / reject is checked", () => {
+    expect(
+      verify(
+        '{{ tags | select("od") | join }}{{ tags | reject("evn") | join }}{{ tags | select("string") | join }}',
+        fields,
+        { engine: "jinja" },
+      ),
+    ).toEqual([
+      { code: ERR_TEMPLATE_SYNTAX, path: 'unknown test "od" (line 1)' },
+      { code: ERR_TEMPLATE_SYNTAX, path: 'unknown test "evn" (line 1)' },
+    ]);
+  });
+
+  test("the engine's own filters and tests, and the ones this port adds, are known", () => {
+    // join / sum / selectattr / rejectattr / groupby are re-registered by this port's render
+    // environment; the check asks that environment, so these and the engine's own stay clean.
+    expect(
+      verify(
+        '{{ name | upper }} {{ tags | join(", ") }} {{ tags | sum }} {{ name | escape }} {{ name | default("x") }} {{ name is defined }}',
+        fields,
+        { engine: "jinja" },
+      ),
+    ).toEqual([]);
   });
 });

@@ -9,7 +9,9 @@ actually does:
 * ``{% for p in posts %}{{ p.title }}`` — ``posts`` is checked, then ``p.title`` against
   posts' element fields
 * ``{% set x = … %}`` / macro params — locals, not payload; never reported
-* ``{{ name | upper }}`` — the argument is checked, the filter is not
+* ``{{ name | upper }}`` — the argument is checked; a filter or test the render
+  environment does not know is ``ERR_TEMPLATE_SYNTAX``, naming the template, the
+  line and the name
 * ``{% if %}`` / ``{{ a if b else c }}`` — every operand is checked
 * ``{% include "x" %}`` / import / extends — resolved through the provider, walked
 
@@ -65,6 +67,13 @@ _ATTRIBUTE_ARG_INDEX = {
     "sort": 2,
 }
 _ATTRIBUTE_KWARG = "attribute"
+_NAME_ARG = {
+    "map": ("filter", 0),
+    "select": ("test", 0),
+    "reject": ("test", 0),
+    "selectattr": ("test", 1),
+    "rejectattr": ("test", 1),
+}
 
 
 def jinja2_module() -> Any:
@@ -141,8 +150,26 @@ def verify_jinja(
     referenced_at_root: set[str] = set()
     static_texts: list[str] = [template_text]
 
+    # The filter and test names the render environment knows — asked of it, never a
+    # hand-written list, so the check and the render cannot disagree about what exists.
+    # Imported here and not at module level: jinja_render imports this module.
+    from .jinja_render import render_environment_names
+
+    known_filters, known_tests = render_environment_names()
+
     def report(code: str, path: str) -> None:
         errors.append(VerifyError(code, path))
+
+    def check_name(scope: _Scope, kind: str, name: str, lineno: int | None) -> None:
+        if name in (known_filters if kind == "filter" else known_tests):
+            return
+        # Jinja itself calls an unknown filter or test a template error, so it carries
+        # ERR_TEMPLATE_SYNTAX. The message names the template (when the name is in an
+        # included one, as the parser's own messages do), the line and the name.
+        where = f"line {lineno}" if lineno is not None else "unknown line"
+        message = f'unknown {kind} "{name}" ({where})'
+        ref = scope.seen[-1] if scope.seen else None
+        report(ERR_TEMPLATE_SYNTAX, f"{ref}: {message}" if ref is not None else message)
 
     def lookup_name(name: str, scope: _Scope) -> Any:
         for frame in reversed(scope.frames):
@@ -265,8 +292,14 @@ def verify_jinja(
             if extra is not None:
                 eval_expr(extra, scope)
 
-    def eval_filter(node: Any, scope: _Scope, subject: Any) -> Any:
-        receiver = _OPAQUE if subject is None else eval_expr(subject, scope)
+    def eval_filter(node: Any, scope: _Scope) -> Any:
+        check_name(scope, "filter", node.name, node.lineno)
+        if node.name in _NAME_ARG:
+            kind, index = _NAME_ARG[node.name]
+            for a in node.args[index : index + 1]:
+                if isinstance(a, nodes.Const) and isinstance(a.value, str):
+                    check_name(scope, kind, a.value, node.lineno)
+        receiver = _OPAQUE if node.node is None else eval_expr(node.node, scope)
         for i, a in enumerate(node.args):
             if i == _ATTRIBUTE_ARG_INDEX.get(node.name):
                 check_attribute_name(receiver, a, scope)
@@ -365,9 +398,11 @@ def verify_jinja(
         if isinstance(node, (nodes.Const, nodes.TemplateData)):
             return _OPAQUE
         if isinstance(node, nodes.Filter):
-            return eval_filter(node, scope, node.node)
+            return eval_filter(node, scope)
         if isinstance(node, nodes.Test):
-            # `x is defined` / `x is divisibleby(3)`: the subject is checked, the test is not.
+            # `x is defined` / `x is divisibleby(3)`: the subject is checked, and the
+            # test's existence is checked against the render environment's tests.
+            check_name(scope, "test", node.name, node.lineno)
             eval_expr(node.node, scope)
             for a in node.args:
                 eval_expr(a, scope)
@@ -429,7 +464,7 @@ def verify_jinja(
         elif isinstance(node, nodes.AssignBlock):
             walk_all(node.body, scope)
             if node.filter is not None:
-                eval_filter(node.filter, scope, None)
+                eval_expr(node.filter, scope)
             bind_target(node.target, _OPAQUE, scope)
         elif isinstance(node, nodes.Macro):
             bind(scope, node.name, _OPAQUE)
@@ -439,7 +474,7 @@ def verify_jinja(
             walk_callable(node.args, node.defaults, node.body, scope)
         elif isinstance(node, nodes.FilterBlock):
             walk_all(node.body, scope)
-            eval_filter(node.filter, scope, None)
+            eval_expr(node.filter, scope)
         elif isinstance(node, nodes.Include):
             follow_template(
                 "include",

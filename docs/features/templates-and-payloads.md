@@ -237,11 +237,12 @@ with jinja2 (`pip install "metaobjects[jinja]"`), TypeScript with nunjucks, whic
   parsed template: `{{ user.name }}` is checked per segment, `{% for p in posts %}` binds `p`
   to the element's fields, `set` / macro parameters / loop targets are locals, filter
   arguments are checked (and so is an element attribute a filter names, as in
-  `map(attribute="title")`), and a literal `include` / `import` / `extends` is followed
+  `join(", ", "title")`), and a literal `include` / `import` / `extends` is followed
   through the provider. A drifted reference is `ERR_VAR_NOT_ON_PAYLOAD`, as for Mustache.
 - **Nothing passes unchecked.** A reference the check cannot settle without running the
   template (`user[key]`, `{% include name %}`) is `ERR_TEMPLATE_NOT_STATIC`. A body that does
-  not parse is `ERR_TEMPLATE_SYNTAX`.
+  not parse — or that uses a filter or test the render engine does not know — is
+  `ERR_TEMPLATE_SYNTAX`, and its finding names the template, the line and the name.
 - **At runtime too.** A generated render helper over a Jinja body passes the engine and the
   payload field tree to `render`, so a body that drifted after the build is refused when it
   is rendered.
@@ -289,7 +290,8 @@ Any other name is absent: printing it raises `ERR_VAR_NOT_ON_PAYLOAD`, and a sec
 over it is false. In a Jinja body this covers a method call on such a value too: `name.upper()` and
 `user.items()` are refused by the render and reported by `verify`. Use a filter
 (`{{ name | upper }}`, `{% for k, v in user | dictsort %}`), or put the finished value in the payload.
-A filter or test name must be a registered one; any other fails the render.
+A filter or test name must be a registered one; any other fails the render — and `verify`
+reports it first, as an `ERR_TEMPLATE_SYNTAX` naming the template, the line and the name.
 
 ## The rendered output
 
@@ -903,7 +905,7 @@ the ledger.
 **Jinja bodies (Python and TypeScript, ADR-0061)**
 
 - [`fixtures/jinja-render-conformance/`](../../fixtures/jinja-render-conformance/) — 36 cases: variables, loops, conditionals, `set` and macros, `include` and `import`, filters, html and json escaping (with and without `| escape`), whitespace control, `raw` and comments, plus an include cycle, an unresolved include, a missing variable, names that are not a field of the data, and filter and test names that are not registered. Byte-identical output from jinja2 and nunjucks.
-- [`fixtures/jinja-verify-conformance/`](../../fixtures/jinja-verify-conformance/) — 32 cases: the payload check over the parsed template (paths, loop targets, locals, filters, includes, imports, `extends` blocks, `ERR_TEMPLATE_NOT_STATIC`, `ERR_TEMPLATE_SYNTAX`, required slots and tags).
+- [`fixtures/jinja-verify-conformance/`](../../fixtures/jinja-verify-conformance/) — 33 cases: the payload check over the parsed template (paths, loop targets, locals, filters, includes, imports, `extends` blocks, `ERR_TEMPLATE_NOT_STATIC`, `ERR_TEMPLATE_SYNTAX` for a body that does not parse or names a filter or test the engine does not know, required slots and tags).
 
 ## See also
 

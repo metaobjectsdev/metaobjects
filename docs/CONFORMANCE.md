@@ -32,7 +32,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 |
 | [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 48 |
 | [`fixtures/jinja-render-conformance/`](../fixtures/jinja-render-conformance/) (ADR-0061 — Jinja bodies render the same in jinja2 and nunjucks) | 36 |
-| [`fixtures/jinja-verify-conformance/`](../fixtures/jinja-verify-conformance/) (ADR-0061 — the payload check over a Jinja body) | 32 |
+| [`fixtures/jinja-verify-conformance/`](../fixtures/jinja-verify-conformance/) (ADR-0061 — the payload check over a Jinja body) | 33 |
 | [`fixtures/extract-conformance/`](../fixtures/extract-conformance/) | 58 |
 | [`fixtures/output-prompt-conformance/`](../fixtures/output-prompt-conformance/) | 17 |
 | [`fixtures/persistence-conformance/`](../fixtures/persistence-conformance/) | 76 (62 query + 14 migration) |
@@ -128,7 +128,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `full-name-conformance/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `hidden-field-writable-conformance/` | all 5 | none | none | none | none | none |
 | `jinja-render-conformance/` | all 36 | none | none | none | all 36 | none |
-| `jinja-verify-conformance/` | all 32 | none | none | none | all 32 | none |
+| `jinja-verify-conformance/` | all 33 | none | none | none | all 33 | none |
 | `json-name-conformance/` | all 47 | 33 of 47 | 33 of 47 | 33 of 47 | 33 of 47 | 29 of 47 |
 | `list-query-conformance/` | all 126 | all 126 | all 126 | all 126 | all 126 | all 126 |
 | `metamodel-docs/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
@@ -624,7 +624,7 @@ shrinks. C# resolves a dotted name whole against each context through Stubble's 
 the Rust crate renders with its own Mustache engine, which follows the baseline's name lookup,
 truthiness and whitespace rules.
 
-### `fixtures/jinja-render-conformance/` (36) and `fixtures/jinja-verify-conformance/` (32)
+### `fixtures/jinja-render-conformance/` (36) and `fixtures/jinja-verify-conformance/` (33)
 
 Both → [features/templates-and-payloads.md](features/templates-and-payloads.md) (Jinja
 templates section, [ADR-0061](../spec/decisions/ADR-0061-per-port-template-engines.md)). Run by
