@@ -30,7 +30,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 27 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 |
-| [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 48 |
+| [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 50 (47 render + 3 template-generator) |
 | [`fixtures/jinja-render-conformance/`](../fixtures/jinja-render-conformance/) (ADR-0061 — Jinja bodies render the same in jinja2 and nunjucks) | 45 |
 | [`fixtures/jinja-verify-conformance/`](../fixtures/jinja-verify-conformance/) (ADR-0061 — the payload check over a Jinja body) | 33 |
 | [`fixtures/extract-conformance/`](../fixtures/extract-conformance/) | 58 |
@@ -602,11 +602,11 @@ YAML 1.1 coercion guards (bool / null / hex in string contexts; bool in int and
 string-array contexts; numeric in enum contexts), reserved-as-attr, root wrapper
 checks, and a nested object in a map attribute.
 
-### `fixtures/render-conformance/` (48)
+### `fixtures/render-conformance/` (50 — 47 render + 3 template-generator)
 
-All 48 fixtures → [features/templates-and-payloads.md](features/templates-and-payloads.md)
-(render engine output section). 5 are end-to-end shape and escape examples (prompt / email /
-spreadsheet / CSV-injection escape / CSV numeric-literal exemption); 26 pin Mustache-engine
+All 47 render fixtures → [features/templates-and-payloads.md](features/templates-and-payloads.md)
+(render engine output section), plus 3 `template-generator/` cases. Of the 47 render fixtures, 5 are end-to-end shape and escape examples (prompt / email /
+spreadsheet / CSV-injection escape / CSV numeric-literal exemption); 25 pin Mustache-engine
 semantics — dotted-path lookup (including a shadowed prefix and a list's `length`), parent-context fallthrough, a present `null`, empty string or `false` hiding the outer value of the same name, falsy/empty-array/zero section behavior,
 inverted sections, nested partials, a comment tag beside a partial, standalone-tag whitespace
 stripping (including two standalone tags in a row, a standalone tag at the end of the file and an
