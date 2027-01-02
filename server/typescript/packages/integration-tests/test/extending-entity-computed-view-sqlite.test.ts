@@ -1,8 +1,7 @@
 /**
  * Real SQLite test: an entity extending another entity and adding a count
  * (`origin.aggregate`) over its own to-many relationship gets a view carrying BOTH
- * that count AND an inherited latest-row (`origin.first`) field from the base, and
- * migrating from the old view without those columns emits only DROP VIEW + CREATE VIEW.
+ * that count AND an inherited latest-row (`origin.first`) field from the base.
  */
 import { describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";

@@ -542,11 +542,14 @@ function resolveHopReference(
   }
   // ADR-0039: resolving — @sourceRefField may be inherited via extends.
   const sourceRefField = hop.attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD) as string | undefined;
-  const matching = resolveRelationshipReference(holder, hopName, target, sourceRefField);
+  const between = findReferencesBetween(holder, target);
+  const held = between.find((r) => r.holder === holder);
+  const referenced = held === undefined ? target : refTarget(held.referenceIdentity, IDENTITY_REFERENCE_ATTR_REFERENCES);
+  const matching = resolveRelationshipReference(holder, hopName, referenced, sourceRefField);
   if (matching) {
     return { holder, other: target, referenceIdentity: matching };
   }
-  return findReferencesBetween(holder, target);
+  return between;
 }
 
 /**
@@ -1339,7 +1342,12 @@ export function walkViaPath(via: string, root: MetaRoot, referrerPkg: string, ct
         //    far side, so @cardinality itself must NOT be asserted in this branch.
         const holderName = (currentObj as MetaObject).name;
         const holderOwnsACandidate = resolvedRef.some((r) => r.holder === currentObj);
-        const whySourceRefFieldCannotHelp = holderOwnsACandidate
+        const whySourceRefFieldCannotHelp = holderOwnsACandidate && cardinality === "one"
+          ? `"${holderName}" declares no identity.reference targeting "${target.name}" itself, only an ` +
+            `entity it extends, where @sourceRefField is a load error, and the relationship name does ` +
+            `not pair with exactly one candidate (name the relationship after one, or name the ` +
+            `reference itself in @via)`
+          : holderOwnsACandidate
           ? `it only disambiguates a @cardinality "${CARDINALITY_ONE}" relationship, and this ` +
             `relationship's @cardinality is not "${CARDINALITY_ONE}" (declaring @sourceRefField on it ` +
             `is itself a load error)`
@@ -2147,7 +2155,8 @@ export function inlineEntityDerived(
     const expr = resolveExprNode(origin.ownAttr(ORIGIN_COMPUTED_ATTR_EXPR), entity, alias, ctx);
     if (expr !== undefined) return expr;
   } else if (origin?.subType === ORIGIN_SUBTYPE_FIRST) {
-    const first = buildFirstColumn(field, origin, entity, alias, root, packageOf(entity), usedAliases, ctx);
+    const originPkg = packageOf(field.parent ?? entity);
+    const first = buildFirstColumn(field, origin, entity, alias, root, originPkg, usedAliases, ctx);
     if (first !== undefined) return { kind: "first", column: { ...first, outerAlias: alias } };
   } else if (origin !== undefined && origin.subType === ORIGIN_SUBTYPE_FUNCTION) {
     // rc.21 part B (U10): the call, its arguments read on the reached row.

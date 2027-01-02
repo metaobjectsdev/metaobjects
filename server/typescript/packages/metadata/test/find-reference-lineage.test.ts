@@ -193,4 +193,46 @@ describe("findReferencesBetween across extends lineage", () => {
     expect(found[0]!.other).toBe(order);
     expect(found[0]!.referenceIdentity.name).toBe("recordRef");
   });
+
+  test("a reference to the entity itself wins over one to its ancestor", async () => {
+    const root = await loadDocs({
+      "meta.fleet.json": {
+        "metadata.root": {
+          package: "acme::fleet",
+          children: [
+            {
+              "object.entity": {
+                name: "Asset",
+                children: [
+                  { "source.rdb": { "@table": "assets" } },
+                  { "field.long": { name: "id" } },
+                  { "identity.primary": { name: "pk", "@fields": ["id"] } },
+                ],
+              },
+            },
+            { "object.entity": { name: "Vehicle", extends: "Asset" } },
+            {
+              "object.entity": {
+                name: "Log",
+                children: [
+                  { "source.rdb": { "@table": "logs" } },
+                  { "field.long": { name: "id" } },
+                  { "field.long": { name: "assetId" } },
+                  { "field.long": { name: "vehicleId" } },
+                  { "identity.primary": { name: "pk", "@fields": ["id"] } },
+                  { "identity.reference": { name: "assetRef", "@fields": ["assetId"], "@references": "Asset" } },
+                  { "identity.reference": { name: "vehicleRef", "@fields": ["vehicleId"], "@references": "Vehicle" } },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    const vehicle = root.objects().find((o) => o.name === "Vehicle") as MetaObject;
+    const log = root.objects().find((o) => o.name === "Log") as MetaObject;
+
+    expect(findReferencesBetween(vehicle, log).map((r) => r.referenceIdentity.name)).toEqual(["vehicleRef"]);
+  });
 });

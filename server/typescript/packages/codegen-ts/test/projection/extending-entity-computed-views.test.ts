@@ -330,3 +330,120 @@ describe("views of extending entities carry own and inherited computed fields", 
     });
   }
 });
+
+const ref = (name: string, fk: string, target: string) => ({
+  "identity.reference": { name, "@fields": [fk], "@references": target },
+});
+const pk = { "identity.primary": { name: "pk", "@fields": ["id"] } };
+const id = { "field.long": { name: "id" } };
+const table = (name: string) => ({ "source.rdb": { "@table": name } });
+const view = (name: string) => ({ "source.rdb": { "@kind": "view", "@view": name } });
+
+describe("references and origins reached through an extending entity", () => {
+  test("a to-one relationship to a subtype pairs by name among references to its base", async () => {
+    const root = await load({
+      "meta.fleet.json": {
+        "metadata.root": {
+          package: "acme::fleet",
+          children: [
+            { "object.entity": { name: "Asset", children: [table("assets"), pk, id, { "field.string": { name: "plate" } }] } },
+            { "object.entity": { name: "Vehicle", extends: "Asset" } },
+            {
+              "object.entity": {
+                name: "Log",
+                children: [
+                  table("logs"), pk, id,
+                  { "field.long": { name: "trailerId" } },
+                  { "field.long": { name: "vehicleId" } },
+                  ref("trailerRef", "trailerId", "Asset"),
+                  ref("vehicleRef", "vehicleId", "Asset"),
+                  { "relationship.association": { name: "vehicle", "@objectRef": "Vehicle", "@cardinality": "one" } },
+                ],
+              },
+            },
+            {
+              "object.projection": {
+                name: "LogCard",
+                children: [
+                  view("v_log_card"),
+                  { "field.long": { name: "id", extends: "Log.id" } },
+                  {
+                    "field.string": {
+                      name: "plate",
+                      children: [{ "origin.passthrough": { "@from": "Vehicle.plate", "@via": "Log.vehicle" } }],
+                    },
+                  },
+                  { "identity.primary": { name: "pk", extends: "Log.pk" } },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    const card = buildProjectionViews(root, { dialect: "postgres" }).find((v) => v.name === "v_log_card");
+    expect(card!.sql).toMatch(/LEFT OUTER JOIN assets (\w+) ON \1\.id = \w+\.vehicle_id/);
+  });
+
+  test("an inherited origin.first inlined through a projection resolves in its declaring package", async () => {
+    const root = await load({
+      "meta.base.json": {
+        "metadata.root": {
+          package: "acme::base",
+          children: [
+            {
+              "object.entity": {
+                name: "Ticket",
+                children: [
+                  table("tickets"), pk, id,
+                  { "source.rdb": { "@kind": "view", "@role": "replica", "@view": "v_ticket" } },
+                  { "relationship.association": { name: "notes", "@objectRef": "Note", "@cardinality": "many" } },
+                  {
+                    "field.string": {
+                      name: "latestNote",
+                      children: [{ "origin.first": { "@of": "Note.body", "@via": "Ticket.notes", "@orderBy": ["id:desc"] } }],
+                    },
+                  },
+                ],
+              },
+            },
+            {
+              "object.entity": {
+                name: "Note",
+                children: [
+                  table("notes"), pk, id,
+                  { "field.long": { name: "ticketId" } },
+                  { "field.string": { name: "body" } },
+                  ref("ticketRef", "ticketId", "Ticket"),
+                ],
+              },
+            },
+          ],
+        },
+      },
+      "meta.desk.json": {
+        "metadata.root": {
+          package: "acme::desk",
+          children: [
+            { "object.entity": { name: "DeskTicket", extends: "acme::base::Ticket" } },
+            {
+              "object.projection": {
+                name: "DeskTicketCard",
+                children: [
+                  view("v_desk_ticket_card"),
+                  { "field.long": { name: "id", extends: "DeskTicket.id" } },
+                  { "field.string": { name: "latestNote", extends: "DeskTicket.latestNote" } },
+                  { "identity.primary": { name: "pk", extends: "DeskTicket.pk" } },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    const card = buildProjectionViews(root, { dialect: "postgres" }).find((v) => v.name === "v_desk_ticket_card");
+    expect(card!.sql).toMatch(/\.body FROM notes .* LIMIT 1\) AS latest_note/);
+  });
+});
